@@ -2,6 +2,7 @@
 #include "tab5_mutex.hpp"
 #include "mesh_pb.hpp"   // o codec do servico Mesh (leitura e escrita)
 #include "tab5_hora.hpp"  // tab5_hora_epoch
+#include "mesh/tab5_mesh_interno.hpp"   // envios_mqtt_* (o PUBACK fica na tabela de envios)
 
 #include "mqtt_client.h"
 #include "esp_crt_bundle.h"
@@ -216,6 +217,14 @@ static void gravar_cfg(void)
   nvs_close(h);
 }
 
+// REASSINAR COM O CLIENTE DE PE. As assinaturas so eram feitas no CONNECTED:
+// um canal criado ou renomeado (ou o downlink ligado) com o cliente ja
+// conectado passava a SAIR com o nome novo, mas nao a CHEGAR - o topico novo
+// nao estava assinado ate o MQTT reconectar. Quem muda o canal so marca aqui
+// (roda com a trava do Mesh e nao pode esperar a rede); a tarefa do servico
+// refaz as assinaturas em mesh_mqtt_tique().
+static volatile bool s_reassinar = false;
+
 void mesh_mqtt_aprender_canal(int idx, int papel, const char* nome, const uint8_t* psk, size_t n_psk)
 {
   if (idx < 0 || idx >= MAX_CANAIS) { return; }
@@ -227,6 +236,10 @@ void mesh_mqtt_aprender_canal(int idx, int papel, const char* nome, const uint8_
   travar_cfg();
   garantir_cfg();
   if (memcmp(&s_cfg.canais[idx], &novo, sizeof(novo)) != 0) {
+    // Papel ou nome mudou: o topico assinado muda junto (a chave sozinha nao).
+    if (s_cfg.canais[idx].papel != novo.papel || strcmp(s_cfg.canais[idx].nome, novo.nome) != 0) {
+      s_reassinar = true;
+    }
     s_cfg.canais[idx] = novo;
     gravar_cfg();
     ESP_LOGI(TAG, "canal %d aprendido do no: \"%s\" (chave de %u bytes)", idx, novo.nome, (unsigned)novo.n_psk);
@@ -349,11 +362,9 @@ static char     s_px_raiz[48] = "";       // a assinada agora ("" = nenhuma)
 static char     s_px_raiz_no[48] = "";    // a aprendida do topico publicado pelo no
 static uint32_t s_px_subiu = 0, s_px_desceu = 0, s_px_perdeu = 0;
 
-// Envio publicado com QoS 1 -> o PUBACK do servidor vira o "confirmado" da tela.
-#define PENDENTES 8
-typedef struct { int msg; uint32_t id; } pend_t;
-static pend_t s_pend[PENDENTES];
-static int s_prox_pend = 0;
+// Envio publicado com QoS 1 -> o PUBACK do servidor vira o "confirmado" da
+// tela. O msg_id fica na vaga do envio (envios_mqtt_publicado, em
+// services/mesh/tab5_mesh_envios.cpp), nao numa tabela daqui.
 
 // Duas tarefas entregam (a do cliente MQTT e a do servico, respondendo ao
 // want_config): o quadro de montagem e unico e estatico (600 bytes na stack
@@ -704,9 +715,13 @@ static void ao_evento(void*, esp_event_base_t, int32_t id_ev, void* dados)
   esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)dados;
   switch ((esp_mqtt_event_id_t)id_ev) {
     case MQTT_EVENT_CONNECTED:
-      if (!s_conectado) { tab5_mem_marco("MQTT conectado"); }
+      // So a PRIMEIRA conexao do boot vai ao extrato: cada reconexao gravava
+      // um marco e o extrato (40 vagas) lotava, descartando o resto.
+      static bool marcou = false;
+      if (!marcou) { marcou = true; tab5_mem_marco("MQTT conectado"); }
       s_conectado = true;
       s_conectou_agora = true;
+      s_reassinar = false;   // as assinaturas abaixo ja usam os canais de agora
       if (s_proxy) { s_px_raiz[0] = 0; assinar_proxy_agora(); }   // sessao nova: nada assinado
       else         { assinar(); }
       break;
@@ -721,9 +736,7 @@ static void ao_evento(void*, esp_event_base_t, int32_t id_ev, void* dados)
       } else if (s_proxy && ev->current_data_offset == 0) { ++s_px_perdeu; }
       break;
     case MQTT_EVENT_PUBLISHED:
-      for (int i = 0; i < PENDENTES; ++i) {
-        if (s_pend[i].msg == ev->msg_id && s_pend[i].id) { confirmar(s_pend[i].id, s_fila); s_pend[i].id = 0; }
-      }
+      if (const uint32_t id = envios_mqtt_confirmado(ev->msg_id)) { confirmar(id, s_fila); }
       break;
     default: break;
   }
@@ -734,9 +747,22 @@ static void ao_evento(void*, esp_event_base_t, int32_t id_ev, void* dados)
 // ---------------------------------------------------------------------------
 void mesh_mqtt_definir_no(uint32_t num, const char* curto, const char* longo)
 {
+  // Sob a trava do envio: responder_config (que le os nomes) roda com ela.
+  // Chamada tambem com o cliente de pe (ver tab5_mesh.cpp), para um nome
+  // trocado chegar a resposta do want_config sem esperar reconectar.
+  s_trava_env.travar();
   s_num = num;
   snprintf(s_curto, sizeof(s_curto), "%s", curto ? curto : "");
   snprintf(s_longo, sizeof(s_longo), "%s", longo ? longo : "");
+  s_trava_env.destravar();
+}
+
+void mesh_mqtt_tique(void)
+{
+  if (!s_reassinar || !s_cli || !s_conectado) { return; }
+  s_reassinar = false;
+  ESP_LOGI(TAG, "canais mudaram com o cliente de pe - refazendo as assinaturas");
+  if (s_proxy) { assinar_proxy_agora(); } else { assinar(); }
 }
 
 // Os dois papeis sobem pelo mesmo caminho; muda o servidor, a identidade e o
@@ -767,7 +793,7 @@ static bool iniciar_cliente(bool proxy)
   if (proxy) { destravar_cfg(); raiz_proxy(raiz, sizeof(raiz)); travar_cfg(); }
   else       { raiz_efetiva(raiz, sizeof(raiz)); }
   destravar_cfg();
-  // MODO INTERNET COM SERVIDOR ESCOLHIDO (Ajustes > Meshtastic): vale por cima
+  // MODO INTERNET COM SERVIDOR ESCOLHIDO (Mesh > Configurar > Servidores MQTT): vale por cima
   // do que o no ensinou e do padrao. O proxy nao muda: e sempre o do no.
   if (!proxy && servidor_escolhido(srv, sizeof(srv), usr, sizeof(usr), pwd, sizeof(pwd), raiz, sizeof(raiz))) {
     snprintf(uri, sizeof(uri), strchr(srv, ':') ? "mqtt://%s" : "mqtt://%s:1883", srv);
@@ -901,41 +927,9 @@ static void responder_config(void)
 // Chamada da tarefa do servico (want_config, batimento) E da de interface
 // (o app enviando): os buffers de montagem sao estaticos, uma de cada vez.
 static bool enviar_travado(const uint8_t* toradio, size_t n);
-static bool publicar_data(esp_mqtt_client_handle_t cli, pend_t* pend, int* prox, int n_pend,
+static bool publicar_data(esp_mqtt_client_handle_t cli,
                           const canal_t& canal, const char* raiz, uint32_t para,
                           const uint8_t* dec, size_t n_dec, uint32_t id, uint64_t saltos);
-
-// O QUE O SERVICO MANDA, lido de volta: ToRadio{ 1: packet MeshPacket{ 2: to,
-// 3: channel, 4: decoded, 6: id, 9: hop_limit }, 3: want_config_id }.
-typedef struct {
-  bool           quer_config;   // want_config_id: o servico pedindo o "dump"
-  uint32_t       para, id;
-  uint64_t       canal, saltos;
-  const uint8_t* data;          // Data ja serializado (nullptr = sem pacote)
-  size_t         n_data;
-} to_radio_t;
-
-static void ler_to_radio(const uint8_t* b, size_t n, to_radio_t* t)
-{
-  *t = { false, MESH_PB_DIFUSAO, 0, 0, 3, nullptr, 0 };
-  pb_leitor_t l = pb_leitor(b, n);
-  pb_campo_t c;
-  const uint8_t* mp = nullptr; size_t n_mp = 0;
-  while (pb_campo(&l, &c)) {
-    if      (c.num == 1 && c.tipo == PB_LEN)    { mp = c.val; n_mp = c.n_val; }
-    else if (c.num == 3 && c.tipo == PB_VARINT) { t->quer_config = true; }
-  }
-  if (!mp) { return; }
-  l = pb_leitor(mp, n_mp);
-  while (pb_campo(&l, &c)) {
-    if      (c.num == 2 && c.tipo == PB_FIXO32) { t->para = (uint32_t)c.v; }
-    else if (c.num == 3 && c.tipo == PB_VARINT) { t->canal = c.v; }
-    else if (c.num == 4 && c.tipo == PB_LEN)    { t->data = c.val; t->n_data = c.n_val; }
-    else if (c.num == 6 && c.tipo == PB_FIXO32) { t->id = (uint32_t)c.v; }
-    else if (c.num == 9 && c.tipo == PB_VARINT) { t->saltos = c.v; }
-  }
-  if (t->id == 0) { t->id = esp_random() | 1u; }
-}
 
 bool mesh_mqtt_enviar(const uint8_t* toradio, size_t n)
 {
@@ -955,8 +949,9 @@ static bool enviar_travado(const uint8_t* toradio, size_t n)
   // configuracao (a cada 2 min) mesmo com o Wi-Fi fora; a resposta ia para a
   // fila, que so e lida com o cliente de pe, e enchia ("queue cheia").
   if (!s_cli) { return false; }
-  to_radio_t t;
-  ler_to_radio(toradio, n, &t);
+  mesh_pb_to_radio_lido_t t;
+  mesh_pb_ler_to_radio(toradio, n, &t);   // codec unico (services/mesh_pb.hpp)
+  if (t.id == 0) { t.id = esp_random() | 1u; }   // sem id o PUBACK nao teria com quem casar
   if (t.quer_config) { responder_config(); return true; }
   if (!t.data) { return true; }                  // batimento e afins: nada a fazer aqui
   if (!mesh_mqtt_conectado() || s_num == 0) { return false; }
@@ -976,13 +971,13 @@ static bool enviar_travado(const uint8_t* toradio, size_t n)
   raiz_efetiva(raiz, sizeof(raiz));
   destravar_cfg();
   if (!canal.papel) { return false; }
-  return publicar_data(s_cli, s_pend, &s_prox_pend, PENDENTES, canal, raiz, t.para, t.data, t.n_data, t.id, t.saltos);
+  return publicar_data(s_cli, canal, raiz, t.para, t.data, t.n_data, t.id, t.saltos);
 }
 
 // Data -> cifra -> MeshPacket -> ServiceEnvelope -> publica em
 // <raiz>/2/e/<canal>/!<no>. Os dois clientes saem por aqui (buffers estaticos:
 // com s_trava_env tomada).
-static bool publicar_data(esp_mqtt_client_handle_t cli, pend_t* pend, int* prox, int n_pend,
+static bool publicar_data(esp_mqtt_client_handle_t cli,
                           const canal_t& canal, const char* raiz, uint32_t para,
                           const uint8_t* dec, size_t n_dec, uint32_t id, uint64_t saltos)
 {
@@ -1026,9 +1021,7 @@ static bool publicar_data(esp_mqtt_client_handle_t cli, pend_t* pend, int* prox,
   // enqueue so poe na fila do cliente, que manda na tarefa dele.
   const int msg = esp_mqtt_client_enqueue(cli, topico, (const char*)env, (int)n_env, 1, 0, true);
   if (msg < 0) { return false; }
-  pend[*prox].msg = msg;
-  pend[*prox].id  = id;
-  *prox = (*prox + 1) % n_pend;
+  envios_mqtt_publicado(id, msg);   // o PUBACK deste msg_id confirma o envio
   ESP_LOGI(TAG, "publicado em %s (id %08lx)", topico, (unsigned long)id);
   return true;
 }
@@ -1043,7 +1036,10 @@ void mesh_mqtt_aprender_no_mqtt(bool ligado, bool proxy, bool tls)
 
 void mesh_mqtt_aprender_downlink(int idx, bool downlink)
 {
-  if (idx >= 0 && idx < MAX_CANAIS) { s_downlink[idx] = downlink; }
+  if (idx >= 0 && idx < MAX_CANAIS && s_downlink[idx] != downlink) {
+    s_downlink[idx] = downlink;
+    s_reassinar = true;   // o proxy so assina canal com downlink (ver assinar_proxy)
+  }
 }
 
 void mesh_mqtt_aprender_uplink(int idx, bool uplink)

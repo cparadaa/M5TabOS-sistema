@@ -1,10 +1,12 @@
 #include "tab5_usb.hpp"
 #include "tab5_volumes.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_por
 #include "notificacao.h"
 #include "ajustes.h"
 #include "app.h"
 #include "tab5_mutex.hpp"
 #include "tab5_power.hpp"   // tab5_power_usb_a
+#include "tab5_caixa_preta.hpp"   // diagnostico do ADR-004
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -12,11 +14,13 @@
 #include "freertos/semphr.h"
 #include "freertos/idf_additions.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_intr_alloc.h"
 #include "usb/usb_host.h"
 #include "usb/msc_host.h"
 #include "usb/msc_host_vfs.h"
 #include "esp_vfs_fat.h"
+#include "tab5_fat.hpp"   // a tabela de drives do FatFs (ADR-002 U3)
 #include "diskio_impl.h"   // ff_diskio_get_drive - o drive do FatFs, para o rotulo
 #include "ff.h"
 
@@ -39,7 +43,17 @@ static char              s_nome[40] = "";      // tab5_usb_nome (sob a trava)
 
 static std::atomic<bool> s_subiu{false};       // a pilha USB ja foi instalada
 static std::atomic<bool> s_presente{false};    // /usb montado e usavel
+static std::atomic<bool> s_cortado{false};     // os 5V cortados por tab5_usb_repouso
 static std::atomic<int>  s_refs{0};
+// O CORTE DOS 5V (tab5_usb_repouso): s_repouso = "a tela esta apagada e o corte foi
+// pedido". A trava deixa o corte (tarefa "usb") e a volta dos 5V (interface) em
+// fila indiana. Ordem: s_corte_trava pode pegar s_trava por dentro, nunca o contrario.
+// Nunca pegar s_corte_trava no esp_timer nem em interrupcao.
+static std::atomic<bool> s_repouso{false};
+static SemaphoreHandle_t s_corte_trava = nullptr;
+// 'usb ligar' com a tela apagada: o pedido explicito vale ate a tela acender -
+// o corte do repouso (refeito a cada volta de 2 s do kernel) espera. Sob s_corte_trava.
+static bool s_ligado_no_repouso = false;
 
 static QueueHandle_t            s_fila = nullptr;
 static usb_host_client_handle_t s_cliente = nullptr;
@@ -47,6 +61,47 @@ static usb_device_handle_t      s_aparelho = nullptr;   // aberto por nos (so pa
 static msc_host_device_handle_t s_disco = nullptr;
 static msc_host_vfs_handle_t    s_vfs = nullptr;
 static int                      s_notif = -1;
+static int                      s_pdrv = -1;   // drive do FatFs do pendrive montado (s_trava), -1 = nenhum
+
+// MEDIDAS (ADR-002 fase 2) - ver tab5_usb.hpp. Mexidas sob este spinlock: quem
+// escreve sao as tarefas "usb" e "usb_lib", quem le e o console. Secoes curtas.
+static portMUX_TYPE       s_med_mux = portMUX_INITIALIZER_UNLOCKED;
+static tab5_usb_medidas_t s_med = { };
+static int64_t            s_med_desde_us = 0;
+static std::atomic<int64_t> s_5v_us{0};   // quando os 5V voltaram pela ultima vez (0 = nunca)
+// Mais que isto depois dos 5V, o aparelho foi espetado com a porta ja ligada:
+// o tempo "5V -> aparelho" nao diz nada sobre a enumeracao.
+#define MED_JANELA_5V_US  (10LL * 1000 * 1000)
+
+// Soma 1 num contador das medidas (o nome do campo de tab5_usb_medidas_t).
+#define MED_SOMAR(campo) do { portENTER_CRITICAL(&s_med_mux); ++s_med.campo; portEXIT_CRITICAL(&s_med_mux); } while (0)
+
+// O sono leve podia acontecer agora? Ligado pelo kernel (so no repouso) e
+// ninguem segurando (nenhum bit de sistema_economia_segurar).
+static bool sono_liberado(void)
+{
+  return tab5_power_sono_leve_ligado() && sistema_economia_seguros() == 0;
+}
+
+// Milissegundos desde os 5V, ou -1 se faz mais de MED_JANELA_5V_US.
+static int32_t ms_desde_5v(void)
+{
+  const int64_t t = s_5v_us.load();
+  const int64_t d = esp_timer_get_time() - t;
+  return (t != 0 && d < MED_JANELA_5V_US) ? (int32_t)(d / 1000) : -1;
+}
+
+// Guarda um tempo "ultimo" e o "maior" das medidas.
+static void med_tempo(int32_t ms, int32_t* ultimo, int32_t* maior)
+{
+  portENTER_CRITICAL(&s_med_mux);
+  if (ms < 0) { ++s_med.espetados_quentes; }
+  else {
+    *ultimo = ms;
+    if (ms > *maior) { *maior = ms; }
+  }
+  portEXIT_CRITICAL(&s_med_mux);
+}
 
 // EJETAR: quem pede espera a tarefa "usb" fazer (ela e a dona do disco - os
 // eventos de chegar e sair passam por ela, e ejetar no meio de um deles
@@ -58,7 +113,8 @@ static tab5_usb_ejetar_t        s_ejetar_res = USB_EJETAR_SEM_PENDRIVE;
 
 // Os eventos chegam por duas portas (o nosso cliente da USB Host Library e o
 // driver MSC); quem atende e a tarefa "usb", em ordem.
-typedef enum { EV_APARELHO, EV_APARELHO_FORA, EV_DISCO, EV_DISCO_FORA, EV_EJETAR } ev_tipo_t;
+typedef enum { EV_APARELHO, EV_APARELHO_FORA, EV_DISCO, EV_DISCO_FORA, EV_EJETAR,
+                EV_PORTA_VIGIAR, EV_PORTA_PRAZO, EV_REPOUSO } ev_tipo_t;
 typedef struct {
   uint8_t tipo;
   uint8_t endereco;
@@ -76,12 +132,9 @@ static void anotar_erro(const char* fmt, const char* detalhe)
 // -> UTF-8. Os espacos do fim (os descritores vem completados) saem.
 static void utf8_por(uint32_t c, char* out, size_t tam, size_t* k)
 {
-  char b[3]; size_t m;
-  if      (c < 0x80)    { b[0] = (char)c; m = 1; }
-  else if (c < 0x800)   { b[0] = (char)(0xC0 | (c >> 6)); b[1] = (char)(0x80 | (c & 0x3F)); m = 2; }
-  else if (c < 0x10000) { b[0] = (char)(0xE0 | (c >> 12)); b[1] = (char)(0x80 | ((c >> 6) & 0x3F));
-                          b[2] = (char)(0x80 | (c & 0x3F)); m = 3; }
-  else { return; }
+  if (c >= 0x10000) { return; }   // fora do plano basico: pula
+  char b[4];
+  const size_t m = (size_t)tab5_utf8_por(c, b);
   if (*k + m >= tam) { return; }
   memcpy(out + *k, b, m);
   *k += m;
@@ -107,11 +160,33 @@ static void utf8_de_wchar(const wchar_t* s, int n, char* out, size_t tam)
 // ---------------------------------------------------------------------------
 // OS EVENTOS (chegam em outras tarefas: so enfileiram)
 // ---------------------------------------------------------------------------
-static void enfileirar(ev_tipo_t t, uint8_t endereco, void* h)
+// Devolve false se a fila estava cheia (o evento se perdeu).
+static bool enfileirar(ev_tipo_t t, uint8_t endereco, void* h)
 {
   const ev_t ev = { (uint8_t)t, endereco, h };
-  if (!s_fila || xQueueSend(s_fila, &ev, 0) != pdTRUE) { ESP_LOGE(TAG, "fila cheia: evento %d perdido", (int)t); }
+  if (!s_fila || xQueueSend(s_fila, &ev, 0) != pdTRUE) {
+    MED_SOMAR(fila_cheia);
+    ESP_LOGE(TAG, "fila cheia: evento %d perdido", (int)t);
+    return false;
+  }
   if (s_cliente) { usb_host_client_unblock(s_cliente); }   // acorda a tarefa "usb"
+  return true;
+}
+
+// A ENUMERACAO CHEGOU AO DESCRITOR (CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK,
+// components/usb/enum.c). Roda na tarefa "usb_lib", no meio da enumeracao: so
+// conta, nunca bloqueia. Devolver false RECUSARIA o aparelho - aqui todos sao
+// aceitos, e a configuracao fica a padrao (1) que o IDF ja pos em *config.
+static bool filtro_enumeracao(const usb_device_desc_t* desc, uint8_t* config)
+{
+  (void)desc;
+  (void)config;
+  const bool sono = sono_liberado();
+  portENTER_CRITICAL(&s_med_mux);
+  ++s_med.descritor;
+  if (sono) { ++s_med.enum_com_sono; }
+  portEXIT_CRITICAL(&s_med_mux);
+  return true;
 }
 
 // O nosso cliente: so para saber que ha um aparelho e o que ele e (a
@@ -129,16 +204,121 @@ static void msc_evento(const msc_host_event_t* e, void*)
 }
 
 // ---------------------------------------------------------------------------
+// A PORTA SEM SONO DURANTE A ENUMERACAO (ADR-002 fase 2, U2)
+// ---------------------------------------------------------------------------
+// No sono leve o controlador para de mandar o SOF a cada milissegundo e um
+// aparelho no meio da enumeracao desiste. O IDF 5.5.5 nao avisa quando algo e
+// espetado (o evento de conexao fica dentro de components/usb/hub.c), entao a
+// porta segura o sono por PORTA_PRAZO_MS a partir de quando um aparelho PODE
+// chegar: os 5V voltaram, ou um aparelho saiu com os 5V ligados. O aparelho
+// que chega (aparelho_chegou) assume com o "USB-A" dele e a porta solta.
+// So a tarefa "usb" mexe aqui; os outros pedem por evento.
+// 10 s: medido ate 8,5 s do 5V ao aparelho (ADR-002 fase 2, S2).
+#define PORTA_PRAZO_MS  10000
+static const char* const PORTA_QUEM = "USB-A porta";
+static esp_timer_handle_t s_porta_prazo = nullptr;
+static bool               s_porta_segura = false;   // so a tarefa "usb"
+
+// O CORTE DOS 5V NO REPOUSO. So a tarefa "usb" corta: ela atende um evento por
+// vez, entao o corte nunca cai no meio de aparelho_chegou/disco_chegou. Chamada
+// pelo evento EV_REPOUSO e de novo quando a porta solta ou o aparelho/disco sai
+// (o corte adiado). Fora do repouso nao faz nada.
+static void corte_tentar(void)
+{
+  if (!s_corte_trava) { return; }
+  xSemaphoreTake(s_corte_trava, portMAX_DELAY);
+  if (!s_repouso.load() || s_cortado.load() || !ajustes_usb_a() || s_refs.load() > 0
+      || s_ligado_no_repouso) {
+    xSemaphoreGive(s_corte_trava);
+    return;
+  }
+  if (s_porta_segura) {   // um aparelho pode estar enumerando: adia, a porta avisa ao soltar
+    MED_SOMAR(corte_adiado);
+    xSemaphoreGive(s_corte_trava);
+    return;
+  }
+  // Um aparelho que NAO e disco (um fone, um celular) provavelmente esta
+  // carregando pelo conector: esse fica com energia.
+  s_trava.travar();
+  const bool carregando = s_est.aparelho && !s_est.disco;
+  s_trava.destravar();
+  if (carregando) {
+    xSemaphoreGive(s_corte_trava);
+    return;
+  }
+  s_cortado = true;
+  tab5_cx_usb("corte: cortando");   // caixa-preta (ADR-004)
+  tab5_power_usb_a(false);
+  tab5_cx_usb("corte: feito");
+  ESP_LOGI(TAG, "repouso: 5V do USB-A cortados (ninguem usando) - o que for espetado agora so aparece ao acender a tela");
+  xSemaphoreGive(s_corte_trava);
+}
+
+// Na tarefa "usb": segura (ou estende o prazo).
+static void porta_segurar(void)
+{
+  if (!s_porta_prazo) { return; }
+  if (!s_porta_segura) {
+    s_porta_segura = true;
+    sistema_recurso(RECURSO_USB_HOST, PORTA_QUEM, true);
+    MED_SOMAR(porta_segurou);
+  }
+  esp_timer_stop(s_porta_prazo);   // nao estava armado: devolve erro, e esta tudo bem
+  esp_timer_start_once(s_porta_prazo, (uint64_t)PORTA_PRAZO_MS * 1000);
+}
+
+// Na tarefa "usb": solta. 'venceu' = o prazo acabou sem aparelho chegar.
+static void porta_soltar(bool venceu)
+{
+  if (s_porta_prazo) { esp_timer_stop(s_porta_prazo); }
+  if (!s_porta_segura) { return; }
+  s_porta_segura = false;
+  sistema_recurso(RECURSO_USB_HOST, PORTA_QUEM, false);
+  if (venceu) {
+    MED_SOMAR(porta_sem_aparelho);
+    corte_tentar();   // o prazo acabou sem aparelho: o corte adiado pode seguir
+  }
+}
+
+// O prazo venceu (tarefa do esp_timer): so avisa a tarefa "usb".
+static void ao_prazo_da_porta(void*)
+{
+  // Fila cheia: tenta de novo em 100 ms - o prazo nunca pode se perder (o sono leve ficaria preso).
+  if (!enfileirar(EV_PORTA_PRAZO, 0, nullptr) && s_porta_prazo) {
+    esp_timer_start_once(s_porta_prazo, 100 * 1000);
+  }
+}
+
+// OS 5V DO CONECTOR VOLTARAM (boot, 'usb ligar', acordar do repouso): daqui
+// a pouco um aparelho que esteja la comeca a enumerar. Marca o instante.
+static void ao_5v_ligar(void)
+{
+  s_5v_us = esp_timer_get_time();
+  MED_SOMAR(ligou_5v);
+  // A pilha ainda nao subiu (boot com o ajuste desligado): nao ha quem atenda.
+  if (s_subiu.load() && s_fila) { enfileirar(EV_PORTA_VIGIAR, 0, nullptr); }
+}
+
+// ---------------------------------------------------------------------------
 // O APARELHO (qualquer um)
 // ---------------------------------------------------------------------------
 static void aparelho_chegou(uint8_t endereco)
 {
-  if (s_aparelho) { return; }   // sem hub: um so por vez
+  MED_SOMAR(aparelhos);
+  if (s_aparelho) {
+    // Sem hub so cabe um. Se isto contar com a porta vazia, um DEV_GONE se
+    // perdeu e nenhum aparelho sera aberto ate reiniciar (ver 'usb medidas').
+    MED_SOMAR(aparelho_ocupado);
+    ESP_LOGW(TAG, "aparelho novo ignorado: o anterior ainda esta aberto");
+    return;
+  }
   if (usb_host_device_open(s_cliente, endereco, &s_aparelho) != ESP_OK) {
     s_aparelho = nullptr;
+    MED_SOMAR(abrir_falhou);
     anotar_erro("um aparelho foi visto e nao abriu%s", "");
     return;
   }
+  med_tempo(ms_desde_5v(), &s_med.ate_aparelho_ms, &s_med.ate_aparelho_maior_ms);
   usb_device_info_t info = { };
   const usb_device_desc_t* desc = nullptr;
   usb_host_device_info(s_aparelho, &info);
@@ -161,6 +341,7 @@ static void aparelho_chegou(uint8_t endereco)
   // controlador para de mandar o "estou aqui" a cada milissegundo e o
   // aparelho se desliga sozinho.
   sistema_recurso(RECURSO_USB_HOST, "USB-A", true);
+  porta_soltar(false);   // o aparelho chegou: o "USB-A" dele segura daqui em diante
   static const char* const VEL[] = { "baixa (1,5 Mb/s)", "cheia (12 Mb/s)", "ALTA (480 Mb/s)" };
   ESP_LOGI(TAG, "aparelho %04x:%04x '%s', velocidade %s", s_est.vid, s_est.pid, s_est.produto,
            info.speed <= USB_SPEED_HIGH ? VEL[info.speed] : "?");
@@ -168,6 +349,7 @@ static void aparelho_chegou(uint8_t endereco)
 
 static void aparelho_saiu(usb_device_handle_t h)
 {
+  MED_SOMAR(saidas);
   if (h && h == s_aparelho) {
     usb_host_device_close(s_cliente, s_aparelho);
     s_aparelho = nullptr;
@@ -176,6 +358,10 @@ static void aparelho_saiu(usb_device_handle_t h)
   s_est.aparelho = false;
   s_trava.destravar();
   sistema_recurso(RECURSO_USB_HOST, "USB-A", false);
+  // Saiu com os 5V ligados: pode ser um pendrive que piscou ou foi re-espetado
+  // - a proxima enumeracao nao pode pegar o sono leve. (5V cortados: nada vem.)
+  if (!s_cortado.load()) { porta_segurar(); }
+  tab5_cx_usb("aparelho saiu");   // caixa-preta (ADR-004)
   ESP_LOGI(TAG, "aparelho saiu");
 }
 
@@ -197,10 +383,19 @@ static void avisar_barra(notif_nivel_t nivel, const char* resumo)
 
 static void disco_chegou(uint8_t endereco)
 {
-  if (s_disco) { return; }
+  MED_SOMAR(discos);
+  if (s_disco) {
+    MED_SOMAR(disco_ocupado);
+    ESP_LOGW(TAG, "disco novo ignorado: o anterior ainda esta instalado");
+    return;
+  }
   esp_err_t r = msc_host_install_device(endereco, &s_disco);
   if (r != ESP_OK) {
     s_disco = nullptr;
+    portENTER_CRITICAL(&s_med_mux);
+    ++s_med.instalar_falhou;
+    s_med.instalar_erro = (int32_t)r;
+    portEXIT_CRITICAL(&s_med_mux);
     anotar_erro("o disco nao respondeu (%s)", esp_err_to_name(r));
     ESP_LOGW(TAG, "msc_host_install_device: %s", esp_err_to_name(r));
     return;
@@ -210,13 +405,21 @@ static void disco_chegou(uint8_t endereco)
   char produto[40];
   utf8_de_wchar(info.iProduct, MSC_STR_DESC_SIZE, produto, sizeof(produto));
 
-  // O drive que o FatFs vai dar a ele (o primeiro livre - o mesmo calculo
-  // que o msc_host_vfs_register faz por dentro): so para ler o rotulo.
-  BYTE pdrv = 0xFF;
-  ff_diskio_get_drive(&pdrv);
+  // A TABELA DE DRIVES TRAVADA (ADR-002 U3): o drive escolhido aqui e o MESMO
+  // que o msc_host_vfs_register usa por dentro (o mesmo calculo, e ninguem mais
+  // registra no meio). E dele que vem o rotulo e o s_pdrv.
   esp_vfs_fat_mount_config_t mc = VFS_FAT_MOUNT_DEFAULT_CONFIG();
   mc.max_files = 8;
-  r = msc_host_vfs_register(s_disco, TAB5_USB_RAIZ, &mc, &s_vfs);
+  BYTE pdrv = 0xFF;
+  tab5_fat_drives_travar("pendrive");
+  if (ff_diskio_get_drive(&pdrv) == ESP_OK) {
+    r = msc_host_vfs_register(s_disco, TAB5_USB_RAIZ, &mc, &s_vfs);
+  } else {
+    r = ESP_ERR_NO_MEM;   // todos os drives ocupados (CONFIG_FATFS_VOLUME_COUNT)
+    MED_SOMAR(sem_vaga_drive);
+  }
+  tab5_fat_drives_soltar();
+  if (r != ESP_OK) { pdrv = 0xFF; }
 
   s_trava.travar();
   s_est.disco = true;
@@ -229,6 +432,15 @@ static void disco_chegou(uint8_t endereco)
     snprintf(s_est.erro, sizeof(s_est.erro), "nao montou (%s) - formate em FAT32 ou exFAT, MBR", esp_err_to_name(r));
   }
   s_trava.destravar();
+  if (r == ESP_OK) {
+    med_tempo(ms_desde_5v(), &s_med.ate_montar_ms, &s_med.ate_montar_maior_ms);
+    MED_SOMAR(montou);
+  } else {
+    portENTER_CRITICAL(&s_med_mux);
+    ++s_med.montar_falhou;
+    s_med.montar_erro = (int32_t)r;
+    portEXIT_CRITICAL(&s_med_mux);
+  }
 
   if (r != ESP_OK) {
     s_vfs = nullptr;
@@ -244,6 +456,7 @@ static void disco_chegou(uint8_t endereco)
   }
   s_trava.travar();
   snprintf(s_nome, sizeof(s_nome), "%s", rotulo[0] ? rotulo : (produto[0] ? produto : "Pendrive"));
+  s_pdrv = (pdrv != 0xFF) ? (int)pdrv : -1;
   s_trava.destravar();
   s_presente = true;
   const uint64_t mb = (uint64_t)info.sector_count * info.sector_size / (1024 * 1024);
@@ -257,6 +470,7 @@ static void disco_chegou(uint8_t endereco)
 static void disco_saiu(void)
 {
   if (!s_disco) { return; }
+  tab5_cx_usb("desmontando");   // caixa-preta (ADR-004)
   const bool estava = s_presente.exchange(false);
   if (estava) { tab5_volumes_mudou(); }   // quem le ve tab5_volume_disponivel() = false
   // Espera quem estava lendo soltar. Passou do prazo: desmonta assim mesmo
@@ -269,7 +483,15 @@ static void disco_saiu(void)
     // atrasado dele descontaria a referencia de quem segura o PROXIMO pendrive.
     ESP_LOGW(TAG, "%d ainda segurando o pendrive: desmontando assim mesmo", s_refs.load());
   }
-  if (s_vfs) { msc_host_vfs_unregister(s_vfs); s_vfs = nullptr; }
+  if (s_vfs) {
+    tab5_fat_drives_travar("pendrive");
+    msc_host_vfs_unregister(s_vfs);   // tira o drive da tabela
+    tab5_fat_drives_soltar();
+    s_vfs = nullptr;
+  }
+  s_trava.travar();
+  s_pdrv = -1;
+  s_trava.destravar();
   const esp_err_t r = msc_host_uninstall_device(s_disco);
   if (r != ESP_OK) { ESP_LOGW(TAG, "msc_host_uninstall_device: %s", esp_err_to_name(r)); }
   s_disco = nullptr;
@@ -279,6 +501,7 @@ static void disco_saiu(void)
   s_nome[0] = '\0';
   s_trava.destravar();
   avisar_barra(NOTIF_INFO, nullptr);
+  tab5_cx_usb("desmontado");
   ESP_LOGI(TAG, "pendrive desmontado");
 }
 
@@ -301,9 +524,12 @@ static tab5_usb_ejetar_t disco_ejetar(uint32_t espera_ms)
   }
   // Desmontar fecha o volume do FatFs: o que estava em cache (FAT, diretorio)
   // vai para o pendrive aqui.
+  tab5_fat_drives_travar("pendrive");
   msc_host_vfs_unregister(s_vfs);
+  tab5_fat_drives_soltar();
   s_vfs = nullptr;
   s_trava.travar();
+  s_pdrv = -1;
   s_est.montado = false;
   s_est.ejetado = true;
   s_nome[0] = '\0';
@@ -338,9 +564,12 @@ static void tarefa_usb(void*)
     while (xQueueReceive(s_fila, &ev, 0) == pdTRUE) {
       switch (ev.tipo) {
         case EV_APARELHO:      aparelho_chegou(ev.endereco); break;
-        case EV_APARELHO_FORA: aparelho_saiu((usb_device_handle_t)ev.handle); break;
-        case EV_DISCO:         disco_chegou(ev.endereco); break;
-        case EV_DISCO_FORA:    if (ev.handle == s_disco) { disco_saiu(); } break;
+        case EV_APARELHO_FORA: aparelho_saiu((usb_device_handle_t)ev.handle); corte_tentar(); break;
+        case EV_DISCO:         disco_chegou(ev.endereco); corte_tentar(); break;
+        case EV_DISCO_FORA:    if (ev.handle == s_disco) { disco_saiu(); } corte_tentar(); break;
+        case EV_PORTA_VIGIAR:  if (!s_aparelho) { porta_segurar(); } break;
+        case EV_PORTA_PRAZO:   porta_soltar(true); break;
+        case EV_REPOUSO:       corte_tentar(); break;
         case EV_EJETAR:
           s_ejetar_res = disco_ejetar(s_ejetar_espera_ms);
           xSemaphoreGive(s_ejetar_fim);
@@ -362,12 +591,24 @@ static bool criar(TaskFunction_t fn, const char* nome, uint32_t pilha, UBaseType
 static void subir(void)
 {
   if (s_subiu.exchange(true)) { return; }
-  s_fila = xQueueCreate(8, sizeof(ev_t));
+  tab5_usb_medidas_zerar();   // antes de qualquer evento: os "-1" do boot
+  s_fila = xQueueCreate(12, sizeof(ev_t));   // 12: com os dois eventos da porta
+  const esp_timer_create_args_t pa = { .callback = ao_prazo_da_porta, .arg = nullptr,
+                                       .dispatch_method = ESP_TIMER_TASK, .name = "usb_porta",
+                                       .skip_unhandled_events = true };
+  if (esp_timer_create(&pa, &s_porta_prazo) != ESP_OK) { s_porta_prazo = nullptr; }
+  s_corte_trava = xSemaphoreCreateMutex();
   s_ejetar_vez = xSemaphoreCreateMutex();
   s_ejetar_fim = xSemaphoreCreateBinary();
+  // O que a pilha USB reclama (enumeracao, porta, driver de disco) vai para o
+  // log em WARN - e daqui que se sabe por que um aparelho nao enumerou.
+  static const char* const TAGS_USB[] = { "USB HOST", "HUB", "ENUM", "USBH", "HCD DWC", "usb_phy",
+                                          "USB_MSC", "USB_MSC_SCSI", "MSC VFS", "diskio_usb" };
+  for (const char* t : TAGS_USB) { esp_log_level_set(t, ESP_LOG_WARN); }
   usb_host_config_t hc = { };
   hc.intr_flags = ESP_INTR_FLAG_LOWMED;
   hc.peripheral_map = 0;   // o padrao no P4 e o controlador de ALTA velocidade - o do USB-A
+  hc.enum_filter_cb = filtro_enumeracao;   // so conta (ver filtro_enumeracao)
   esp_err_t r = usb_host_install(&hc);
   if (r != ESP_OK) {
     anotar_erro("a pilha USB nao subiu (%s)", esp_err_to_name(r));
@@ -410,6 +651,7 @@ void tab5_usb_iniciar(void)
 {
   if (!ajustes_usb_a()) { ESP_LOGI(TAG, "USB-A desligado nos ajustes"); return; }
   subir();
+  if (s_subiu.load()) { ao_5v_ligar(); }   // no boot os 5V nascem ligados (perfil de energia)
 }
 
 void tab5_usb_ligar(bool ligar)
@@ -419,7 +661,18 @@ void tab5_usb_ligar(bool ligar)
   s_trava.travar();
   s_est.ligado = ligar && s_subiu.load();
   s_trava.destravar();
-  sistema_perfil_mudou();   // os 5V do conector seguem o ajuste (kernel/core.cpp)
+  // OS 5V AGORA, NA MESMA FILA DO CORTE. Pelo perfil nao dava: com a tela
+  // apagada ele so vale ao acordar, e mesmo aplicado nao religa um 5V que o
+  // repouso cortou (s_cortado). Ordem: s_corte_trava -> s_vez (dentro de tab5_trilho).
+  if (s_corte_trava) { xSemaphoreTake(s_corte_trava, portMAX_DELAY); }
+  s_cortado = false;                                // o ajuste manda de novo na porta
+  s_ligado_no_repouso = ligar && s_repouso.load();  // tela apagada: vale ate acordar
+  tab5_cx_usb(ligar ? "religando 5V (ajuste)" : "cortando 5V (ajuste)");   // caixa-preta (ADR-004)
+  tab5_power_usb_a(ligar);
+  tab5_cx_usb("5V (ajuste) feito");
+  if (s_corte_trava) { xSemaphoreGive(s_corte_trava); }
+  sistema_perfil_mudou();   // acordado, o perfil so confirma o mesmo valor (kernel/core.cpp)
+  if (ligar && s_subiu.load()) { ao_5v_ligar(); }
 }
 
 bool tab5_usb_montar(void)
@@ -458,28 +711,39 @@ tab5_usb_ejetar_t tab5_usb_ejetar(uint32_t espera_ms)
   return r;
 }
 
-static std::atomic<bool> s_cortado{false};
-
 bool tab5_usb_cortado(void) { return s_cortado.load(); }
 
+// O corte e feito pela tarefa "usb" (corte_tentar): aqui so se avisa que a tela
+// apagou. Se a porta esta reconhecendo um aparelho, o corte e adiado e refeito
+// quando ela solta. Acender a tela cancela o pedido e religa o que estava cortado.
 void tab5_usb_repouso(bool repouso)
 {
   if (repouso) {
-    // So corta o que esta ligado e ninguem usa. A musica do pendrive segura
-    // a referencia enquanto toca; quando ela acabar, a proxima volta corta.
-    if (s_cortado.load() || !ajustes_usb_a() || s_refs.load() > 0) { return; }
-    // Um aparelho que NAO e disco (um fone, um celular) provavelmente esta
-    // carregando pelo conector: esse fica com energia.
-    s_trava.travar();
-    const bool carregando = s_est.aparelho && !s_est.disco;
-    s_trava.destravar();
-    if (carregando) { return; }
-    s_cortado = true;
-    tab5_power_usb_a(false);
-    ESP_LOGI(TAG, "repouso: 5V do USB-A cortados (ninguem usando)");
-  } else if (s_cortado.exchange(false)) {
-    if (ajustes_usb_a()) { tab5_power_usb_a(true); }
+    // A pilha ainda nao subiu: nao ha tarefa para cortar.
+    if (!s_corte_trava || !s_subiu.load() || !s_fila) { return; }
+    s_repouso = true;
+    enfileirar(EV_REPOUSO, 0, nullptr);
+    return;
   }
+  if (!s_corte_trava) {   // sem a trava (pilha nao subiu): o jeito antigo
+    if (s_cortado.exchange(false) && ajustes_usb_a()) {
+      tab5_cx_usb("religando 5V");   // caixa-preta (ADR-004)
+      tab5_power_usb_a(true);
+      tab5_cx_usb("5V religados");
+      ao_5v_ligar();
+    }
+    return;
+  }
+  xSemaphoreTake(s_corte_trava, portMAX_DELAY);
+  s_repouso = false;
+  s_ligado_no_repouso = false;   // acordou: o proximo repouso volta a cortar
+  if (s_cortado.exchange(false) && ajustes_usb_a()) {
+    tab5_cx_usb("religando 5V");   // caixa-preta (ADR-004)
+    tab5_power_usb_a(true);
+    tab5_cx_usb("5V religados");
+    ao_5v_ligar();   // so enfileira: nao pega s_corte_trava
+  }
+  xSemaphoreGive(s_corte_trava);
 }
 
 void tab5_usb_nome(char* out, size_t tam)
@@ -488,6 +752,14 @@ void tab5_usb_nome(char* out, size_t tam)
   s_trava.travar();
   snprintf(out, tam, "%s", s_presente.load() ? s_nome : "");
   s_trava.destravar();
+}
+
+int tab5_usb_drive(void)
+{
+  s_trava.travar();
+  const int d = s_presente.load() ? s_pdrv : -1;
+  s_trava.destravar();
+  return d;
 }
 
 bool tab5_usb_espaco(uint64_t* total, uint64_t* livre)
@@ -504,4 +776,25 @@ void tab5_usb_estado(tab5_usb_estado_t* out)
   *out = s_est;
   s_trava.destravar();
   out->refs = s_refs.load();
+}
+
+void tab5_usb_medidas(tab5_usb_medidas_t* out)
+{
+  if (!out) { return; }
+  portENTER_CRITICAL(&s_med_mux);
+  *out = s_med;
+  const int64_t desde = s_med_desde_us;
+  portEXIT_CRITICAL(&s_med_mux);
+  out->janela_ms = (uint32_t)((esp_timer_get_time() - desde) / 1000);
+}
+
+void tab5_usb_medidas_zerar(void)
+{
+  const int64_t agora = esp_timer_get_time();
+  portENTER_CRITICAL(&s_med_mux);
+  s_med = { };
+  s_med.ate_aparelho_ms = s_med.ate_aparelho_maior_ms = -1;
+  s_med.ate_montar_ms = s_med.ate_montar_maior_ms = -1;
+  s_med_desde_us = agora;
+  portEXIT_CRITICAL(&s_med_mux);
 }

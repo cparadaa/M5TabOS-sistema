@@ -31,7 +31,7 @@ berry_ler_t berry_script_ler(const char* arq, char* buf, size_t tam);
 bool berry_script_gravar(const char* arq, const char* txt, size_t n);
 
 // Nome de arquivo aceitavel para um script: termina em .be, sem barra, sem
-// comecar por ponto, so letras, numeros, espaco, '_', '-' e '.'. Para quem
+// comecar por ponto, so letras, numeros, espaco, '_', '-', '.', '(' e ')'. Para quem
 // recebe o nome de fora (o navegador).
 bool berry_script_nome_valido(const char* arq);
 

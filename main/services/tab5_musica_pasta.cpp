@@ -4,6 +4,7 @@
 #include "tab5_musica_interno.hpp"
 #include "tab5_sd.hpp"
 #include "tab5_volumes.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_valido
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -215,7 +216,7 @@ static void nome_para_cartao(const char* utf8, char* out, size_t tam)
     out[k++] = (c < 0x20 || (c < 0x80 && strchr("/\\:*?\"<>|", (int)c))) ? '_' : (char)c;
   }
   out[k] = '\0';
-  while (k && !musica_utf8_valido(out)) { out[--k] = '\0'; }   // o corte partiu uma letra
+  while (k && !tab5_utf8_valido(out)) { out[--k] = '\0'; }   // o corte partiu uma letra
   while (k && (out[k - 1] == ' ' || out[k - 1] == '.')) { out[--k] = '\0'; }   // o FAT tira sozinho
 }
 
@@ -239,7 +240,7 @@ static int m3u_ler(const char* raiz, const char* nome, tab5_musica_faixa_t* out,
 {
   char arq[320];
   arquivo_playlist(raiz, nome, arq, sizeof(arq));
-  FILE* f = fopen(arq, "r");
+  FILE* f = tab5_sd_abrir_caminho(arq, "r");
   if (!f) { return -1; }
   char linha[TAB5_MUSICA_CAMINHO_MAX + 64];
   int n = 0;
@@ -268,16 +269,18 @@ static int m3u_ler(const char* raiz, const char* nome, tab5_musica_faixa_t* out,
 static bool m3u_gravar(const char* raiz, const char* nome, const tab5_musica_faixa_t* itens, int n)
 {
   char arq[320];
-  pasta_playlists(raiz, arq, sizeof(arq));
-  mkdir(arq, 0775);
-  arquivo_playlist(raiz, nome, arq, sizeof(arq));
-  FILE* f = fopen(arq, "w");
-  if (!f) { return false; }
-  fputs("#EXTM3U\n", f);
+  arquivo_playlist(raiz, nome, arq, sizeof(arq));   // a porta cria a pasta Playlists
+  // O texto inteiro vai para um buffer e a porta do cartao troca o arquivo de uma vez.
+  size_t tam = 9;   // "#EXTM3U\n" + terminador
+  for (int i = 0; i < n; ++i) { tam += strlen(itens[i].caminho) + 5; }   // "../" + "\n" + folga
+  char* buf = (char*)heap_caps_malloc(tam, MALLOC_CAP_SPIRAM);
+  if (!buf) { return false; }
+  size_t len = (size_t)snprintf(buf, tam, "#EXTM3U\n");
   for (int i = 0; i < n; ++i) {
-    fprintf(f, absoluto(itens[i].caminho) ? "%s\n" : "../%s\n", itens[i].caminho);
+    len += (size_t)snprintf(buf + len, tam - len, absoluto(itens[i].caminho) ? "%s\n" : "../%s\n", itens[i].caminho);
   }
-  const bool ok = fclose(f) == 0;
+  const bool ok = tab5_sd_substituir_caminho(arq, buf, len);
+  heap_caps_free(buf);
   return ok;
 }
 
@@ -336,7 +339,7 @@ bool tab5_musica_playlist_apagar(const char* nome)
   char raiz[160], arq[320];
   musica_raiz_montado(raiz, sizeof(raiz));
   arquivo_playlist(raiz, nome, arq, sizeof(arq));
-  const bool ok = unlink(arq) == 0;
+  const bool ok = tab5_sd_apagar_caminho(arq);
   tab5_sd_desmontar();
   return ok;
 }

@@ -21,6 +21,16 @@
 // as sessoes sem precisar de um arquivo novo para cada uma.
 //
 // -------------------------------------------------------------------------
+// PARTES DE 1 MB E 14 DIAS DE HISTORICO
+// -------------------------------------------------------------------------
+// Continua sendo UM arquivo por dia ate chegar a 1 MB (LOG_PARTE_MAX). Passando
+// disso o dia segue em log_AAAA-MM-DD_2.txt, _3, ... (a parte 1 mantem o nome
+// de sempre) e a nova parte abre com "=== continua da parte N (arquivo) ===".
+// A marca "=== boot ... ===" continua por boot, nao vira arquivo novo. Os logs
+// com mais de 14 dias (so os de nome log_AAAA-MM-DD[_N].txt) sao apagados uma
+// vez por boot e a cada virada de dia - e so quando a hora esta certa.
+//
+// -------------------------------------------------------------------------
 // COMO CAPTURA: substitui o vprintf do ESP_LOG, nao duplica cada chamada
 // -------------------------------------------------------------------------
 // tab5_log_iniciar() troca a funcao que o ESP_LOG usa para imprimir
@@ -69,7 +79,7 @@ void tab5_log_descarregar_logo(void);
 
 // Estado para o comando 'servicos' e para quem quiser mostrar que o log esta
 // vivo: quantos bytes esperam na RAM, quantas linhas ja foram gravadas de
-// verdade, quantas se perderam (buffer cheio) e o nome do arquivo de hoje
+// verdade, quantas se perderam (buffer cheio) e o nome da parte de hoje onde se grava
 // ("" se a captura ainda nao tentou escrever nenhuma vez).
 void tab5_log_estado(size_t* bytes_pendentes, uint32_t* linhas_gravadas,
                       uint32_t* linhas_perdidas, char* arquivo, size_t arquivo_tam);

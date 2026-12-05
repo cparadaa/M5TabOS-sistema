@@ -13,8 +13,8 @@
 // A maquete visual da repaginacao usa exatamente estes valores (o link
 // esta na entrada de 2026-11-15 do docs/PASSAGEM.md).
 //
-// Por enquanto NADA no sistema usa este arquivo: a troca acontece aos
-// poucos, tela por tela, depois que a maquete for aprovada.
+// A troca acontece aos poucos, tela por tela: parte do sistema ja usa este
+// arquivo, e o que ainda tem cor solta passa para ca quando for mexido.
 //
 // -------------------------------------------------------------------------
 // COMO USAR

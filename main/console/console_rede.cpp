@@ -13,14 +13,18 @@
 #include "tab5_web.hpp"
 #include "tab5_farejo.hpp"
 #include "tab5_csi.hpp"
+#include "tab5_c6_ota.hpp"
+#include "tab5_radio_c6.hpp"
+#include "tab5_busca.hpp"
 #include "tab5_wifi.hpp"
 #include "esp_hosted.h"
 #include "esp_random.h"
 #include "driver/sdmmc_host.h"   // sdmmc_host_get_state (c6 laco)
-#include "ping/ping_sock.h"
+#include "tab5_sdmmc.hpp"       // o gerente do controlador SDMMC (recuperacoes, foto)
 #include "lwip/netdb.h"
 #include "ajustes.h"
 #include "tab5_c6_sono.hpp"
+#include "tab5_c6_enlace.hpp"   // c6 sono: resumo do gerente do enlace
 #include "tab5_ble.hpp"
 #include "tab5_mesh_ble.hpp"
 #include "internal.hpp"   // sistema_trocar_relogio_painel
@@ -246,8 +250,13 @@ void c_wifi(int argc, char** argv)
     wifi_gravar(argv[2], argc >= 4 ? argv[3] : nullptr);
     return;
   }
-  // Forma curta, a original: 'wifi <ssid> [senha]'.
-  wifi_gravar(argv[1], argc >= 3 ? argv[2] : nullptr);
+  // PALAVRA DESCONHECIDA: recusa. Antes existia a forma curta 'wifi <ssid> [senha]',
+  // que gravava qualquer palavra como rede - um subcomando digitado errado
+  // ('wifi estado', 'wifi procurar') virava rede nova no wifi.txt. Gravar agora
+  // so com 'wifi gravar', que deixa a intencao explicita.
+  printf(tr("'%s' nao e um subcomando do wifi - nada foi gravado.\n"
+            "  para guardar uma rede com esse nome: wifi gravar \"%s\" <senha>\n"), o, o);
+  mostrar_uso("wifi");
 }
 
 // Atalho antigo: 'redes' = 'wifi redes'.
@@ -326,9 +335,28 @@ void c_espnow(int argc, char** argv)
     const bool direto = argc >= 4 && tab5_espnow_mac_de_texto(argv[2], dest);
     char msg[200];
     juntar(msg, sizeof(msg), argc, argv, direto ? 3 : 2);
-    printf(tab5_espnow_enviar_todos_canais(direto ? dest : nullptr, msg)
-               ? tr("na fila, varrendo os canais 1-13 (o Wi-Fi cai por alguns segundos): '%s'\n")
-               : tr("recusado: '%s'\n"), msg);
+    // Com visita possivel o Wi-Fi nao cai; senao o roteador e solto na varredura.
+    const char* ok_msg = tab5_espnow_visita_possivel()
+        ? tr("na fila, nos canais 1-13 sem soltar o Wi-Fi: '%s'\n")
+        : tr("na fila, varrendo os canais 1-13 (o Wi-Fi cai por alguns segundos): '%s'\n");
+    printf(tab5_espnow_enviar_todos_canais(direto ? dest : nullptr, msg) ? ok_msg : tr("recusado: '%s'\n"), msg);
+    return;
+  }
+  if (argc >= 2 && eh(argv[1], "ronda")) {
+    // Escuta os outros canais agora, sem soltar o roteador (resultado em 'espnow').
+    if (!tab5_espnow_visita_possivel()) { printf("%s", tr("ronda so conectado ao roteador e sem canal fixo\n")); return; }
+    tab5_espnow_ronda();
+    printf("%s", tr("ronda pedida: escutando os canais 1-13 (resultado em 'espnow')\n"));
+    return;
+  }
+  if (argc >= 3 && eh(argv[1], "visita")) {
+    // PROVA: "visita <canal> [ms] [texto]" - sem texto, so escuta. Nao grava NVS.
+    const int c = atoi(argv[2]);
+    const int ms = argc >= 4 ? atoi(argv[3]) : 50;
+    char msg[200] = "";
+    if (argc >= 5) { juntar(msg, sizeof(msg), argc, argv, 4); }
+    const bool ok = ms > 0 && ms <= 1000 && tab5_espnow_visitar((uint8_t)c, (uint16_t)ms, nullptr, msg[0] ? msg : nullptr);
+    printf(ok ? tr("visita pedida: canal %d, %d ms (resultado no log)\n") : tr("recusado (canal %d, %d ms)\n"), c, ms);
     return;
   }
   if (argc >= 2 && eh(argv[1], "msgs")) {
@@ -370,36 +398,46 @@ void c_espnow(int argc, char** argv)
          tab5_espnow_canal_fixo() ? tr("fixo ") : tr("roteador "), (unsigned)tab5_espnow_canal_fixo());
   printf(tr("meu MAC: %02X:%02X:%02X:%02X:%02X:%02X   msgs: %d   ouvidos: %d\n"),
          mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], tab5_espnow_n(), tab5_espnow_vistos());
+  uint32_t v_ok = 0, v_falhas = 0;
+  tab5_espnow_visitas(&v_ok, &v_falhas);
+  printf(tr("outros canais sem soltar o Wi-Fi: %s   visitas: %lu ok, %lu falha(s)\n"),
+         tab5_espnow_visita_possivel() ? tr("sim") : tr("nao"), (unsigned long)v_ok, (unsigned long)v_falhas);
+  // Os aparelhos ouvidos: em que canal falaram por ultimo e com que sinal.
+  for (int i = 0; i < tab5_espnow_vistos(); ++i) {
+    ceder(i);
+    espnow_par_t p;
+    if (!tab5_espnow_par(i, &p)) { continue; }
+    char canal[8];
+    if (p.canal) { snprintf(canal, sizeof(canal), "%u", (unsigned)p.canal); } else { snprintf(canal, sizeof(canal), "?"); }
+    printf(tr("  %02X:%02X:%02X:%02X:%02X:%02X  canal %s  %d dBm  ha %lu s\n"),
+           p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5], canal, (int)p.rssi,
+           (unsigned long)(p.ms_desde / 1000));
+  }
 }
 
-// GRAVAR O C6 PELO ENLACE ESTA DESLIGADO. A OTA pelo proprio SDIO nao tem
-// volta quando a imagem nova nao fala - foi o que ja deixou o C6 mudo. Com o
-// M5Stack ESP32 Downloader, gravar e restaurar e FISICO e sempre tem volta. As
-// funcoes antigas (cmd_c6_ota/cmd_c6_gravar) estao no historico do git.
 // ---------------------------------------------------------------------------
 // GRAVAR O C6 PELO ENLACE (OTA pelo SDIO)
 // ---------------------------------------------------------------------------
-// So existe com o firmware do C6 da tabela nova (bootloader com rollback, dois
-// slots de 1,875 MB, GUARDA DE IMAGEM NOVA no c6/main/app_main.c). O caminho:
-//
-//   1. le apps/Sistema/tab5_c6.bin INTEIRO para a PSRAM e confere antes de
-//      tocar no C6: e imagem do IDF, e para ESP32-C6, e e o projeto tab5_c6;
-//   2. begin (apaga o slot LIVRE) -> write em pedacos de 1536 -> end (o C6
-//      valida a imagem inteira) -> activate (troca o boot; reinicia em 2 s).
-//      Erro antes do activate: nada mudou, o firmware atual segue rodando;
-//   3. o P4 se reinicia 4 s depois. No boot ele reseta o C6 (2o boot da
-//      imagem nova - a guarda conta e tolera) e manda o VIVO, que a confirma.
-//
-// Se o VIVO nao vier (enlace nao fecha, imagem trava em laco), o proprio C6
-// volta para a imagem anterior: 120 s, ou no 5o boot sem confirmacao.
-#define C6_FW_APP     "Sistema"
-#define C6_FW_ARQUIVO "tab5_c6.bin"
-#define C6_PEDACO     1536          // EH_RPC_OTA_CHUNK_MAX
-#define C6_FW_MAX     0x1E0000      // slot do c6/partitions.csv
+// O motor e o services/tab5_c6_ota (leitura do cartao, conferencia da imagem,
+// begin/write/end/activate). Aqui so se checa, se imprime e se chama.
+
+// Progresso: a linha da imagem antes do 1o pedaco e "N%" a cada 10%.
+struct c6_prog_t { tab5_c6_ota_info_t info; int pct_ant; };
+
+static void c6_gravar_progresso(long feito, long total, void* ctx)
+{
+  c6_prog_t* p = (c6_prog_t*)ctx;
+  if (feito == 0) {
+    printf(tr("imagem %s, %ld bytes - gravando no slot livre do C6\n"), p->info.versao, total);
+    return;
+  }
+  const int pct = (int)(feito * 100 / total);
+  if (pct / 10 != p->pct_ant) { printf("  %d%%\n", pct); p->pct_ant = pct / 10; }
+}
 
 static void cmd_c6_gravar(bool confirmado)
 {
-  if (!tab5_wifi_c6_enlace()) {
+  if (!tab5_c6_ota_enlace()) {
     printf("%s", tr("o enlace com o C6 nao esta de pe - ligue o WiFi primeiro.\n"));
     return;
   }
@@ -412,88 +450,43 @@ static void cmd_c6_gravar(bool confirmado)
            "O C6 reinicia e o P4 reinicia logo depois, sozinho. Se a imagem\n"
            "nova nao for confirmada, o C6 volta para a anterior sem ajuda.\n"
            "NAO desligue o aparelho ate o P4 voltar.\n"),
-           C6_FW_APP, C6_FW_ARQUIVO);
+           TAB5_C6_OTA_APP, TAB5_C6_OTA_ARQUIVO);
     return;
   }
 
-  // RPC vivo? Sem ele, cada pedido da OTA esperaria o tempo esgotado.
-  eh_host_coprocessor_fwver_t v = { };
-  if (eh_host_sys_get_cp_fw_version(&v) != ESP_OK) {
-    printf("%s", tr("o C6 aceita o enlace mas nao responde a RPC - so pelo Downloader.\n"));
-    return;
-  }
-
-  if (!tab5_sd_montar()) { printf(tr("cartao nao montou (%s)\n"), tab5_sd_descricao()); return; }
-  FILE* f = tab5_sd_abrir(C6_FW_APP, C6_FW_ARQUIVO, "rb");
-  if (!f) { printf(tr("nao achei apps/%s/%s\n"), C6_FW_APP, C6_FW_ARQUIVO); tab5_sd_desmontar(); return; }
-  const long total = tab5_sd_tamanho(f);
-  uint8_t* img = (total > 0 && total <= C6_FW_MAX)
-                   ? (uint8_t*)heap_caps_malloc((size_t)total, MALLOC_CAP_SPIRAM) : nullptr;
-  const size_t lidos = img ? fread(img, 1, (size_t)total, f) : 0;
-  fclose(f);
-  tab5_sd_desmontar();
-  if (!img || lidos != (size_t)total) {
-    printf(tr("tamanho %ld invalido (max %u) ou leitura curta (%u)\n"), total, (unsigned)C6_FW_MAX, (unsigned)lidos);
-    heap_caps_free(img);
-    return;
-  }
-
-  // CONFERENCIA ANTES DE TOCAR NO C6. Cabecalho do IDF: 0xE9 no byte 0,
-  // chip_id no 12 (0x000D = ESP32-C6). Logo depois do cabecalho (24 B) e do
-  // 1o segmento (8 B) vem o esp_app_desc_t: magic 0xABCD5432, versao no +16,
-  // nome do projeto no +48.
-  const uint32_t magic_desc = (uint32_t)img[32] | ((uint32_t)img[33] << 8) |
-                              ((uint32_t)img[34] << 16) | ((uint32_t)img[35] << 24);
-  char versao[33] = { 0 }, projeto[33] = { 0 };
-  if (total > 112) { memcpy(versao, img + 48, 32); memcpy(projeto, img + 80, 32); }
-  const unsigned chip = (unsigned)img[12] | ((unsigned)img[13] << 8);
-  if (total <= 112 || img[0] != 0xE9 || chip != 0x000D || magic_desc != 0xABCD5432u
-      || strcmp(projeto, "tab5_c6") != 0) {
-    printf(tr("%s nao e firmware do C6 deste projeto (magic 0x%02X, chip %u, projeto '%s')\n"),
-           C6_FW_ARQUIVO, img[0], chip, projeto);
-    heap_caps_free(img);
-    return;
-  }
-  printf(tr("imagem %s, %ld bytes - gravando no slot livre do C6\n"), versao, total);
-
-  esp_err_t r = eh_host_cp_ota_begin();
-  if (r != ESP_OK) {
-    printf(tr("begin falhou: %s - nada mudou\n"), esp_err_to_name(r));
-    heap_caps_free(img);
-    return;
-  }
-  int pct_ant = -1;
-  for (long feito = 0; feito < total; ) {
-    const uint32_t n = (uint32_t)((total - feito) > C6_PEDACO ? C6_PEDACO : (total - feito));
-    r = eh_host_cp_ota_write(img + feito, n);
-    if (r != ESP_OK) {
+  c6_prog_t p = { };
+  p.pct_ant = -1;
+  const tab5_c6_ota_info_t& i = p.info;
+  switch (tab5_c6_ota_gravar(c6_gravar_progresso, &p, &p.info)) {
+    case TAB5_C6_OTA_OK: break;
+    case TAB5_C6_OTA_SEM_ENLACE:
+      printf("%s", tr("o enlace com o C6 nao esta de pe - ligue o WiFi primeiro.\n")); return;
+    case TAB5_C6_OTA_SEM_RPC:
+      printf("%s", tr("o C6 aceita o enlace mas nao responde a RPC - so pelo Downloader.\n")); return;
+    case TAB5_C6_OTA_SEM_CARTAO:
+      printf(tr("cartao nao montou (%s)\n"), tab5_sd_descricao()); return;
+    case TAB5_C6_OTA_SEM_ARQUIVO:
+      printf(tr("nao achei apps/%s/%s\n"), TAB5_C6_OTA_APP, TAB5_C6_OTA_ARQUIVO); return;
+    case TAB5_C6_OTA_TAMANHO:
+      printf(tr("tamanho %ld invalido (max %u) ou leitura curta (%u)\n"), i.total,
+             (unsigned)TAB5_C6_OTA_MAX, (unsigned)i.lidos); return;
+    case TAB5_C6_OTA_NAO_E_C6:
+      printf(tr("%s nao e firmware do C6 deste projeto (magic 0x%02X, chip %u, projeto '%s')\n"),
+             TAB5_C6_OTA_ARQUIVO, i.magic, i.chip, i.projeto); return;
+    case TAB5_C6_OTA_BEGIN:
+      printf(tr("begin falhou: %s - nada mudou\n"), esp_err_to_name(i.erro)); return;
+    case TAB5_C6_OTA_WRITE:
       printf(tr("\nwrite falhou em %ld/%ld: %s - ABORTADO, o firmware atual segue\n"),
-             feito, total, esp_err_to_name(r));
-      heap_caps_free(img);
-      return;
-    }
-    feito += n;
-    const int pct = (int)(feito * 100 / total);
-    if (pct / 10 != pct_ant) { printf("  %d%%\n", pct); pct_ant = pct / 10; }
-    ceder((int)(feito / C6_PEDACO));
-  }
-  heap_caps_free(img);
-
-  r = eh_host_cp_ota_end();
-  if (r != ESP_OK) {
-    printf(tr("end falhou: %s - o C6 recusou a imagem, nada mudou\n"), esp_err_to_name(r));
-    return;
-  }
-  r = eh_host_cp_ota_activate();
-  if (r != ESP_OK) {
-    printf(tr("activate falhou: %s - a imagem esta no slot mas o boot nao mudou\n"), esp_err_to_name(r));
-    return;
+             i.parou, i.total, esp_err_to_name(i.erro)); return;
+    case TAB5_C6_OTA_END:
+      printf(tr("end falhou: %s - o C6 recusou a imagem, nada mudou\n"), esp_err_to_name(i.erro)); return;
+    case TAB5_C6_OTA_ACTIVATE:
+      printf(tr("activate falhou: %s - a imagem esta no slot mas o boot nao mudou\n"), esp_err_to_name(i.erro)); return;
   }
   printf("%s", tr("gravado e ativado. O C6 reinicia em 2 s; o P4 reinicia em 4 s para\n"
          "confirmar a imagem nova. Depois: 'farejo info'.\n"));
   fflush(stdout);
-  vTaskDelay(pdMS_TO_TICKS(4000));
-  esp_restart();
+  tab5_c6_ota_reiniciar();
 }
 
 // c6 dormir | acordar | sono - a prova do C6 dormindo associado (hal/tab5_c6_sono).
@@ -507,12 +500,19 @@ static void c6_sono_mostrar(void)
 {
   tab5_c6_sono_estado_t e;
   tab5_c6_sono_estado(&e);
-  static const char* const N[] = { "acordado (enlace de pe)", "DORMINDO (enlace desmontado)", "FALHOU - religue o Wi-Fi" };
+  static const char* const N[] = { "acordado (enlace de pe)", "DORMINDO (enlace desmontado)", "sem enlace (FALHOU ou ainda nao subiu) - o Wi-Fi tenta de novo sozinho (ou 'wifi ligar')", "subindo ou descendo (o gerente esta no meio de um pedido)" };
   printf(tr("enlace: %s\n"), N[e.estado]);
   printf(tr("  desmontado %lu vez(es); voltou %lu pelo P4, %lu pelo C6; %lu falha(s)\n"),
          (unsigned long)e.entradas, (unsigned long)e.pelo_p4, (unsigned long)e.pelo_c6, (unsigned long)e.falhas);
   printf(tr("  ultima remontagem %lu ms; tempo desmontado %lu s\n"),
          (unsigned long)e.ultimo_religar_ms, (unsigned long)(e.dormindo_ms / 1000));
+  printf(tr("  controlador SDMMC: recuperacoes %u, prazos sem trava %u\n"),
+         (unsigned)tab5_sdmmc_recuperacoes(), (unsigned)tab5_sdmmc_prazos_sem_preso());
+  {
+    char foto[512];
+    tab5_sdmmc_foto_texto(foto, sizeof(foto));
+    printf("  %s\n", foto);
+  }
 #if CONFIG_ESP_HOSTED_HOST_PKT_STATS
   {
     printf(tr("  pacotes STA no P4: tx aceitos %lu, enviados %lu, perdidos %lu | rx lidos %lu, entregues %lu\n"),
@@ -521,10 +521,18 @@ static void c6_sono_mostrar(void)
   }
 #endif
   {
-    uint32_t a, i, o, f;
-    tab5_c6_sono_rx(&a, &i, &o, &f);
-    printf(tr("  rx no P4 por tipo: ARP %lu, ICMP %lu, outro %lu, recusados pela pilha %lu\n"),
-           (unsigned long)a, (unsigned long)i, (unsigned long)o, (unsigned long)f);
+    char tx[256];
+    tab5_c6_sono_tx_tipos(tx, sizeof(tx));
+    printf(tr("  tx do P4 por tipo/porta: %s\n"), tx);
+    printf(tr("  sono automatico: %s; ultimo bloqueio: %s\n"),
+           ajustes_c6_sono() ? tr("LIGADO") : tr("desligado"), tab5_c6_sono_bloqueio());
+    char pedido[128];
+    tab5_c6_sono_ultimo_pedido(pedido, sizeof(pedido));
+    printf(tr("  ultimo pedido para religar: %s\n"), pedido);
+    printf(tr("  ARP gratuito descartado dormindo: %lu\n"), (unsigned long)tab5_c6_sono_garp_descartados());
+    char gerente[200];
+    tab5_c6_enlace_resumo(gerente, sizeof(gerente));
+    printf(tr("  gerente do enlace: %s\n"), gerente);
   }
   if (e.estado != TAB5_C6_SONO_ACORDADO) { return; }
   c6_info_t in = { };
@@ -538,16 +546,13 @@ static void c6_sono_mostrar(void)
          in.sta_conectada ? tr("associada") : tr("NAO associada"));
   printf(tr("  filtro do C6 (P4 dormindo): %lu ARP respondido(s), %lu descartado(s), %lu quadro(s) acordaram o P4\n"),
          (unsigned long)in.filtro_arp, (unsigned long)in.filtro_descartes, (unsigned long)in.filtro_acordou);
-}
-
-static SemaphoreHandle_t s_c6_pm_sem = nullptr;
-static char              s_c6_pm_txt[2400];
-static void c6_pm_rx(uint32_t, const uint8_t* d, size_t n, void*)
-{
-  if (n >= sizeof(s_c6_pm_txt)) { n = sizeof(s_c6_pm_txt) - 1; }
-  memcpy(s_c6_pm_txt, d, n);
-  s_c6_pm_txt[n] = 0;
-  if (s_c6_pm_sem) { xSemaphoreGive(s_c6_pm_sem); }
+  if (!(in.flags & C6_INFO_F_MOTIVOS)) { printf("%s", tr("  C6 antigo, sem motivos\n")); return; }
+  printf(tr("  despertares por: IP %u, ESP-NOW %u, guardados vencidos %u, mensagem %u, P4 %u, outro %u\n"),
+         (unsigned)in.acordou_ip, (unsigned)in.acordou_espnow, (unsigned)in.acordou_guarda,
+         (unsigned)in.acordou_msg, (unsigned)in.acordou_p4, (unsigned)in.acordou_outro);
+  printf(tr("  filtrados: %lu IPv4 de outro IP, %lu IPv6 de grupo; guardados e entregues depois %u (perdidos %u)\n"),
+         (unsigned long)in.filtro_ip_alheio, (unsigned long)in.filtro_v6_grupo,
+         (unsigned)in.guardados, (unsigned)in.guardados_perdas);
 }
 
 void c_c6(int argc, char** argv)
@@ -555,8 +560,7 @@ void c_c6(int argc, char** argv)
   if (argc >= 4 && eh(argv[1], "janela")) {
     // c6 janela <intervalo ms> <janela ms>: quanto o ESP-NOW deixa o radio acordado.
     const int iv = atoi(argv[2]), jn = atoi(argv[3]);
-    const uint8_t m[5] = { C6_AJ_ESPNOW_JANELA, (uint8_t)iv, (uint8_t)(iv >> 8), (uint8_t)jn, (uint8_t)(jn >> 8) };
-    printf(eh_host_peer_data_send(C6_MSG_HOST_AJUSTE, m, sizeof(m)) == ESP_OK ? tr("janela pedida\n") : tr("nao saiu\n"));
+    printf(tab5_radio_c6_espnow_janela((uint16_t)iv, (uint16_t)jn) ? tr("janela pedida\n") : tr("nao saiu\n"));
     return;
   }
   if (argc >= 3 && eh(argv[1], "laco")) {
@@ -586,12 +590,9 @@ void c_c6(int argc, char** argv)
   }
   if (argc >= 2 && eh(argv[1], "travas")) {
     // Quem impede o light sleep do C6 (a tabela do PM dele, pelo enlace).
-    if (!s_c6_pm_sem) { s_c6_pm_sem = xSemaphoreCreateBinary(); eh_host_peer_data_register(C6_MSG_PM, c6_pm_rx, nullptr); }
-    xSemaphoreTake(s_c6_pm_sem, 0);
-    const uint8_t k = C6_AJ_PM;
-    eh_host_peer_data_send(C6_MSG_HOST_AJUSTE, &k, 1);
-    if (xSemaphoreTake(s_c6_pm_sem, pdMS_TO_TICKS(1500)) == pdTRUE) { printf("%s\n", s_c6_pm_txt); }
-    else { printf("%s", tr("o C6 nao respondeu (firmware antigo?)\n")); }
+    const char* t = tab5_radio_c6_travas(1500);
+    if (t) { printf("%s\n", t); }
+    else   { printf("%s", tr("o C6 nao respondeu (firmware antigo?)\n")); }
     return;
   }
   if (argc >= 2 && eh(argv[1], "dormir")) {
@@ -605,8 +606,21 @@ void c_c6(int argc, char** argv)
     c6_sono_mostrar();
     return;
   }
+  if (argc >= 3 && eh(argv[1], "teste") && eh(argv[2], "falhar")) {
+    // SO PARA TESTE: arma o C6 mudo (em reset) e ja provoca o religar pelo P4
+    // (dormir + acordar), para nao depender do religar automatico.
+    tab5_c6_sono_teste_falhar();
+    printf("%s", tr("TESTE armado: o C6 fica preso em reset no religar; o enlace vai FALHAR e o Wi-Fi volta sozinho (~50 s)\n"));
+    char m[96];
+    if (!tab5_c6_sono_dormir(m, sizeof(m))) { printf(tr("nao dormiu (%s): rode 'c6 acordar' para disparar o religar\n"), m); return; }
+    printf(tab5_c6_sono_acordar() ? tr("enlace de pe (o teste nao falhou?)\n") : tr("o religar falhou como esperado\n"));
+    c6_sono_mostrar();
+    return;
+  }
   if (argc >= 4 && eh(argv[1], "sono") && eh(argv[2], "auto")) {
-    tab5_c6_sono_automatico(eh(argv[3], "ligar"));
+    const bool ligar = eh(argv[3], "ligar");
+    ajustes_definir_c6_sono(ligar);        // grava a preferencia e depois aplica
+    tab5_c6_sono_automatico(ligar);
     printf(tr("C6 dormindo no repouso: %s\n"), ajustes_c6_sono() ? tr("LIGADO (tela apagada e quieto: o enlace desmonta)") : tr("desligado"));
     return;
   }
@@ -718,17 +732,15 @@ void c_farejo(int argc, char** argv)
 //
 // O CSI passa pelo servico tab5_csi (o mesmo que o Radar usa): o peer_data
 // guarda UM ouvinte por mensagem, e registrar o CSI aqui roubaria o do servico.
-static std::atomic<uint32_t> s_rx_csi = 0, s_rx_154 = 0, s_rx_ftm = 0;
-static volatile int      s_rx_rssi = 0, s_rx_canal = 0, s_rx_len = 0;
-static c6_ftm_rep_t      s_rx_ftm_rep;
-static bool              s_radio_registrado = false;
+static std::atomic<uint32_t> s_rx_csi = 0;
+static volatile int      s_rx_rssi = 0, s_rx_len = 0;
 // CSI por formato de quadro (C6_CSI_FORMATO: 0 11b ... 7 HE TB) e os avisos
 // que mudam a leitura dos bytes.
 static std::atomic<uint32_t> s_csi_fmt[16], s_csi_w0_ruim = 0, s_csi_cortado = 0, s_csi_len_max = 0;
 
 static void radio_csi_rx(const c6_csi_cab_t* c, const uint8_t*, uint16_t)
 {
-  s_rx_rssi = c->rssi; s_rx_canal = c->canal; s_rx_len = c->len;
+  s_rx_rssi = c->rssi; s_rx_len = c->len;
   ++s_csi_fmt[C6_CSI_FORMATO(c->flags)];
   if (c->flags & C6_CSI_F_W0_RUIM)  { ++s_csi_w0_ruim; }
   if (c->flags & C6_CSI_F_CORTADO)  { ++s_csi_cortado; }
@@ -736,38 +748,13 @@ static void radio_csi_rx(const c6_csi_cab_t* c, const uint8_t*, uint16_t)
   ++s_rx_csi;
 }
 
-static void radio_rx(uint32_t msg_id, const uint8_t* d, size_t n, void*)
-{
-  if (msg_id == C6_MSG_154 && n >= sizeof(c6_154_cab_t)) {
-    c6_154_cab_t c; memcpy(&c, d, sizeof(c));
-    s_rx_rssi = c.rssi; s_rx_canal = c.canal; s_rx_len = c.len;
-    ++s_rx_154;
-  } else if (msg_id == C6_MSG_FTM && n >= sizeof(c6_ftm_rep_t)) {
-    memcpy(&s_rx_ftm_rep, d, sizeof(s_rx_ftm_rep));
-    ++s_rx_ftm;
-  }
-}
-
 static bool radio_preparar(void)
 {
-  if (!tab5_wifi_c6_nosso() || !tab5_wifi_c6_enlace()) {
+  if (!tab5_radio_c6_preparar()) {
     printf("%s", tr("sem o C6 nosso no ar (WiFi ligado? 'farejo info')\n"));
     return false;
   }
-  if (!s_radio_registrado) {
-    eh_host_peer_data_register(C6_MSG_FTM, radio_rx, nullptr);
-    eh_host_peer_data_register(C6_MSG_154, radio_rx, nullptr);
-    s_radio_registrado = true;
-  }
   return true;
-}
-
-static void radio_mandar(uint8_t sub, const void* cfg, size_t n)
-{
-  uint8_t b[1 + 16];
-  b[0] = sub;
-  memcpy(b + 1, cfg, n);
-  eh_host_peer_data_send(C6_MSG_HOST_RADIO, b, 1 + n);
 }
 
 // Liga, renova a cada 3 s (o C6 desliga sozinho em 10 s sem renovar), mostra
@@ -778,17 +765,20 @@ static void radio_mandar(uint8_t sub, const void* cfg, size_t n)
 static void ping_roteador(const char* rotulo);
 
 static void radio_janela(uint8_t sub, const void* cfg_on, const void* cfg_off, size_t n,
-                         int segundos, std::atomic<uint32_t>* cont, bool ping_meio = false)
+                         int segundos, bool ping_meio = false)
 {
-  const uint32_t antes = *cont;
+  tab5_radio_c6_estado_t e;
+  tab5_radio_c6_estado(&e);
+  const uint32_t antes = e.rx_154;
   for (int s = 0; s < segundos; ++s) {
     if (ping_meio && s > 0 && s == segundos / 2) { ping_roteador("  WiFi DURANTE"); }
-    if (s % 3 == 0) { radio_mandar(sub, cfg_on, n); }
+    if (s % 3 == 0) { tab5_radio_c6_mandar(sub, cfg_on, n); }
     vTaskDelay(pdMS_TO_TICKS(1000));
+    tab5_radio_c6_estado(&e);
     printf(tr("  %2d s: %lu recebidos   ultimo: canal %d  rssi %d  %d B\n"), s + 1,
-           (unsigned long)(*cont - antes), s_rx_canal, s_rx_rssi, s_rx_len);
+           (unsigned long)(e.rx_154 - antes), e.canal, e.rssi, e.len);
   }
-  radio_mandar(sub, cfg_off, n);
+  tab5_radio_c6_mandar(sub, cfg_off, n);
   printf("%s", tr("desligado. O que o C6 diz (ve tambem se o 'no ar' nao zerou):\n"));
   farejo_info();
 }
@@ -856,7 +846,7 @@ void c_radio(int argc, char** argv)
     // O 802.15.4 divide a antena com o WiFi: o teste mede o WiFi antes, com
     // ele ligado e depois. Os tres em 4/4 = a coexistencia esta funcionando.
     ping_roteador("  WiFi ANTES");
-    radio_janela(C6_RX_154, &on, &off, sizeof(on), seg, &s_rx_154, true);
+    radio_janela(C6_RX_154, &on, &off, sizeof(on), seg, true);
     vTaskDelay(pdMS_TO_TICKS(500));
     ping_roteador("  WiFi DEPOIS");
     return;
@@ -873,11 +863,13 @@ void c_radio(int argc, char** argv)
     printf(tr("FTM contra %02X:%02X:%02X:%02X:%02X:%02X (canal %u, FTM %s no anuncio)...\n"),
            c.peer[0], c.peer[1], c.peer[2], c.peer[3], c.peer[4], c.peer[5], (unsigned)c.canal,
            ap.ftm_responder ? tr("SIM") : tr("nao"));
-    const uint32_t antes = s_rx_ftm;
-    radio_mandar(C6_RX_FTM, &c, sizeof(c));
-    for (int i = 0; i < 50 && s_rx_ftm == antes; ++i) { vTaskDelay(pdMS_TO_TICKS(100)); }
-    if (s_rx_ftm == antes) { printf("%s", tr("sem resposta do C6 em 5 s\n")); return; }
-    const c6_ftm_rep_t& r = s_rx_ftm_rep;
+    tab5_radio_c6_estado_t est;
+    tab5_radio_c6_estado(&est);
+    const uint32_t antes = est.rx_ftm;
+    tab5_radio_c6_mandar(C6_RX_FTM, &c, sizeof(c));
+    for (int i = 0; i < 50 && est.rx_ftm == antes; ++i) { vTaskDelay(pdMS_TO_TICKS(100)); tab5_radio_c6_estado(&est); }
+    if (est.rx_ftm == antes) { printf("%s", tr("sem resposta do C6 em 5 s\n")); return; }
+    const c6_ftm_rep_t& r = est.ftm;
     if (r.status == 0) {
       printf(tr("ok: distancia %lu cm, rtt %lu ns (%u quadros)\n"),
              (unsigned long)r.dist_est_cm, (unsigned long)r.rtt_est_ns, (unsigned)r.num);
@@ -909,39 +901,16 @@ void c_radio(int argc, char** argv)
 // ---------------------------------------------------------------------------
 // PING - separa "o WiFi nao passa dados" de "a internet/servidor nao responde"
 // ---------------------------------------------------------------------------
-static std::atomic<int> s_ping_ok = 0, s_ping_perdidos = 0;
-static volatile uint32_t s_ping_ms_soma = 0;
-
-static void ping_ok(esp_ping_handle_t h, void*)
+// Quatro pings pelo servico (tab5_rede_ping: ICMP cru, sem esp_ping) e uma linha.
+static void ping_um(const char* rotulo, const char* alvo)
 {
-  uint32_t ms = 0;
-  esp_ping_get_profile(h, ESP_PING_PROF_TIMEGAP, &ms, sizeof(ms));
-  ++s_ping_ok;
-  s_ping_ms_soma = s_ping_ms_soma + ms;
-}
-static void ping_perdido(esp_ping_handle_t, void*) { ++s_ping_perdidos; }
-
-static void ping_um(const char* rotulo, const ip_addr_t& alvo)
-{
-  s_ping_ok = 0; s_ping_perdidos = 0;
-  s_ping_ms_soma = 0;
-  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
-  cfg.target_addr = alvo;
-  cfg.count = 4;
-  cfg.interval_ms = 300;
-  cfg.timeout_ms = 1500;
-  esp_ping_callbacks_t cb = { };
-  cb.on_ping_success = ping_ok;
-  cb.on_ping_timeout = ping_perdido;
-  esp_ping_handle_t h = nullptr;
-  if (esp_ping_new_session(&cfg, &cb, &h) != ESP_OK) { printf(tr("%s: nao deu para criar o ping\n"), rotulo); return; }
-  esp_ping_start(h);
-  for (int i = 0; i < 80 && s_ping_ok + s_ping_perdidos < 4 && !console_interrompido(); ++i) { vTaskDelay(pdMS_TO_TICKS(100)); }
-  esp_ping_stop(h);
-  esp_ping_delete_session(h);
-  if (s_ping_ok) {
-    printf(tr("%-22s %d/4 ok   media %lu ms\n"), rotulo, s_ping_ok.load(),
-           (unsigned long)(s_ping_ms_soma / (uint32_t)s_ping_ok));
+  tab5_rede_ping_t r;
+  if (!tab5_rede_ping(alvo, 4, 300, 1500, &r, console_interrompido)) {
+    if (!console_interrompido()) { printf(tr("%s: nao deu para pingar (o DNS nao resolveu ou sem rede)\n"), rotulo); }
+    return;
+  }
+  if (r.recebidos) {
+    printf(tr("%-22s %d/4 ok   media %lu ms\n"), rotulo, r.recebidos, (unsigned long)(r.med + 0.5f));
   } else {
     printf(tr("%-22s 0/4 - SEM RESPOSTA\n"), rotulo);
   }
@@ -949,46 +918,29 @@ static void ping_um(const char* rotulo, const ip_addr_t& alvo)
 
 static void ping_roteador(const char* rotulo)
 {
-  esp_netif_t* nif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-  esp_netif_ip_info_t ip;
-  if (!nif || esp_netif_get_ip_info(nif, &ip) != ESP_OK || ip.gw.addr == 0) {
+  tab5_rede_ip_t ip;
+  if (!tab5_rede_ip(&ip) || !ip.conectado || !ip.gateway[0] || !strcmp(ip.gateway, "0.0.0.0")) {
     printf(tr("%-22s sem IP - WiFi desconectado\n"), rotulo);
     return;
   }
-  ip_addr_t a = { };
-  a.type = IPADDR_TYPE_V4;
-  a.u_addr.ip4.addr = ip.gw.addr;
-  ping_um(rotulo, a);
+  ping_um(rotulo, ip.gateway);
 }
 
 void c_ping(int argc, char** argv)
 {
-  esp_netif_t* nif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-  esp_netif_ip_info_t ip;
-  if (!nif || esp_netif_get_ip_info(nif, &ip) != ESP_OK || ip.ip.addr == 0) {
+  tab5_rede_ip_t ip;
+  if (!tab5_rede_ip(&ip) || !ip.conectado) {
     printf("%s", tr("sem IP: o WiFi nao esta conectado\n"));
     return;
   }
-  ip_addr_t a = { };
+  // Um alvo so: IP ou nome.
   if (argc >= 2) {
-    // Um alvo so: IP ou nome.
-    struct addrinfo* res = nullptr;
-    if (getaddrinfo(argv[1], nullptr, nullptr, &res) != 0 || !res) {
-      printf(tr("%s: o DNS nao resolveu (sem internet ou nome errado)\n"), argv[1]);
-      return;
-    }
-    a.type = IPADDR_TYPE_V4;
-    a.u_addr.ip4.addr = ((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr;
-    freeaddrinfo(res);
-    ping_um(argv[1], a);
+    ping_um(argv[1], argv[1]);
     return;
   }
   // Sem alvo: o roteador (o WiFi passa dados?) e a internet (passa do roteador?).
-  a.type = IPADDR_TYPE_V4;
-  a.u_addr.ip4.addr = ip.gw.addr;
-  ping_um("roteador (gateway)", a);
-  a.u_addr.ip4.addr = ipaddr_addr("8.8.8.8");
-  ping_um("internet (8.8.8.8)", a);
+  ping_um("roteador (gateway)", ip.gateway);
+  ping_um("internet (8.8.8.8)", "8.8.8.8");
 }
 
 // ---------------------------------------------------------------------------
@@ -1178,86 +1130,34 @@ void c_http(int argc, char** argv)
   else if (!so_cab && m.resta <= 0 && max > 0) { printf(tr("--- cortado em %lld bytes ('-n <bytes>' mostra mais)\n"), (long long)max); }
 }
 
-// O texto de "chave" num JSON (a primeira depois de 'de'), com os escapes
-// desfeitos (\uXXXX vira UTF-8). Devolve onde parou, ou nullptr.
-static const char* json_texto(const char* de, const char* chave, char* out, size_t n)
-{
-  char pad[40];
-  snprintf(pad, sizeof(pad), "\"%s\":\"", chave);
-  const char* p = strstr(de, pad);
-  if (!p) { out[0] = 0; return nullptr; }
-  p += strlen(pad);
-  size_t k = 0;
-  for (; *p && *p != '"' && k + 4 < n; ++p) {
-    if (*p != '\\') { out[k++] = *p; continue; }
-    ++p;
-    if (*p == 'n') { out[k++] = ' '; }
-    else if (*p == 'u' && isxdigit((unsigned char)p[1])) {
-      char h[5] = { p[1], p[2], p[3], p[4], 0 };
-      const unsigned cp = (unsigned)strtoul(h, nullptr, 16);
-      p += 4;
-      if (cp < 0x80)       { out[k++] = (char)cp; }
-      else if (cp < 0x800) { out[k++] = (char)(0xC0 | (cp >> 6)); out[k++] = (char)(0x80 | (cp & 0x3F)); }
-      else { out[k++] = (char)(0xE0 | (cp >> 12)); out[k++] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[k++] = (char)(0x80 | (cp & 0x3F)); }
-    }
-    else if (*p) { out[k++] = *p; }
-  }
-  out[k] = 0;
-  return p;
-}
-
-// BUSCA: o resumo da Wikipedia em portugues (achar o artigo, depois o resumo);
-// sem artigo, a resposta instantanea do DuckDuckGo. Sem chave de API.
+// BUSCA: o motor e o services/tab5_busca (Wikipedia em portugues; sem artigo, o
+// DuckDuckGo). Aqui so se chama e se imprime.
 void c_busca(int argc, char** argv)
 {
   if (argc < 2) { mostrar_uso("busca"); return; }
-  char termo[160], q[480], url[600];
+  char termo[160];
   juntar(termo, sizeof(termo), argc, argv, 1);
-  tab5_rede_url_codificar(termo, q, sizeof(q));
-  tab5_rede_http_t info;
-  char* titulo = (char*)heap_caps_malloc(200, MALLOC_CAP_SPIRAM);
-  char* txt = (char*)heap_caps_malloc(2048, MALLOC_CAP_SPIRAM);
-  if (!titulo || !txt) { heap_caps_free(titulo); heap_caps_free(txt); printf("%s", tr("sem memoria\n")); return; }
-  bool achou = false;
-
-  snprintf(url, sizeof(url), "https://pt.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=%s", q);
-  char* j = tab5_rede_http_texto(url, 16384, &info, console_interrompido);
-  if (!info.status) { printf(tr("sem internet: %s\n"), info.erro); }
-  if (j && json_texto(j, "title", titulo, 200) && titulo[0]) {
-    free(j);
-    char t[400];
-    tab5_rede_url_codificar(titulo, t, sizeof(t));
-    for (char* c = t; *c; ++c) { if (*c == '+') { *c = '_'; } }   // espaco no titulo e '_' na URL
-    snprintf(url, sizeof(url), "https://pt.wikipedia.org/api/rest_v1/page/summary/%s", t);
-    j = tab5_rede_http_texto(url, 32768, &info, console_interrompido);
-    if (j && json_texto(j, "extract", txt, 2048) && txt[0]) {
-      printf(tr("%s\n\n%s\n\n(https://pt.wikipedia.org/wiki/%s)\n"), titulo, txt, t);
-      achou = true;
-    }
+  tab5_busca_res_t* r = (tab5_busca_res_t*)heap_caps_malloc(sizeof(*r), MALLOC_CAP_SPIRAM);
+  if (!r) { printf("%s", tr("sem memoria\n")); return; }
+  tab5_busca(termo, console_interrompido, r);
+  switch (r->status) {
+    case TAB5_BUSCA_SEM_INTERNET:
+      printf(tr("sem internet: %s\n"), r->erro);
+      break;
+    case TAB5_BUSCA_WIKIPEDIA:
+      printf(tr("%s\n\n%s\n\n(%s)\n"), r->titulo, r->texto, r->link);
+      break;
+    case TAB5_BUSCA_DDG:
+      printf("%s\n", r->texto);
+      break;
+    case TAB5_BUSCA_DDG_RELACIONADOS:
+      for (int i = 0; i < r->n_relac; ++i) { printf("  - %s\n", r->relac[i]); }
+      break;
+    case TAB5_BUSCA_NADA:
+      printf(tr("nada encontrado para '%s'\n"), termo);
+      break;
   }
-  free(j);
-  j = nullptr;
-  if (!achou && info.status) {
-    snprintf(url, sizeof(url), "https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q=%s", q);
-    j = tab5_rede_http_texto(url, 65536, &info, console_interrompido);
-    if (j) {
-      const char* CH[3] = { "Answer", "AbstractText", "Definition" };
-      for (int i = 0; i < 3 && !achou; ++i) {
-        if (json_texto(j, CH[i], txt, 2048) && txt[0]) { printf("%s\n", txt); achou = true; }
-      }
-      // Sem resumo: os primeiros assuntos relacionados.
-      const char* p = j;
-      int n = 0;
-      while (!achou && n < 5 && (p = json_texto(p, "Text", txt, 2048)) != nullptr) {
-        if (txt[0]) { printf("  - %s\n", txt); ++n; }
-      }
-      if (n) { achou = true; }
-    }
-    free(j);
-  }
-  if (!achou && info.status) { printf(tr("nada encontrado para '%s'\n"), termo); }
-  heap_caps_free(titulo);
-  heap_caps_free(txt);
+  heap_caps_free(r);
 }
 
 // SSH (services/tab5_ssh): 'ssh [-p porta] usuario@host [comando]'.

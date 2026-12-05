@@ -12,6 +12,8 @@
 //   berry_mod_gnss.cpp     gnss
 //   berry_mod_camera.cpp   camera
 //   berry_mod_musica.cpp   musica
+//   berry_mod_webradio.cpp webradio (radio online)
+//   berry_mod_lan.cpp      lan (analise da rede)
 //   berry_mod_ajustes.cpp  ajustes
 //   berry_mod_rede.cpp     rede
 //   berry_mod_tema.cpp     tema (as cores e medidas do tema central)
@@ -39,11 +41,11 @@ extern "C" {
 #include "tab5_tela.hpp"
 #include "tab5_sd.hpp"
 #include "tab5_imu.hpp"
-#include "notificacao.h"
 #include "teclado_virtual.hpp"
 #include "tab5_teclado.hpp"
 #include "fundo.h"
 #include "pool_tarefas.h"
+#include "berry/berry_espelho.hpp"
 #include "berry/berry_interno.hpp"
 
 static const char* TAG = "berry.apps";
@@ -56,11 +58,6 @@ static const uint32_t PRAZO_EVENTO_MS = 2000;
 static berry_app_t s_apps[BERRY_APPS_MAX];
 static app_t       s_desc[BERRY_APPS_MAX];   // o app_t de cada um, montado no boot
 static int         s_n = 0;
-
-// As funcoes do script que o sistema chama. Sem a funcao, o evento nem vai a
-// tarefa do Berry: uma ida e volta a menos (o toque de um app sem tocar(), a
-// tecla de um app sem tecla()...).
-enum { F_DESENHAR = 1, F_TOCAR = 2, F_DEDO = 4, F_TECLA = 8, F_AVISO = 16, F_FUNDO = 32 };
 
 // OS AVISOS que um app Berry pode pedir no cabecalho (# avisos: espnow, mesh):
 // quando o servico publica, o app e redesenhado NA HORA - sem periodo, sem
@@ -106,6 +103,8 @@ void berry_modulos_registrar(bvm* vm)
   modulo(vm, "camera", BERRY_MOD_CAMERA);
   modulo(vm, "gnss", BERRY_MOD_GNSS);
   modulo(vm, "musica", BERRY_MOD_MUSICA);
+  modulo(vm, "webradio", BERRY_MOD_WEBRADIO);
+  modulo(vm, "lan", BERRY_MOD_LAN);
   modulo(vm, "idioma", BERRY_MOD_IDIOMA);
   modulo(vm, "transferencia", BERRY_MOD_TRANSFERENCIA);
   modulo(vm, "rede", BERRY_MOD_REDE);
@@ -127,7 +126,6 @@ typedef struct {
   int          codigo;
 } pedido_t;
 
-enum { EV_ABRIR, EV_FECHAR, EV_DESENHAR, EV_TOCAR, EV_TECLA, EV_DEDO, EV_AVISO, EV_FUNDO, EV_APAGAR, EV_N };
 static const char* const EV_NOME[EV_N] = { "abrir", "fechar", "desenhar", "tocar", "tecla", "dedo", "aviso", "fundo", "apagar" };
 
 // O fundo() tem prazo CURTO: enquanto ele roda, a interface que quiser o
@@ -308,6 +306,20 @@ static void pedir(pedido_t& p, uint32_t prazo_ms, lgfx::LovyanGFX* d = nullptr, 
   }
 }
 
+// O APP FANTASMA pede um evento sem passar pela interface do aparelho: so o
+// trabalho no Berry (ver berry_interno.hpp). A interface do fantasma fica com quem chama.
+void berry_evento(berry_app_t* app, contexto_t* ctx, int evento, bool tudo,
+                  int x, int y, const char* texto, int codigo)
+{
+  pedido_t p = { app, evento };
+  p.ctx = ctx;
+  p.tudo = tudo;
+  p.x = x; p.y = y;
+  p.texto = texto;
+  p.codigo = codigo;
+  berry_rodar(trabalho, &p, (evento == EV_ABRIR || evento == EV_FECHAR) ? PRAZO_ABRIR_MS : PRAZO_EVENTO_MS);
+}
+
 // O erro, no lugar do app: o script parou, o aparelho nao.
 static void desenhar_erro(lgfx::LovyanGFX& d, const area_t& a, const berry_app_t* app)
 {
@@ -339,11 +351,21 @@ static void desenhar_erro(lgfx::LovyanGFX& d, const area_t& a, const berry_app_t
   d.setTextStyle(estilo);
 }
 
+// O erro, no navegador da "Tela ao vivo": limpa e escreve a mensagem em duas
+// linhas simples (o desenhar_erro da tela quebra em varias; aqui uma basta).
+void espelhar_erro(const berry_app_t* app)
+{
+  berry_espelho_limpar(0, TFT_BLACK);
+  berry_espelho_texto(0, 24, 40, 3.0f, TFT_RED, 0, "O script parou com um erro:");
+  berry_espelho_texto(0, 24, 100, 2.4f, TFT_WHITE, 0, app->erro);
+}
+
 // ---------------------------------------------------------------------------
 // OS app_t: um conjunto de funcoes por vaga (o app_t nao carrega contexto)
 // ---------------------------------------------------------------------------
 template <int I> static bool abrir_i(void)
 {
+  berry_fantasma_fechar();   // o motor e um so: um app Berry no Tab5 tira o fantasma do navegador
   s_apps[I].janela = true;
   pedido_t p = { &s_apps[I], EV_ABRIR };
   pedir(p, PRAZO_ABRIR_MS);
@@ -367,7 +389,14 @@ template <int I> static void desenhar_i(lgfx::LovyanGFX& d, const area_t& a)
 {
   berry_app_t* app = &s_apps[I];
   if (app->erro[0]) {
-    if (sistema_area_foi_limpa()) { desenhar_erro(d, a, app); }
+    if (sistema_area_foi_limpa()) {
+      desenhar_erro(d, a, app);
+      if (berry_espelho_ativo()) {
+        berry_espelho_quadro_inicio(a.largura, a.altura, true);
+        espelhar_erro(app);
+        berry_espelho_quadro_fim();
+      }
+    }
     return;
   }
   // SEMPRE A TELA INTEIRA: um script redesenha tudo a cada vez (e o jeito
@@ -395,7 +424,15 @@ template <int I> static void desenhar_i(lgfx::LovyanGFX& d, const area_t& a)
   app->usa_imu = false;
   pedido_t p = { app, EV_DESENHAR };
   p.tudo = tudo;
+  // BERRY AO VIVO: o quadro do navegador vai do inicio ao fim do desenhar()
+  // (os ganchos de 'tela' registram entre os dois). Editor fechado: so esta leitura.
+  const bool ao_vivo = berry_espelho_ativo();
+  if (ao_vivo) { berry_espelho_quadro_inicio(a.largura, a.altura, tudo); }
   pedir(p, PRAZO_EVENTO_MS, &d, &a);
+  if (ao_vivo) {
+    if (app->erro[0]) { espelhar_erro(app); }   // o script parou neste quadro: a mensagem no lugar do desenho
+    berry_espelho_quadro_fim();
+  }
   if (app->erro[0]) { desenhar_erro(d, a, app); return; }
   // O teclado por cima, na base da area (o script desenha so ate tela.altura()).
   // Acumulando, so o que mudou nele; senao a area foi limpa e ele vai inteiro.
@@ -504,6 +541,7 @@ template <int I> static void fundo_laco_i(fundo_t* f)
     pedido_t p = { a, EV_FUNDO };
     p.ctx = &ctx;
     berry_rodar(trabalho, &p, PRAZO_FUNDO_MS);
+    fundo_atividade(f);   // o fundo() do script rodou: nao esta ocioso
     fundo_estado(f, a->fundo_n, a->fundo_txt[0] ? a->fundo_txt : "rodando");
     if (a->erro[0]) {
       ESP_LOGW(TAG, "%s (fundo): %s", a->nome, a->erro);
@@ -536,8 +574,6 @@ template <int I> static void fundo_parar_i(void)
   }
   ESP_LOGI(TAG, "%s: fundo parado%s", a->nome, a->janela ? "" : " - maquina apagada");
 }
-
-static bool fundo_sem_som(void) { return false; }   // a pastilha so mostra; nao bipa
 
 typedef struct {
   bool (*abrir)(void);
@@ -596,6 +632,30 @@ static void ler_cabecalho(const char* caminho, char* nome, size_t nome_tam,
     }
   }
   fclose(f);
+}
+
+// Um app fora da lista de apps (o fantasma): nome e periodo vem do cabecalho, o
+// resto zerado. Le o arquivo: o cartao tem que estar montado, e fora da interface.
+void berry_app_de_arquivo(berry_app_t* a, const char* caminho)
+{
+  *a = berry_app_t{};
+  snprintf(a->arquivo, sizeof(a->arquivo), "%s", caminho);
+  const char* base = strrchr(caminho, '/');
+  base = base ? base + 1 : caminho;
+  const size_t n = strlen(base);
+  snprintf(a->nome, sizeof(a->nome), "%.*s", (int)(n > 3 ? n - 3 : n), base);   // sem o ".be"
+  uint16_t cor = 0;
+  uint32_t periodo = 0, avisos = 0;
+  uint8_t orientacao = 0;
+  ler_cabecalho(caminho, a->nome, sizeof(a->nome), &cor, &periodo, &avisos, &orientacao);
+  a->periodo_cab = a->periodo = periodo;
+}
+
+// Algum app Berry esta aberto na tela do Tab5? (leitura solta: so para recusar o fantasma)
+bool berry_apps_janela_aberta(void)
+{
+  for (int i = 0; i < s_n; ++i) { if (s_apps[i].janela) { return true; } }
+  return false;
 }
 
 // O QUE A PASTA TEM: lido do cartao por quem pode esperar (o boot, o fim do
@@ -663,12 +723,9 @@ static void registrar(const lista_t* L)
   for (int i = 0; L && i < L->n; ++i) {
     const lido_t* l = &L->v[i];
     berry_app_t* a = &s_apps[s_n];
-    // O mesmo arquivo de antes guarda a fonte de aviso (nao registra outra).
-    const int notif = strcmp(a->arquivo, l->arquivo) == 0 ? a->notif : -1;
     *a = berry_app_t{};
     snprintf(a->arquivo, sizeof(a->arquivo), "%s", l->arquivo);
     snprintf(a->nome, sizeof(a->nome), "%s", l->nome);
-    a->notif = notif;
     a->periodo_cab = a->periodo = l->periodo;
     a->fundo_ms = 1000;
     fundo_def_t& fd = a->fundo_def;
@@ -677,8 +734,7 @@ static void registrar(const lista_t* L)
     fd.pilha = 4096;     // o laco so entrega trabalhos: cabe numa vaga de 4 KB do pool
     fd.ao_iniciar = VAGAS[s_n].fundo_iniciar;
     fd.ao_parar = VAGAS[s_n].fundo_parar;
-    fd.com_som = fundo_sem_som;
-    if (notif >= 0) { notif_associar_app(notif, a->nome); }
+    fd.com_som = fundo_silencioso;
 
     app_t& ap = s_desc[s_n];
     ap = app_t{};

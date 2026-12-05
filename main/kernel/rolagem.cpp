@@ -10,6 +10,8 @@ void rolagem_definir(rolagem_t* r, uint8_t eixo, uint8_t ancoragem)
   r->atual = r->no_visor = r->max = 0;
   r->ancora = r->descida = -1;
   r->afastamento = 0;
+  r->rolando = false;
+  r->sentido = 0;
   r->eixo = eixo;
   r->ancoragem = ancoragem;
   r->passo_encaixe = 0;
@@ -25,6 +27,8 @@ void rolagem_zerar(rolagem_t* r)
   r->ancora = -1;
   r->descida = -1;
   r->afastamento = 0;
+  r->rolando = false;
+  r->sentido = 0;
 }
 
 bool rolagem_arrastar(rolagem_t* r, int coord, bool dentro)
@@ -41,17 +45,41 @@ bool rolagem_arrastar(rolagem_t* r, int coord, bool dentro)
   // Primeira amostra dentro da zona: so ancora, nao ha 'ciclo anterior'
   // para tirar delta nenhum - evitar isso e o que impede um salto ao
   // ENTRAR na zona (o dedo pode ter vindo de longe fora dela).
-  if (r->ancora < 0) { r->ancora = coord; r->descida = coord; r->afastamento = 0; return false; }
-
-  const int dy = coord - r->ancora;
-  if (dy == 0) { return false; }
-  r->ancora = coord;
+  if (r->ancora < 0) {
+    r->ancora = coord; r->descida = coord; r->afastamento = 0;
+    r->rolando = false; r->sentido = 0;
+    return false;
+  }
 
   // AFASTAMENTO DA DESCIDA, e nao soma do caminho percorrido - um dedo que
   // treme (ou vai e volta) parado nao pode ser lido como arrasto grande so
   // por ter "andado" muito em vaivem. Mesma logica historica do kernel.
   const int longe = (coord > r->descida) ? (coord - r->descida) : (r->descida - coord);
   if (longe > r->afastamento) { r->afastamento = longe; }
+
+  // 1. FOLGA DE PARTIDA (ver o FILTRO DO TREMOR no .hpp): ate o dedo sair
+  // dela nada rola; ao sair, a ancora vai para ali (sem salto) e o sentido
+  // e o da saida.
+  if (!r->rolando) {
+    if (longe <= ROLAGEM_ARRASTE_MIN) { return false; }
+    r->rolando = true;
+    r->sentido = (coord > r->descida) ? 1 : -1;
+    r->ancora = coord;
+    return false;
+  }
+
+  const int dy = coord - r->ancora;
+  if (dy == 0) { return false; }
+
+  // 2. INVERSAO COM FOLGA: recuo pequeno contra o sentido atual e tremor -
+  // ignora SEM mexer na ancora, para o tremor nunca se acumular.
+  const int8_t s = (dy > 0) ? 1 : -1;
+  if (s != r->sentido) {
+    const int recuo = (dy > 0) ? dy : -dy;
+    if (recuo < ROLAGEM_INVERSAO_MIN) { return false; }
+    r->sentido = s;
+  }
+  r->ancora = coord;
 
   // SINAL: lista comum sobe/desce com o dedo (dedo pra cima = conteudo
   // sobe, por isso subtrai); ancorada no fim faz o oposto (dedo pra baixo

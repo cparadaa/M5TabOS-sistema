@@ -6,12 +6,222 @@
 #include "tab5_camera_ipa.h"
 #include "hal/efuse_hal.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include "pool_tarefas.h"
+#include "tab5_power.hpp"
+#include "tab5_usb.hpp"           // tab5_usb_cortado
+#include "tab5_i2c_interno.hpp"   // medidas dos expansores (ADR-003 item 0)
+#include <atomic>
+#include <stdlib.h>
 #include "sdkconfig.h"
 #include "tab5_grove.hpp"
 #include "tab5_teclado.hpp"
 #include "ajustes.h"
 #include "internal.hpp"   // sistema_trocar_relogio_painel
 #include "console/console_interno.hpp"
+
+// ---------------------------------------------------------------------------
+// i2c medidas | trilhos | tortura  - o I2C INTERNO e os expansores (ADR-003 item 0)
+// ---------------------------------------------------------------------------
+//
+// So medem. Ficam no mesmo comando do 'i2c <sda> <scl>' (o barramento EXTERNO):
+// quando o primeiro argumento e uma destas palavras, e o barramento interno.
+
+// Os bits do registrador de saida (0x05), com o nome de cada um.
+struct BitNome { uint8_t mascara; const char* nome; };
+static const BitNome BITS_IOE0[] = {
+  { TAB5_IOE0_SPK_EN, "SPK_EN" }, { TAB5_IOE0_GROVE_5V, "GROVE_5V" }, { TAB5_IOE0_LCD_RST, "LCD_RST" },
+  { TAB5_IOE0_TP_RST, "TP_RST" }, { TAB5_IOE0_CAM_RST, "CAM_RST" },
+};
+static const BitNome BITS_IOE1[] = {
+  { TAB5_IOE1_WLAN_PWR_EN, "WLAN_PWR_EN" }, { TAB5_IOE1_USB_5V, "USB_5V" },
+};
+
+// i2c medidas [zerar]
+static void i2c_medidas(bool zerar)
+{
+  if (zerar) {
+    tab5_i2c_medidas_zerar();
+    printf("%s", tr("medidas do I2C interno zeradas: janela nova\n"));
+    return;
+  }
+  tab5_i2c_medidas_t m;
+  tab5_i2c_medidas(&m);
+  printf(tr("--- I2C interno: janela de %lu s ---\n"), (unsigned long)(m.janela_ms / 1000));
+  for (int i = 0; i < TAB5_N_TRILHOS; ++i) {
+    printf(tr("trilho %-6s: %lu chamada(s), %lu de fora da ui (ultima: %s)\n"),
+           tab5_i2c_trilho_nome((tab5_trilho_t)i), (unsigned long)m.trilho[i].chamadas,
+           (unsigned long)m.trilho[i].fora_da_ui, m.trilho[i].ultima_fora[0] ? m.trilho[i].ultima_fora : "-");
+  }
+  printf(tr("divergencias (bit relido != pedido): %lu"), (unsigned long)m.divergencias);
+  if (m.divergencias) {
+    printf(tr(" (ultima: trilho %s, tarefa %s)"), tab5_i2c_trilho_nome((tab5_trilho_t)m.div_trilho), m.div_tarefa);
+  }
+  printf(tr("; leituras que falharam: %lu\n"), (unsigned long)m.leituras_falhas);
+  printf(tr("M5.update (tarefa ui): %lu medido(s); ultimo %.2f ms, maior %.2f ms, p99 ate %lu ms\n"),
+         (unsigned long)m.update_n, m.update_ultimo_us / 1000.0, m.update_maior_us / 1000.0,
+         (unsigned long)m.update_p99_ms);
+  printf(tr("trava do I2C: %lu vez(es) pega; maior espera %.2f ms (%s, %s); maior posse %.2f ms (%s, %s)\n"),
+         (unsigned long)m.vezes_pegas,
+         m.espera_maior_us / 1000.0, m.espera_tarefa[0] ? m.espera_tarefa : "-", m.espera_quem[0] ? m.espera_quem : "-",
+         m.posse_maior_us / 1000.0, m.posse_tarefa[0] ? m.posse_tarefa : "-", m.posse_quem[0] ? m.posse_quem : "-");
+}
+
+// i2c trilhos: os registradores dos dois expansores e os bits do 0x05.
+static void i2c_trilhos(void)
+{
+  struct Reg { uint8_t reg; const char* nome; };
+  static const Reg REGS[] = {
+    { 0x03, "direcao" }, { 0x05, "saida" }, { 0x07, "alta imped." },
+    { 0x0B, "pull ligado" }, { 0x0D, "pull p/ cima" }, { 0x0F, "entrada" },
+  };
+  struct Chip { uint8_t addr; const char* nome; const BitNome* bits; int n; };
+  const Chip chips[] = {
+    { TAB5_IOE0_ADDR, "IOE0", BITS_IOE0, (int)(sizeof(BITS_IOE0) / sizeof(BITS_IOE0[0])) },
+    { TAB5_IOE1_ADDR, "IOE1", BITS_IOE1, (int)(sizeof(BITS_IOE1) / sizeof(BITS_IOE1[0])) },
+  };
+  for (const Chip& c : chips) {
+    printf("--- %s (0x%02x) ---\n", c.nome, c.addr);
+    uint8_t saida = 0;
+    bool saida_ok = false;
+    for (const Reg& r : REGS) {
+      uint8_t v = 0;
+      if (tab5_i2c_ler_reg(c.addr, r.reg, &v)) {
+        printf("  0x%02x %-13s = 0x%02x\n", r.reg, r.nome, v);
+        if (r.reg == TAB5_IOE_REG_SAIDA) { saida = v; saida_ok = true; }
+      } else {
+        printf(tr("  0x%02x %-13s = (falhou a leitura)\n"), r.reg, r.nome);
+      }
+    }
+    if (!saida_ok) { continue; }
+    for (int i = 0; i < c.n; ++i) {
+      printf("  saida %-12s : %s\n", c.bits[i].nome, (saida & c.bits[i].mascara) ? tr("ligado") : tr("desligado"));
+    }
+  }
+}
+
+// ---- i2c tortura N ----
+// Duas tarefas mexem nos expansores ao mesmo tempo (a corrida do ADR-003) e se
+// confere, a cada volta, se algum bit mudou sem ninguem pedir. Estado e
+// resultado ficam em variaveis estaticas porque as tarefas rodam no pool e o
+// console so espera por elas; s_tortura_ativa impede duas torturas juntas.
+static std::atomic<bool>     s_tortura_ativa{false};
+static std::atomic<bool>     s_tortura_parar{false};
+static std::atomic<int>      s_tortura_prontas{0};   // quantas das duas terminaram
+static std::atomic<uint32_t> s_tortura_div_a{0};     // USB-A: bit3 do 0x44 diferente do pedido
+static std::atomic<uint32_t> s_tortura_alheios{0};   // bits que ninguem pediu para mudar
+static std::atomic<uint32_t> s_tortura_falhas{0};    // leituras que falharam
+static int      s_tortura_n = 0;
+static uint8_t  s_foto43 = 0, s_foto44 = 0;          // os registradores 0x05 de antes do teste
+
+static void tortura_ler(uint8_t addr, uint8_t* v, bool* ok)
+{
+  *ok = tab5_i2c_ler_reg(addr, TAB5_IOE_REG_SAIDA, v);
+  if (!*ok) { s_tortura_falhas.fetch_add(1); }
+}
+
+// Compara os bits que o teste nao toca com a foto do comeco. Se o C6 perdeu a
+// energia, religa na hora: o teste nao pode deixar o C6 desligado.
+static void tortura_conferir_alheios(void)
+{
+  uint8_t v = 0;
+  bool ok = false;
+  tortura_ler(TAB5_IOE1_ADDR, &v, &ok);
+  if (ok && (s_foto44 & TAB5_IOE1_WLAN_PWR_EN) && !(v & TAB5_IOE1_WLAN_PWR_EN)) {
+    s_tortura_alheios.fetch_add(1);
+    tab5_power_radio(true);
+  }
+  tortura_ler(TAB5_IOE0_ADDR, &v, &ok);
+  if (ok) {
+    const uint8_t alheios = TAB5_IOE0_SPK_EN | TAB5_IOE0_LCD_RST | TAB5_IOE0_TP_RST;
+    if ((v ^ s_foto43) & alheios) { s_tortura_alheios.fetch_add(1); }
+  }
+}
+
+// Tarefa A (prioridade 3): alterna o USB-A e confere o bit3 do 0x44.
+static void tortura_tarefa_a(void*)
+{
+  for (int i = 0; i < s_tortura_n && !s_tortura_parar.load(); ++i) {
+    const bool ligar = (i & 1) != 0;
+    tab5_power_usb_a(ligar);
+    uint8_t v = 0;
+    bool ok = false;
+    tortura_ler(TAB5_IOE1_ADDR, &v, &ok);
+    if (ok && ((v & TAB5_IOE1_USB_5V) != 0) != ligar) { s_tortura_div_a.fetch_add(1); }
+    tortura_conferir_alheios();
+    if ((i & 7) == 7) { vTaskDelay(1); }   // deixa a ociosa respirar
+  }
+  s_tortura_prontas.fetch_add(1);
+}
+
+// Tarefa B (prioridade 1): reescreve o radio (sempre ligado, nunca desliga o
+// C6) e alterna CAM_RST, se a camera nao estiver em uso.
+static void tortura_tarefa_b(void*)
+{
+  for (int i = 0; i < s_tortura_n && !s_tortura_parar.load(); ++i) {
+    uint8_t v = 0;
+    bool ok = false;
+    tortura_ler(TAB5_IOE1_ADDR, &v, &ok);
+    if (ok && (v & TAB5_IOE1_WLAN_PWR_EN)) { tab5_power_radio(true); }   // o valor ATUAL, so se ligado
+    if (!tab5_camera_ativa()) { tab5_power_camera((i & 1) != 0); }
+    tortura_conferir_alheios();
+    if ((i & 7) == 7) { vTaskDelay(1); }
+  }
+  s_tortura_prontas.fetch_add(1);
+}
+
+// i2c tortura N: sem nada plugado no USB-A.
+static void i2c_tortura(int n)
+{
+  if (s_tortura_ativa.exchange(true)) { printf("%s", tr("a tortura ja esta rodando\n")); return; }
+  s_tortura_n = n;
+  s_tortura_parar = false;
+  s_tortura_prontas = 0;
+  s_tortura_div_a = 0;
+  s_tortura_alheios = 0;
+  s_tortura_falhas = 0;
+
+  // A foto do comeco: o que cada bit valia antes do teste.
+  bool ok43 = false, ok44 = false;
+  tortura_ler(TAB5_IOE0_ADDR, &s_foto43, &ok43);
+  tortura_ler(TAB5_IOE1_ADDR, &s_foto44, &ok44);
+  if (!ok43 || !ok44) {
+    printf("%s", tr("nao consegui ler os expansores: tortura cancelada\n"));
+    s_tortura_ativa = false;
+    return;
+  }
+  printf(tr("tortura: %d volta(s); sem nada plugado no USB-A, por favor\n"), n);
+  tab5_i2c_medidas_zerar();
+
+  if (!pool_criar(nullptr, tortura_tarefa_a, nullptr, "i2c_tort_a", 4096, 3) ||
+      !pool_criar(nullptr, tortura_tarefa_b, nullptr, "i2c_tort_b", 4096, 1)) {
+    // Se so a primeira subiu, ela sabe terminar sozinha: manda parar e espera.
+    s_tortura_parar = true;
+    printf("%s", tr("nao consegui criar as tarefas\n"));
+  }
+
+  // Espera as duas terminarem (prazo de 60 s).
+  const int64_t limite_us = esp_timer_get_time() + 60LL * 1000000;
+  while (s_tortura_prontas.load() < 2 && esp_timer_get_time() < limite_us) { vTaskDelay(pdMS_TO_TICKS(50)); }
+  const bool estourou = s_tortura_prontas.load() < 2;
+  if (estourou) {   // manda parar e da um instante para elas saiam
+    s_tortura_parar = true;
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+
+  // Devolve o USB-A ao estado de antes e a camera ao reset de antes.
+  tab5_power_usb_a(ajustes_usb_a() && !tab5_usb_cortado());
+  if (!tab5_camera_ativa()) { tab5_power_camera((s_foto43 & TAB5_IOE0_CAM_RST) != 0); }
+  tortura_conferir_alheios();
+
+  printf(tr("tortura %s: divergencias do USB-A %lu; bits alheios alterados %lu; leituras que falharam %lu\n"),
+         estourou ? tr("(prazo de 60 s estourou)") : tr("terminou"),
+         (unsigned long)s_tortura_div_a.load(), (unsigned long)s_tortura_alheios.load(),
+         (unsigned long)s_tortura_falhas.load());
+  i2c_medidas(false);
+  s_tortura_ativa = false;
+}
 
 // ---------------------------------------------------------------------------
 // i2c <sda> <scl>  - descobre quem responde num par de pinos
@@ -31,6 +241,15 @@
 // mesmo que o Azimutal toma emprestado como UART do GPS.
 int cmd_i2c(int argc, char** argv)
 {
+  // O barramento INTERNO e os expansores (ADR-003 item 0): so medem.
+  if (argc >= 2 && eh(argv[1], "medidas")) { i2c_medidas(argc >= 3 && eh(argv[2], "zerar")); return 0; }
+  if (argc >= 2 && eh(argv[1], "trilhos")) { i2c_trilhos(); return 0; }
+  if (argc >= 2 && eh(argv[1], "tortura")) {
+    const int n = argc >= 3 ? atoi(argv[2]) : 1000;
+    if (n < 1 || n > 100000) { printf("%s", tr("uso: i2c tortura <voltas 1-100000>\n")); return 1; }
+    i2c_tortura(n);
+    return 0;
+  }
   if (argc < 3) { printf("%s", tr("uso: i2c <sda> <scl>   (ex: i2c 49 50)\n")); return 1; }
 
   // O AVISO VIROU TRAVA. Ate aqui, "rode a partir da tela inicial" era so um

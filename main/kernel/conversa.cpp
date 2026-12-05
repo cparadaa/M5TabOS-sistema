@@ -41,14 +41,19 @@ static const int   ESCRITA_A   = 80;
 static const int   ENV_L       = 110;   // botao de enviar + margem
 static const int   MARCA_L     = 26;    // marca de envio, a esquerda do balao
 static const int   CAP_MAX     = 256;
+// ESTILO RODAPE (ver conversa_estilo_t): hora e marca de envio dentro do balao.
+static const int   RODAPE_A    = 26;    // a linha do rodape dentro do balao (acompanha TAM_HORA)
+static const int   RAIO_PONTA  = 4;     // o canto de baixo do lado de quem fala
+static const float PCT_BALAO   = 0.65f; // largura maxima do balao (sem marca de fora, os dois lados iguais)
+static const int   REENVIAR_TOQUE_A = 44;  // o toque em "reenviar": a faixa de baixo do balao
 
 struct conversa_balao_s {
   uint32_t assin;               // texto+nome+meta+lado+largura da ultima medida (ver medir)
   int16_t  bl, ba, altura, nome_a, meta_a;
   uint16_t cor_nome, cor_meta;
-  bool     minha, inicio_dia;
+  bool     minha, inicio_dia, reenviar;
   uint8_t  n_linhas, envio;
-  uint32_t quando;
+  uint32_t quando, id;
   char     nome[16];
   char     meta[24];
   char     linhas[CONVERSA_MAX_LINHAS][CONVERSA_LINHA_BYTES];
@@ -58,6 +63,7 @@ typedef struct conversa_balao_s balao_t;
 // Fundo da area de conversa: o da area do app (o sistema sabe qual e), para os
 // baloes combinarem com o que esta embaixo mesmo em app ainda no preto.
 static uint16_t fundo(lgfx::LovyanGFX&)               { return sistema_cor_fundo(); }
+static bool rodape_dentro(const conversa_t* c) { return c->estilo == CONVERSA_ESTILO_RODAPE; }
 // Balao meu em destaque suave; o dos outros numa superficie um degrau acima do fundo.
 static uint16_t cor_balao(lgfx::LovyanGFX&, bool m)   { return m ? TEMA_DESTAQUE_SUAVE : TEMA_SUPERFICIE_ALTA; }
 
@@ -88,7 +94,7 @@ int conversa_quebrar_linhas(lgfx::LovyanGFX& d, const char* txt, int largura_px,
     const bool cortada = tam >= CONVERSA_LINHA_BYTES;
     if (cortada) {
       tam = CONVERSA_LINHA_BYTES - 1;
-      while (tam > 0 && ((unsigned char)p[tam] & 0xC0) == 0x80) { --tam; }
+      tam = (size_t)tab5_utf8_corte(p, (int)tam);
     }
     char palavra[CONVERSA_LINHA_BYTES];
     memcpy(palavra, p, tam);
@@ -142,22 +148,46 @@ static int dia_local(uint32_t epoch)
   return (t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday;
 }
 
-static void formatar_dia(uint32_t epoch, char* out, size_t tam)
+// 'baixa': "Hoje"/"Ontem" (estilo RODAPE) em vez de "HOJE"/"ONTEM".
+static void formatar_dia(uint32_t epoch, char* out, size_t tam, bool baixa)
 {
   if (const uint32_t agora = tab5_hora_epoch()) {
-    if (dia_local(epoch) == dia_local(agora))          { snprintf(out, tam, tr("HOJE"));  return; }
-    if (dia_local(epoch) == dia_local(agora - 86400u)) { snprintf(out, tam, tr("ONTEM")); return; }
+    if (dia_local(epoch) == dia_local(agora))          { snprintf(out, tam, baixa ? tr("Hoje") : tr("HOJE"));   return; }
+    if (dia_local(epoch) == dia_local(agora - 86400u)) { snprintf(out, tam, baixa ? tr("Ontem") : tr("ONTEM")); return; }
   }
   struct tm t;
   tab5_hora_local(epoch, &t);
   snprintf(out, tam, "%02d/%02d", t.tm_mday, t.tm_mon + 1);
 }
 
-static void desenhar_divisor(lgfx::LovyanGFX& d, int x0, int larg, int y, uint32_t epoch)
+// Para LISTA de conversas: "HH:MM" hoje, "ontem" ou "dd/mm".
+void conversa_quando_curto(uint32_t epoch, char* out, size_t tam)
+{
+  out[0] = 0;
+  if (!tab5_hora_valida(epoch)) { return; }
+  struct tm t;
+  tab5_hora_local(epoch, &t);
+  if (const uint32_t agora = tab5_hora_epoch()) {
+    if (dia_local(epoch) == dia_local(agora))          { snprintf(out, tam, "%02d:%02d", t.tm_hour, t.tm_min); return; }
+    if (dia_local(epoch) == dia_local(agora - 86400u)) { snprintf(out, tam, "%s", tr("ontem")); return; }
+  }
+  snprintf(out, tam, "%02d/%02d", t.tm_mday, t.tm_mon + 1);
+}
+
+static void desenhar_divisor(lgfx::LovyanGFX& d, int x0, int larg, int y, uint32_t epoch, bool rodape)
 {
   char txt[16];
-  formatar_dia(epoch, txt, sizeof(txt));
+  formatar_dia(epoch, txt, sizeof(txt), rodape);
   tab5_texto(d, TAM_DIVISOR);
+  if (rodape) {
+    // Estilo RODAPE: o dia so como texto, centrado, sem pilula.
+    d.fillRect(x0, y, larg, DIVISOR_A, fundo(d));
+    d.setTextDatum(middle_center);
+    d.setTextColor(TEMA_TEXTO_3, fundo(d));
+    d.drawString(txt, x0 + larg / 2, y + DIVISOR_A / 2);
+    d.setTextDatum(top_left);
+    return;
+  }
   const int pl = (int)d.textWidth(txt) + 32;
   const int pa = DIVISOR_A - 10;
   const uint16_t pilula = TEMA_SUPERFICIE_ALTA;
@@ -169,10 +199,12 @@ static void desenhar_divisor(lgfx::LovyanGFX& d, int x0, int larg, int y, uint32
   d.setTextDatum(top_left);
 }
 
-// Marca de envio, ao lado do balao: tres pontos (saindo), visto (foi), X (falhou).
-static void marca_envio(lgfx::LovyanGFX& d, int cx, int cy, uint8_t envio)
+// Marca de envio: tres pontos (saindo), visto (foi), X (falhou). No estilo
+// CLASSICO fica ao lado do balao (fundo da area); no RODAPE, dentro dele (fundo
+// = a cor do balao). 'bg' e o que ela limpa antes de desenhar.
+static void marca_envio(lgfx::LovyanGFX& d, int cx, int cy, uint8_t envio, uint16_t bg)
 {
-  d.fillRect(cx - MARCA_L / 2, cy - 12, MARCA_L, 24, fundo(d));
+  d.fillRect(cx - MARCA_L / 2, cy - 12, MARCA_L, 24, bg);
   if (envio == CONVERSA_ENVIO_PENDENTE) {
     for (int k = -1; k <= 1; ++k) { d.fillCircle(cx + k * 7, cy, 2, TEMA_TEXTO_3); }
   } else if (envio == CONVERSA_ENVIO_OK) {
@@ -196,6 +228,17 @@ static void marca_envio(lgfx::LovyanGFX& d, int cx, int cy, uint8_t envio)
     d.setTextDatum(middle_center);
     d.setTextColor(TEMA_TEXTO_3);
     d.drawString("?", cx, cy + 1);
+    d.setTextStyle(e);
+    tab5_fonte_corpo(d);
+  } else if (envio == CONVERSA_ENVIO_SEM_ECO) {
+    // No ar, ninguem ecoou ainda: nao e falha. Os dois circulos com "~".
+    d.drawCircle(cx, cy, 9, TEMA_TEXTO_3);
+    d.drawCircle(cx, cy, 8, TEMA_TEXTO_3);
+    const auto e = d.getTextStyle();
+    d.setFont(tab5_fonte_suave(true, 16));
+    d.setTextDatum(middle_center);
+    d.setTextColor(TEMA_TEXTO_3);
+    d.drawString("~", cx, cy + 1);
     d.setTextStyle(e);
     tab5_fonte_corpo(d);
   } else if (envio == CONVERSA_ENVIO_FALHOU) {
@@ -228,7 +271,36 @@ static float tam_nome(const conversa_t* c)   { return TAM_NOME * esc(c); }
 static float tam_meta(const conversa_t* c)   { return TAM_META * esc(c); }
 static int   linha_step(const conversa_t* c) { return (int)(LINHA_STEP * esc(c) + 0.5f); }
 
-static int hora_a(const balao_t* b) { return tab5_hora_valida(b->quando) ? HORA_A : 0; }
+// A faixa da hora FORA do balao (estilo CLASSICO); no RODAPE a hora esta dentro.
+static int hora_a(const conversa_t* c, const balao_t* b)
+{
+  return (!rodape_dentro(c) && tab5_hora_valida(b->quando)) ? HORA_A : 0;
+}
+
+// O texto do rodape (estilo RODAPE), sem a marca de envio: da mensagem recebida,
+// "N saltos . HH:MM" (a 'meta' do app e a hora); da minha, a hora; da minha que
+// falhou e pode ser reenviada, "falhou . reenviar" (so para medir a largura: as
+// duas palavras sao desenhadas separadas, em cores diferentes - ver desenhar_rodape).
+static void rodape_texto(const balao_t* b, char* out, size_t n)
+{
+  char hora[8] = "";
+  if (tab5_hora_valida(b->quando)) {
+    struct tm t;
+    tab5_hora_local(b->quando, &t);
+    snprintf(hora, sizeof(hora), "%02d:%02d", t.tm_hour, t.tm_min);
+  }
+  if (b->minha && b->reenviar) { snprintf(out, n, "%s · %s", tr("falhou"), tr("reenviar")); }
+  else if (b->minha)           { snprintf(out, n, "%s", hora); }
+  else                         { snprintf(out, n, "%s%s%s", b->meta, (b->meta[0] && hora[0]) ? " · " : "", hora); }
+}
+
+// A marca de envio ocupa lugar no rodape das minhas que NAO mostram o
+// "reenviar" (sempre reservado: o balao nao muda de largura quando o ACK chega).
+static bool rodape_tem_marca(const balao_t* b) { return b->minha && !b->reenviar; }
+
+// Onde o balao fica no item, em x relativo ao inicio da area das mensagens.
+// UMA conta, do desenho e do toque.
+static int balao_x(const balao_t* b, int larg) { return b->minha ? larg - b->bl - 16 : 16; }
 
 static uint32_t assinatura(const conversa_msg_t* m, int larg)
 {
@@ -262,6 +334,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
   tab5_texto(d, tam_meta(c));
   const int alt_meta = d.fontHeight();
   const int respiro = linha_step(c) / 4;
+  const bool dentro = rodape_dentro(c);
 
   bool estrutura = (n != n_antes);
   int dia_ant = 0;
@@ -271,13 +344,19 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
     memset(&m, 0, sizeof(m));
     if (!c->ler(i, &m, c->ctx)) { m.texto[0] = 0; }
     const int16_t alt_antes = (i < n_antes) ? b->altura : -1;
-    if (i < n_antes && (b->envio != m.envio || b->quando != m.quando
+    const bool reenv = dentro && m.reenviar && m.minha;
+    if (i < n_antes && (b->envio != m.envio || b->quando != m.quando || b->reenviar != reenv
                     || b->cor_nome != m.cor_nome || b->cor_meta != m.cor_meta)) { lista_item_mudou(&c->lista, i); }
     b->envio = m.envio;
     b->quando = m.quando;
+    b->id = m.id;
+    b->reenviar = reenv;
     b->cor_nome = m.cor_nome;
     b->cor_meta = m.cor_meta;
-    const uint32_t as = assinatura(&m, larg ^ ((int)(esc(c) * 100) << 16));   // a escala tambem mede
+    // A escala tambem mede; e no estilo RODAPE o rodape (hora valida ou nao,
+    // "reenviar" ou marca) muda a largura do balao.
+    const int extra = dentro ? ((tab5_hora_valida(m.quando) ? 1 : 0) | (b->reenviar ? 2 : 0)) : 0;
+    const uint32_t as = assinatura(&m, larg ^ ((int)(esc(c) * 100) << 16) ^ (extra << 28));
     if (i < n_antes && b->assin == as) {
       // Mesmo conteudo: medidas valem. So o divisor de dia, que depende do vizinho.
       b->inicio_dia = false;
@@ -286,7 +365,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
         b->inicio_dia = (dia != dia_ant);
         dia_ant = dia;
       }
-      b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(b) + VAO_BALAO);
+      b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(c, b) + VAO_BALAO);
       if (b->altura != alt_antes) { estrutura = true; }
       continue;
     }
@@ -296,9 +375,11 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
     snprintf(b->nome, sizeof(b->nome), "%s", m.nome);
     snprintf(b->meta, sizeof(b->meta), "%s", m.meta);
 
-    // Teto de largura: 38% a minha (ao lado da marca), 60% a recebida.
-    const int pct = (int)(larg * (b->minha ? 0.38f : 0.60f));
-    const int teto = (pct < larg - 28 - MARCA_L) ? pct : (larg - 28 - MARCA_L);
+    // Teto de largura. CLASSICO: 38% a minha (ao lado da marca), 60% a recebida.
+    // RODAPE: a marca esta dentro do balao, os dois lados iguais.
+    const int pct = (int)(larg * (dentro ? PCT_BALAO : (b->minha ? 0.38f : 0.60f)));
+    const int reserva = dentro ? 0 : MARCA_L;
+    const int teto = (pct < larg - 28 - reserva) ? pct : (larg - 28 - reserva);
 
     char txt[CONVERSA_TEXTO];
     tab5_emoji_preparar(m.texto, txt, sizeof(txt));
@@ -315,17 +396,25 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
       const int lw = (int)d.textWidth(b->nome) + 24;
       if (lw > bl) { bl = lw; }
     }
-    if (b->meta[0]) {
+    if (!dentro && b->meta[0]) {
       tab5_texto(d, tam_meta(c));
       const int lw = (int)d.textWidth(b->meta) + 24;
+      if (lw > bl) { bl = lw; }
+    }
+    if (dentro) {
+      // O rodape (texto e, nas minhas, o lugar da marca) tem que caber.
+      char rod[64];
+      rodape_texto(b, rod, sizeof(rod));
+      tab5_texto(d, TAM_HORA);
+      const int lw = (int)d.textWidth(rod) + (rodape_tem_marca(b) ? 4 + MARCA_L : 0) + 24;
       if (lw > bl) { bl = lw; }
     }
     if (bl > teto) { bl = teto; }
 
     b->nome_a = b->nome[0] ? (int16_t)(alt_nome + respiro) : 0;
-    b->meta_a = b->meta[0] ? (int16_t)(alt_meta + respiro) : 0;
+    b->meta_a = (!dentro && b->meta[0]) ? (int16_t)(alt_meta + respiro) : 0;
     b->bl = (int16_t)bl;
-    b->ba = (int16_t)(24 + b->n_linhas * linha_step(c) + b->nome_a + b->meta_a);
+    b->ba = (int16_t)(24 + b->n_linhas * linha_step(c) + b->nome_a + b->meta_a + (dentro ? RODAPE_A : 0));
 
     // Divisor antes da primeira mensagem de cada dia. Sem data (relogio nao
     // acertado quando ela chegou) nao abre dia - senao virava 31/12/1969.
@@ -335,7 +424,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
       b->inicio_dia = (dia != dia_ant);
       dia_ant = dia;
     }
-    b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(b) + VAO_BALAO);
+    b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(c, b) + VAO_BALAO);
     if (b->altura != alt_antes) { estrutura = true; }
   }
   d.setTextStyle(estilo);
@@ -348,20 +437,73 @@ static int balao_altura(int i, void* ctx)
   return (c->bal && i < c->n) ? c->bal[i].altura : 0;
 }
 
+// A FORMA do balao no estilo RODAPE: cantos arredondados e, no canto de baixo do
+// lado de quem fala, a "ponta" - o mesmo canto com raio pequeno ('ponta').
+static void balao_forma(lgfx::LovyanGFX& d, int x, int y, int l, int a, int raio, int ponta,
+                        uint16_t cor, bool minha)
+{
+  d.fillRoundRect(x, y, l, a, raio, cor);
+  d.fillRoundRect(minha ? x + l - raio : x, y + a - raio, raio, raio, ponta, cor);
+}
+
+// O RODAPE DENTRO DO BALAO (estilo RODAPE), alinhado a direita: o texto (ver
+// rodape_texto) e, nas minhas, a marca de envio. Nas minhas que podem ser
+// reenviadas, "falhou" em erro e "reenviar" sublinhado em destaque (o toque e
+// conversa_tocar). 'bx' e 'y' sao o canto do balao.
+static void desenhar_rodape(lgfx::LovyanGFX& d, const balao_t* b, int bx, int y, uint16_t cor)
+{
+  tab5_texto(d, TAM_HORA);
+  d.setTextDatum(top_right);
+  const int fh = d.fontHeight();
+  const int ty = y + b->ba - 8 - fh;
+  int fim = bx + b->bl - 12;   // onde o texto termina (a direita)
+  if (b->minha && b->reenviar) {
+    const char* acao = tr("reenviar");
+    const int al = (int)d.textWidth(acao);
+    d.setTextColor(TEMA_DESTAQUE, cor);
+    d.drawString(acao, fim, ty);
+    d.drawFastHLine(fim - al, ty + fh - 1, al, TEMA_DESTAQUE);
+    char falhou[24];
+    snprintf(falhou, sizeof(falhou), "%s · ", tr("falhou"));
+    d.setTextColor(TEMA_PERIGO, cor);
+    d.drawString(falhou, fim - al, ty);
+  } else {
+    if (rodape_tem_marca(b) && b->envio != CONVERSA_ENVIO_NADA) {
+      marca_envio(d, fim - MARCA_L / 2, ty + fh / 2, b->envio, cor);
+    }
+    if (rodape_tem_marca(b)) { fim -= 4 + MARCA_L; }
+    char rod[64];
+    rodape_texto(b, rod, sizeof(rod));
+    d.setTextColor(TEMA_TEXTO_3, cor);
+    d.drawString(rod, fim, ty);
+  }
+  d.setTextDatum(top_left);
+}
+
 static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, void* ctx)
 {
   const conversa_t* c = (const conversa_t*)ctx;
   if (!c->bal || i >= c->n) { return; }
   const balao_t* b = &c->bal[i];
   const auto estilo = d.getTextStyle();
+  const bool dentro = rodape_dentro(c);
 
-  if (b->inicio_dia) { desenhar_divisor(d, x0, larg, y, b->quando); y += DIVISOR_A; }
+  if (b->inicio_dia) { desenhar_divisor(d, x0, larg, y, b->quando, dentro); y += DIVISOR_A; }
 
-  const int bx = b->minha ? (x0 + larg - b->bl - 16) : (x0 + 16);
+  const int bx = x0 + balao_x(b, larg);
   const uint16_t cor = cor_balao(d, b->minha);
   // Balao alto leva o canto grande; o baixo (uma linha) o medio, para nao virar pilula.
   const int raio = (b->ba >= 4 * TEMA_RAIO_G) ? TEMA_RAIO_G : TEMA_RAIO_M;
-  d.fillRoundRect(bx, y, b->bl, b->ba, raio, cor);
+  if (!dentro) {
+    d.fillRoundRect(bx, y, b->bl, b->ba, raio, cor);
+  } else if (b->reenviar) {
+    // Falhou e da para reenviar: borda de erro (a forma em erro, e por cima a
+    // do balao, 2 px menor).
+    balao_forma(d, bx, y, b->bl, b->ba, raio, RAIO_PONTA, TEMA_PERIGO, b->minha);
+    balao_forma(d, bx + 2, y + 2, b->bl - 4, b->ba - 4, raio - 2, RAIO_PONTA / 2, cor, b->minha);
+  } else {
+    balao_forma(d, bx, y, b->bl, b->ba, raio, RAIO_PONTA, cor, b->minha);
+  }
 
   // Recorte no proprio balao (dentro do da faixa): um emoji no fim da linha
   // nao pinta o vao ate o proximo.
@@ -385,16 +527,17 @@ static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, v
     d.setTextColor(TEMA_TEXTO, cor);
     for (int k = 0; k < b->n_linhas; ++k) { d.drawString(b->linhas[k], bx + 12, cur + k * linha_step(c)); }
     cur += b->n_linhas * linha_step(c) + linha_step(c) / 4;
-    if (b->meta[0]) {
+    if (!dentro && b->meta[0]) {
       tab5_texto(d, tam_meta(c));
       d.setTextColor(b->cor_meta ? b->cor_meta : (uint16_t)TEMA_TEXTO_2, cor);
       d.drawString(b->meta, bx + 12, cur);
     }
+    if (dentro) { desenhar_rodape(d, b, bx, y, cor); }
     d.setClipRect(cx, cy, cl, ca);
   }
-  if (b->minha) { marca_envio(d, bx - 8 - MARCA_L / 2, y + b->ba / 2, b->envio); }
+  if (!dentro && b->minha) { marca_envio(d, bx - 8 - MARCA_L / 2, y + b->ba / 2, b->envio, fundo(d)); }
 
-  if (hora_a(b)) {
+  if (hora_a(c, b)) {
     struct tm t;
     tab5_hora_local(b->quando, &t);
     char hora[8];
@@ -504,7 +647,7 @@ static void inserir(conversa_t* c, const char* t, size_t n)
   // no fim: strlen lia o lixo depois dele, e quando o byte seguinte calhava
   // de parecer continuacao de UTF-8 (0x80-0xBF) a letra era descartada.
   // Dependia do que tinha sobrado na pilha - por isso "do nada".
-  while (n > 0 && n < pedido && ((unsigned char)t[n] & 0xC0) == 0x80) { --n; }
+  if (n < pedido) { n = (size_t)tab5_utf8_corte(t, (int)n); }
   if (!n) { return; }
   memmove(c->rascunho + c->cursor + n, c->rascunho + c->cursor, len - c->cursor + 1);
   memcpy(c->rascunho + c->cursor, t, n);
@@ -652,6 +795,11 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
                     // nao abre nada (nao rouba meia tela).
                     : (tab5_teclado_presente() ? tr("digite no teclado; ENTER envia") : tr("toque para escrever"));
   const int campo_l = r.largura - 24 - ENV_L;
+  // Estilo RODAPE: o campo e uma pilula (raio = meia altura) e o texto entra mais
+  // para dentro, longe da curva. CLASSICO: raio medio, texto a 12 px da borda.
+  const bool pilula = rodape_dentro(c);
+  const int  pad_campo = pilula ? 20 : 12;
+  const int  raio_campo = pilula ? (ESCRITA_A - 12) / 2 : TEMA_RAIO_M;
   const bool eh_rascunho = pode_escrever && c->rascunho[0];
   c->disp = &d;
   cursor_ajustar(c);
@@ -665,7 +813,7 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
   const bool m_larg = pintura_mudou_i(p, &c->barra_larg, campo_l);
   tab5_texto(d, TAM_ESCRITA);
   if (m_txt || m_larg) {
-    c->bar_n = quebrar_offsets(d, fonte, campo_l - 24, c->bar_ini, CONVERSA_MAX_LINHAS);
+    c->bar_n = quebrar_offsets(d, fonte, campo_l - 2 * pad_campo, c->bar_ini, CONVERSA_MAX_LINHAS);
   }
   c->bar_rascunho = eh_rascunho;
 
@@ -698,8 +846,8 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
     const bool env  = tudo || m8;
     if (tudo) { tab5_tela_limpar(r.x, base, r.largura, ESCRITA_A, FUNDO); }
     else      { tab5_tela_limpar(r.x, base, r.largura - ENV_L, ESCRITA_A, FUNDO); }
-    d.fillRoundRect(r.x + 12, base + 6, campo_l, ESCRITA_A - 12, TEMA_RAIO_M, pode_escrever ? TEMA_SUPERFICIE_ALTA : FUNDO);
-    d.drawRoundRect(r.x + 12, base + 6, campo_l, ESCRITA_A - 12, TEMA_RAIO_M, TEMA_LINHA);
+    d.fillRoundRect(r.x + 12, base + 6, campo_l, ESCRITA_A - 12, raio_campo, pode_escrever ? TEMA_SUPERFICIE_ALTA : FUNDO);
+    d.drawRoundRect(r.x + 12, base + 6, campo_l, ESCRITA_A - 12, raio_campo, TEMA_LINHA);
     tab5_texto(d, TAM_ESCRITA);
     d.setTextDatum(top_left);
     d.setTextColor(pode_escrever ? (uint16_t)TEMA_TEXTO : (uint16_t)TEMA_TEXTO_3, pode_escrever ? (uint16_t)TEMA_SUPERFICIE_ALTA : FUNDO);
@@ -709,7 +857,7 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
     const int fa = d.fontHeight();
     const int passo = fa + 4;
     const int y0 = base + 6 + (ESCRITA_A - 12 - (nl * passo - 4)) / 2;
-    c->bar_x0 = r.x + 24;
+    c->bar_x0 = r.x + 12 + pad_campo;
     c->bar_y0 = y0;
     c->bar_passo = passo;
     char lin[CONVERSA_LINHA_BYTES];
@@ -719,7 +867,7 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
       if (tam >= CONVERSA_LINHA_BYTES) { tam = CONVERSA_LINHA_BYTES - 1; }
       while (tam > 0 && fonte[ini + tam - 1] == '\n') { --tam; }   // a linha nova nao se desenha
       memcpy(lin, fonte + ini, tam); lin[tam] = 0;
-      d.drawString(lin, r.x + 24, y0 + k * passo);
+      d.drawString(lin, c->bar_x0, y0 + k * passo);
     }
     if (eh_rascunho) {
       const int k = lc - topo;
@@ -729,7 +877,7 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
       if (tam >= CONVERSA_LINHA_BYTES) { tam = CONVERSA_LINHA_BYTES - 1; }
       if (tam < 0) { tam = 0; }
       memcpy(pre, fonte + ini, tam); pre[tam] = 0;
-      int cx = r.x + 24 + (int)d.textWidth(pre) + 2;
+      int cx = c->bar_x0 + (int)d.textWidth(pre) + 2;
       if (cx > r.x + 12 + campo_l - 6) { cx = r.x + 12 + campo_l - 6; }
       d.fillRect(cx, y0 + k * passo, 3, fa, TEMA_DESTAQUE);
     }
@@ -879,7 +1027,23 @@ void conversa_tocar(conversa_t* c, int x, int y)
   }
 
   // O fim de uma rolagem nao e clique em nada.
-  if (lista_item_tocado(&c->lista, x, y, nullptr) == LISTA_ARRASTE) { return; }
+  int dy = 0;
+  const int item = lista_item_tocado(&c->lista, x, y, &dy);
+  if (item == LISTA_ARRASTE) { return; }
+
+  // "Reenviar" no rodape de uma mensagem minha que falhou (estilo RODAPE): a
+  // faixa de baixo do balao, a mesma geometria do desenho (balao_x e a altura
+  // do balao). O app decide e cuida do toque duplo.
+  if (item >= 0 && item < c->n && c->bal && c->reenviar && rodape_dentro(c)) {
+    const balao_t* b = &c->bal[item];
+    const int by = b->inicio_dia ? DIVISOR_A : 0;       // o balao dentro do item
+    const int bx = r.x + balao_x(b, lista_largura_item(&c->lista));   // a largura que o item recebeu no desenho
+    if (b->reenviar && xs >= bx && xs < bx + b->bl && dy >= by + b->ba - REENVIAR_TOQUE_A && dy < by + b->ba) {
+      c->reenviar(b->id, c->ctx);
+      conversa_mudou(c);   // o balao se repinta (o app pode ter tirado o "reenviar")
+      return;
+    }
+  }
 
   // Barra de escrita: o botao da seta envia; o campo abre o teclado virtual (so sem o
   // fisico encaixado - com ele, nao roubamos meia tela).

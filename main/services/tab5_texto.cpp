@@ -3,6 +3,7 @@
 #include "tab5_volumes.hpp"
 #include "tab5_arquivos.hpp"
 #include "tab5_linhas.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_corte
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -132,7 +133,7 @@ int tab5_texto_ler(tab5_texto_t* t, int inicio, int max, char* saida, size_t lar
     if (cortada) {
       size_t m = strlen(dst);
       if (m > larg - 5) { m = larg - 5; }
-      while (m > 0 && ((unsigned char)dst[m] & 0xC0) == 0x80) { --m; }   // nao parte um caractere UTF-8
+      m = (size_t)tab5_utf8_corte(dst, (int)m);   // nao parte um caractere UTF-8
       memcpy(dst + m, " ...", 5);
     }
     n++;

@@ -27,6 +27,7 @@
 #include "pintura.hpp"
 #include "trabalho.hpp"
 #include "tab5_arquivos.hpp"
+#include "tab5_sd.hpp"   // TAB5_SD_RAIZ
 #include "tab5_video.hpp"
 
 #include "esp_attr.h"
@@ -40,7 +41,7 @@ static const char* TAG = "app.video";
 
 static const uint16_t ROXO  = 0xFB5F;   // rgb(255,106,255) - so o ICONE do app (fica como esta; a tela usa o tema)
 
-#define PASTA_VIDEOS "/sdcard/Videos"   // onde o app procura (criada se nao existir)
+#define PASTA_VIDEOS TAB5_SD_RAIZ "/Videos"   // onde o app procura (criada se nao existir)
 #define LIN_MAX   200                   // videos na lista
 #define LIN_A     112                   // altura de uma linha da lista
 #define TOPO_A    104                   // o titulo da lista
@@ -84,7 +85,7 @@ static void trab_listar(void*)
     int total = 0;
     int k = tab5_arq_listar(PASTA_VIDEOS, it, LIN_MAX, &total, TAB5_ARQ_ORDEM_NOME, TAB5_VIDEO_EXTENSOES);
     if (k < 0) {   // ainda nao ha a pasta: cria (o cartao pode estar la)
-      tab5_arq_criar_pasta("/sdcard", "Videos");
+      tab5_arq_criar_pasta(TAB5_SD_RAIZ, "Videos");
       k = tab5_arq_listar(PASTA_VIDEOS, it, LIN_MAX, &total, TAB5_ARQ_ORDEM_NOME, TAB5_VIDEO_EXTENSOES);
     }
     sem = k < 0;
@@ -106,16 +107,6 @@ static void carregar(void)
   s_carregando = true;
   s_pronto = false;
   if (!sistema_trabalho(trab_listar, nullptr)) { s_carregando = false; }
-}
-
-// ---------------------------------------------------------------------------
-// O TEMPO
-// ---------------------------------------------------------------------------
-static void tempo_txt(uint32_t ms, char* out, size_t n)
-{
-  const uint32_t s = ms / 1000;
-  if (s >= 3600) { snprintf(out, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60)); }
-  else           { snprintf(out, n, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60)); }
 }
 
 // ---------------------------------------------------------------------------
@@ -262,8 +253,8 @@ static void desenhar_player(lgfx::LovyanGFX& d, const area_t& a, const tab5_vide
 
   // o tempo: posicao a esquerda, duracao a direita, e (pequeno) o que o servico mede
   char t1[16], t2[16], diag[64];
-  tempo_txt(e.pos_ms, t1, sizeof(t1));
-  tempo_txt(e.dur_ms, t2, sizeof(t2));
+  tab5_tempo_txt(t1, sizeof(t1), e.pos_ms);
+  tab5_tempo_txt(t2, sizeof(t2), e.dur_ms);
   tab5_escrever(d, t1, bx, by + 32, 26, false, TEMA_TEXTO, TEMA_FUNDO, top_left);
   tab5_escrever(d, t2, bx + g.bl, by + 32, 26, false, TEMA_TEXTO_2, TEMA_FUNDO, top_right);
   snprintf(diag, sizeof(diag), "%.0f %s  %u %s%s", e.fps, tr("qps"), (unsigned)e.perdidos, tr("pulados"),

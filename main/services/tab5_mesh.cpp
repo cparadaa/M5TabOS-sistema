@@ -1,9 +1,11 @@
 // Servico Mesh (Meshtastic) - o motor: o enlace com o radio (C6L pelo Grove, pelo
-// Bluetooth ou so pela internet), a tarefa, o envio e a fila de envio, os envios
-// em voo e o desfecho gravado no cartao, e a API publica (tab5_mesh.hpp).
+// Bluetooth ou so pela internet), a tarefa, o envio e a fila de envio e a API
+// publica (tab5_mesh.hpp).
 //
 // O servico foi partido por assunto; o que as partes compartilham esta em
 // mesh/tab5_mesh_interno.hpp:
+//   mesh/tab5_mesh_enlace*.cpp    enlaces: Grove (UART), internet (MQTT), Bluetooth
+//   mesh/tab5_mesh_envios.cpp     envios em voo, prazos e desfecho gravado no cartao
 //   mesh/tab5_mesh_hora.cpp       carimbo corrigido, que horas sao, hora ao vivo
 //   mesh/tab5_mesh_nos.cpp        tabela de nos, favoritos, busca, cache de nomes, NodeDB no cartao
 //   mesh/tab5_mesh_conversas.cpp  conversas e historico no cartao, apagadas, gravacao, ordem da coluna
@@ -22,7 +24,6 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "parada.hpp"      // parada cooperativa da tarefa (kernel)
-#include "driver/uart.h"
 #include "esp_task_wdt.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -44,13 +45,9 @@
 #include "nvs.h"
 #include "tab5_monitor.hpp"   // tab5_mem_marco
 #include "mesh/tab5_mesh_interno.hpp"
+#include "mesh/tab5_mesh_enlace.hpp"
 
 static const char *TAG = "mesh";
-
-#define MESH_UART   UART_NUM_1
-#define MESH_RX     54
-#define MESH_TX     53
-#define MESH_BAUD   115200
 
 // Sem frame por este tempo, consideramos o enlace caido.
 // QUANTO SILENCIO ANTES DE DAR O ENLACE POR MUDO.
@@ -90,6 +87,9 @@ bool          s_servico_ativo = false;  // ha tarefa e enlace de pe
 // POR ONDE: o cabo Grove ou o Bluetooth. Fixado no iniciar, pela
 // preferencia (ajustes_mesh_via) - so muda parando e subindo de novo.
 uint8_t       s_via = AJUSTES_MESH_SERIAL;
+// O ENLACE da via escolhida (definido em iniciar_via). Todo o servico fala com o
+// radio por ele - ver mesh/tab5_mesh_enlace.hpp.
+static const mesh_enlace_t* s_enlace = nullptr;
 EXT_RAM_BSS_ATTR mesh_no_t   s_nos[MESH_MAX_NOS];
 uint32_t    s_despejos = 0;   // quantas vezes achar_no() despejou o mais antigo desde o boot
 EXT_RAM_BSS_ATTR mesh_msg_t  s_msgs[MESH_MAX_MSGS];
@@ -137,7 +137,7 @@ bool s_canais_sujos      = false;   // mudou e ainda nao foi para a NVS
 // percebia pelo silencio - e esperava o prazo inteiro de 10s para so entao
 // pedir a configuracao de novo.
 volatile bool s_radio_reiniciou = false;
-mesh_conversa_t s_conv[MESH_MAX_CONVERSAS];
+EXT_RAM_BSS_ATTR mesh_conversa_t s_conv[MESH_MAX_CONVERSAS];   // so a tarefa do servico e a interface (sob a trava) tocam: PSRAM
 
 // ORDEM DA COLUNA (ver tab5_mesh_conversas_versao no .hpp). 's_conv_seq' e a
 // ultima atividade da conversa NESTA sessao, num contador que so cresce -
@@ -152,217 +152,21 @@ uint32_t s_conv_ver = 0;
 // nao CHEGA ou se chega e o filtro descarta - e sao perguntas com conserto oposto.
 uint32_t s_c_quadros = 0, s_c_pacotes = 0, s_c_telemetria = 0;
 
-// O GROVE POR DENTRO (console 'mesh grove'): o que passou pela UART nos dois
-// sentidos e o que o hardware dela reclamou. Bytes fora de quadro sao lixo de
-// linha (ou texto de log do no, se ele estiver mandando); estouro de FIFO ou
-// de buffer e byte perdido de verdade. Escritos so pela tarefa do servico
-// (os de envio, sob s_tx).
-static struct {
-  uint32_t rx_bytes, tx_bytes, tx_quadros, fora_de_quadro, grandes;
-  uint32_t ev_fifo, ev_cheio, ev_quadro, ev_paridade, ev_break;
-} s_g;
-static volatile bool s_rastro = false;   // 'mesh rastro': cada quadro no log
-static QueueHandle_t s_uart_ev = nullptr;
 uint32_t s_c_localstats = 0, s_c_texto = 0, s_c_nodeinfo = 0;
 int      s_ultima_variante = -1;   // ultimo campo visto dentro de Telemetry
 
-// Quantas vezes um Routing chegou DEPOIS do pacote ja estar ENTREGUE (ver
-// marcar_envio). Nao muda o estado mostrado - "confirmado" continua valendo -
-// mas e um numero com finalidade propria: se ele cresce rapido, quer dizer
-// que a confirmacao "alguem ouviu" esta vindo facil e a confirmacao forte do
-// radio (fim a fim) esta vindo dificil - ou seja, a malha ESTA funcionando,
-// so que no limite do alcance. E um termometro de qualidade de rota que nao
-// existiria se o segundo Routing fosse so descartado sem contar.
-static uint32_t s_c_routing_extra = 0;
-
-// ---------------------------------------------------------------------------
-// OS ENVIOS EM VOO
-// ---------------------------------------------------------------------------
-// Anel dos ultimos pacotes que NOS mandamos, com o estado de cada um. Fica so
-// em RAM de proposito: o cartao guarda o id junto da mensagem, mas nao o
-// estado - reabrir o app amanha e ver "enviando" num pacote de ontem seria
-// mentira. Id que nao esta mais aqui devolve MESH_ENVIO_NA, e a tela nao
-// desenha marca nenhuma.
-#define MESH_MAX_ENVIOS 16
-
-// Quanto esperar pela confirmacao antes de desistir. O radio retransmite
-// sozinho algumas vezes e, quando desiste, ELE avisa com Routing.MAX_RETRANSMIT
-// - este prazo e so a rede de seguranca para quando o enlace morre no meio.
-#define MESH_ACK_MS 60000
-
-typedef struct {
-  uint32_t id;
-  uint32_t para;     // destino: decide o que um ACK quer dizer (ver marcar_envio)
-  uint32_t em_ms;
-  uint8_t  estado;
-  uint8_t  erro;
-} envio_t;
-
-static envio_t  s_envios[MESH_MAX_ENVIOS];
-static int      s_prox_envio = 0;
-static uint32_t s_envios_ver = 0;
-
-void anotar_envio(uint32_t id, uint32_t para)
-{
-  if (id == 0) { return; }
-
-  // Ja acompanhado? Nao duplica. Importa porque agora ha DOIS caminhos que
-  // chamam isto - o nosso envio e o eco de uma mensagem que saiu do celular -,
-  // e a mesma mensagem pode passar pelos dois.
-  for (int i = 0; i < MESH_MAX_ENVIOS; ++i) {
-    if (s_envios[i].id == id) { return; }
-  }
-
-  envio_t* e = &s_envios[s_prox_envio];
-  s_prox_envio = (s_prox_envio + 1) % MESH_MAX_ENVIOS;
-  e->id     = id;
-  e->para   = para;
-  e->em_ms  = tab5_agora_ms();
-  e->estado = MESH_ENVIANDO;
-  e->erro   = 0;
-  s_envios_ver++;
-  sistema_avisar(AVISO_MESH_ENVIO);
-}
-
-// ---------------------------------------------------------------------------
-// O DESFECHO VAI PARA O CARTAO. O caminho, nao.
-// ---------------------------------------------------------------------------
-// A primeira versao guardava o estado so em RAM, com o argumento de que
-// "reabrir amanha e ver ENVIANDO num pacote de ontem seria mentira". O
-// argumento vale - para ENVIANDO. Nao vale para o resto.
-//
-// "Falhou por falta de rota" e um FATO FINAL: ele nao fica mais nem menos
-// verdadeiro com o tempo, e some da tela so porque o anel de 16 envios girou ou
-// o aparelho reiniciou. Quem mandou a mensagem quer saber que ela nao chegou,
-// hoje e semana que vem.
-//
-// Entao a divisao e por NATUREZA do estado, nao por comodidade:
-//   ENVIANDO      - passageiro, so RAM. Nunca gravado.
-//   ENTREGUE      - final, gravado.
-//   FALHOU        - final, gravado, com o motivo.
-//   SEM_RESPOSTA  - final ("desisti de esperar"), gravado.
-//
-// Arquivo PROPRIO e nao a linha da mensagem: a mensagem e gravada no instante
-// do envio, quando o desfecho ainda nao existe. Reescrever aquela linha depois
-// significaria reescrever o arquivo inteiro a cada ACK. Aqui e so acrescentar.
-static void gravar_desfecho(uint32_t id, uint8_t estado, uint8_t erro)
-{
-  if (id == 0) { return; }
-  char linha[40];
-  snprintf(linha, sizeof(linha), "E,%08lX,%u,%u\n", (unsigned long)id, (unsigned)estado, (unsigned)erro);
-  tab5_sd_anexar(MESH_PASTA, MESH_ARQ_ENVIOS, linha);   // gravador do sistema (hal/tab5_sd.hpp)
-}
-
-// O QUE UM ROUTING QUER DIZER depende de QUEM o mandou ('de') e para onde ia
-// o nosso pacote. Silencioso quando o id nao e nosso: a malha esta cheia de
-// roteamento que nao nos diz respeito.
-//
-// O no gera um ACK IMPLICITO quando ouve um vizinho repetir o nosso pacote:
-// um Routing com erro 0 vindo DELE MESMO (de == nosso numero). Ele prova que
-// a malha ouviu - e, por economia de ar, o no PARA de retransmitir ali.
-//   - DIFUSAO: nao ha destinatario para confirmar; o implicito e o melhor que
-//     existe, e vale ENTREGUE (o app oficial faz o mesmo).
-//   - DIRETA: o implicito e meio caminho - vale OUVIDO. ENTREGUE so com o ACK
-//     do PROPRIO destinatario (de == para).
-//
-// Antes os dois eram iguais: a direta virava "confirmada" no primeiro eco de
-// um vizinho, e quando o no depois relatava que o destino nunca respondeu
-// (erro 5, MAX_RETRANSMIT), a trava de "ENTREGUE e terminal" engolia o
-// relato. A tela dizia entregue para mensagem que nao chegou.
-//
-// O IMPLICITO DO MQTT NAO E "OUVIDO". Com o C6L ligado na internet, o
-// firmware (src/mqtt/MQTT.cpp) gera um ACK implicito para si mesmo quando o
-// SERVIDOR devolve o nosso proprio pacote - igual ao de um vizinho, so que
-// marcado transport_mechanism = MQTT. Ele prova que o pacote chegou ao
-// servidor, nao que algum radio o ouviu. Contado como OUVIDO, uma direta para
-// um no DESLIGADO ganhava o check cinza na hora e, como OUVIDO nao desce, o
-// "tentou demais" que o radio manda depois era engolido: o X so aparecia com
-// a internet desligada. O proprio firmware ja ignora esse ACK para parar as
-// retransmissoes (ReliableRouter::sniffReceived); aqui ele tambem nao muda a
-// marca de uma direta. Na difusao continua valendo ENTREGUE - quem esta no
-// servidor recebe, e e a mesma regra de antes.
-void marcar_envio(uint32_t id, int erro, uint32_t de, bool so_mqtt)
-{
-  for (int i = 0; i < MESH_MAX_ENVIOS; ++i) {
-    envio_t* e = &s_envios[i];
-    if (e->id != id || id == 0) { continue; }
-
-    const bool difusao = (e->para == 0xFFFFFFFFu);
-    if (so_mqtt && erro == 0 && !difusao && de != e->para) {
-      ESP_LOGI(TAG, "mensagem %08lX: chegou ao servidor MQTT - esperando o destino", (unsigned long)id);
-      return;
-    }
-    uint8_t novo;
-    if (erro == 0) {
-      novo = (difusao || de == e->para) ? MESH_ENTREGUE : MESH_OUVIDO;
-    } else {
-      novo = MESH_FALHOU;
-    }
-
-    // ENTREGUE e terminal: nada posterior o desfaz. OUVIDO so sobe (para
-    // ENTREGUE); um erro depois dele nao vira "falhou" - a malha OUVIU, o que
-    // faltou foi a confirmacao do destino, e a marca de OUVIDO ja diz isso.
-    if (e->estado == MESH_ENTREGUE || (e->estado == MESH_OUVIDO && novo != MESH_ENTREGUE)) {
-      if (erro != 0) {
-        ++s_c_routing_extra;   // ver o comentario da declaracao - nao e so ruido
-        ESP_LOGI(TAG, "mensagem %08lX: aviso '%s' chegou depois de %s - continua assim", (unsigned long)id,
-                 mesh_erro_nome((uint8_t)erro), e->estado == MESH_ENTREGUE ? "entregue" : "ouvido");
-      }
-      return;
-    }
-    if (e->estado == novo && e->erro == (uint8_t)erro) { return; }
-    e->estado = novo;
-    e->erro   = (uint8_t)erro;
-    s_envios_ver++;
-    sistema_avisar(AVISO_MESH_ENVIO);
-    gravar_desfecho(id, novo, (uint8_t)erro);
-    ESP_LOGI(TAG, "mensagem %08lX: %s%s", (unsigned long)id,
-             novo == MESH_ENTREGUE ? "entregue ao destino" : novo == MESH_OUVIDO ? "ouvida por outro no (sem confirmacao do destino)" : "FALHOU - ",
-             novo == MESH_FALHOU ? mesh_erro_nome((uint8_t)erro) : "");
-    return;
-  }
-}
-
-uint8_t tab5_mesh_estado_envio(uint32_t id, uint8_t* erro)
-{
-  if (id == 0) { return MESH_ENVIO_NA; }
-  for (int i = 0; i < MESH_MAX_ENVIOS; ++i) {
-    if (s_envios[i].id != id) { continue; }
-    if (erro) { *erro = s_envios[i].erro; }
-    return s_envios[i].estado;
-  }
-  return MESH_ENVIO_NA;
-}
-
-uint32_t tab5_mesh_envios_versao(void) { return s_envios_ver; }
-
-const char* mesh_erro_nome(uint8_t erro)
-{
-  // Routing.Error do meshtastic. So os que da para acontecer aqui; a lista
-  // cresce a cada versao do firmware e o resto cai no "?".
-  switch (erro) {
-    case 0:   return "ok";
-    case 1:   return "sem rota";
-    case 2:   return "recusado";
-    case 3:   return "sem resposta";
-    case 4:   return "sem interface";
-    case 5:   return "tentou demais";
-    case 6:   return "canal errado";
-    case 7:   return "grande demais";
-    case 8:   return "ninguém respondeu";
-    case 9:   return "limite de transmissão";
-    case 32:  return "pedido inválido";
-    case 33:  return "sem autorização";
-    case 34:  return "falha de chave";
-    case 35:  return "chave desconhecida";
-    case 38:  return "rápido demais";
-    case MESH_ERRO_FILA: return "fila do rádio cheia";
-    default:  return "?";
-  }
-}
-
 void travar(void)   { s_trava.travar(); }
 void destravar(void){ s_trava.destravar(); }
+
+// Um FromRadio inteiro, vindo de qualquer enlace, entra no servico.
+void entregar_quadro(const uint8_t* q, size_t n)
+{
+  travar();
+  s_c_quadros++;
+  ler_from_radio(q, n);
+  s_ultimo_quadro_ms = tab5_agora_ms();
+  destravar();
+}
 
 bool     tab5_mesh_no_ar(void)       { return (tab5_agora_ms() - s_ultimo_quadro_ms) < SILENCIO_MS
                                            && s_ultimo_quadro_ms != 0; }
@@ -422,11 +226,6 @@ void tab5_mesh_contadores(uint32_t* quadros, uint32_t* pacotes, uint32_t* teleme
   if (ultima_variante) *ultima_variante = s_ultima_variante;
 }
 
-// Ver o comentario da declaracao de s_c_routing_extra: nao e ruido, e um
-// termometro de qualidade de rota - cresce quando "alguem ouviu" chega facil
-// mas a confirmacao forte do radio nao chega.
-uint32_t tab5_mesh_routing_extra(void) { return s_c_routing_extra; }
-
 void tab5_mesh_saude(mesh_saude_t* s) { if (s) { travar(); *s = s_saude; destravar(); } }
 
 int tab5_mesh_num_nos(void)
@@ -481,15 +280,12 @@ bool tab5_mesh_servico_ativo(void) { return s_servico_ativo; }
 // O radio espera que o cliente se manifeste de tempos em tempos; o log do C6L
 // mostra "Got client heartbeat" vindo do celular. Sem isto ele pode considerar
 // o cliente ausente e parar de entregar trafego - e a ponte fica viva mas muda.
-// O ENLACE: entrega o corpo de um ToRadio pela via do servico. Na serial ele
-// vai num frame 0x94 0xC3 <tamanho>; no BLE e o proprio valor da
-// caracteristica toRadio (ver tab5_mesh_ble.hpp). E o UNICO lugar que sabe
-// qual e a via - o resto do servico so monta protobuf.
+// O ENLACE: entrega o corpo de um ToRadio pela via do servico (s_enlace, ver
+// mesh/tab5_mesh_enlace.hpp). Na serial ele vai num frame 0x94 0xC3 <tamanho>;
+// no BLE e o proprio valor da caracteristica toRadio (ver tab5_mesh_ble.hpp).
+// O nucleo so monta protobuf: quem sabe a via e o enlace.
 // Com o no fora e o Wi-Fi de pe, a internet assume (ver usar_internet no
 // laco do servico): o que sairia pelo radio vai pelo MQTT.
-// Criada uma vez e nunca apagada: o enlace pode ser chamado da interface
-// enquanto o servico para e sobe de novo.
-static Trava s_tx;
 
 // Um ToRadio do proxy (a descida): o teto do firmware, pelo cabo e pelo BLE.
 #define QUADRO_PROXY_MAX 512
@@ -503,25 +299,8 @@ bool enlace_enviar(const uint8_t* corpo, size_t n)
     mesh_diario_nota_envio(campo == 1 ? MESH_ENV_PACOTE : campo == 3 ? MESH_ENV_CONFIG
                          : campo == 7 ? MESH_ENV_HEARTBEAT : MESH_ENV_NENHUM);
   }
-  if (s_via == AJUSTES_MESH_INTERNET) { return mesh_mqtt_enviar(corpo, n); }
-  if (s_via == AJUSTES_MESH_BLUETOOTH) {
-    if (!mesh_ble_conectado() && mesh_mqtt_conectado()) { return mesh_mqtt_enviar(corpo, n); }
-    return mesh_ble_enviar(corpo, n);
-  }
-  // UM QUADRO POR VEZ NA UART. Cabecalho e corpo sao duas escritas, e
-  // escrevem aqui a tarefa do Mesh (batimento, configuracao) e a de interface
-  // (texto, favorito, admin). Sem a trava, um batimento podia cair entre o
-  // cabecalho e o corpo de uma mensagem: o no lia um tamanho e recebia outro
-  // quadro no lugar - as duas se perdiam sem erro nenhum.
-  s_tx.travar();
-  uint8_t cab[4] = { 0x94, 0xC3, (uint8_t)(n >> 8), (uint8_t)(n & 0xFF) };
-  uart_write_bytes(MESH_UART, cab, sizeof(cab));
-  uart_write_bytes(MESH_UART, corpo, n);
-  s_g.tx_bytes += (uint32_t)(n + 4);
-  ++s_g.tx_quadros;
-  s_tx.destravar();
-  if (s_rastro) { ESP_LOGW("grove", "TX campo %d, %u bytes", n ? (corpo[0] >> 3) : 0, (unsigned)n); }
-  return true;
+  if (!s_enlace) { return false; }
+  return s_enlace->enviar(corpo, n);
 }
 
 static void mandar_heartbeat(void)
@@ -561,11 +340,7 @@ static void pedir_apresentacao(void)
   // acabou de falar conosco.
   if ((s_meu_num == 0 || s_acordar_proxima) && s_via == AJUSTES_MESH_SERIAL) {   // BLE nao tem modo de baixo consumo da serial
     s_acordar_proxima = false;
-    uint8_t acorda[32];
-    memset(acorda, 0x94, sizeof(acorda));
-    s_tx.travar();
-    uart_write_bytes(MESH_UART, acorda, sizeof(acorda));
-    s_tx.destravar();
+    mesh_serial_acordar();
     vTaskDelay(pdMS_TO_TICKS(120));
   }
   // SO A CONFIGURACAO quando so ela mudou: want_config_id 69420 e o
@@ -594,20 +369,17 @@ static void pedir_apresentacao(void)
 // ---------------------------------------------------------------------------
 // FILA DE ENVIO DE TEXTO
 // ---------------------------------------------------------------------------
-typedef struct { uint16_t n; uint32_t id; uint8_t d[MESH_TEXTO + 96]; } envio_fila_t;
+typedef struct { uint16_t n; uint32_t id; uint32_t para; uint8_t d[MESH_TEXTO + 96]; } envio_fila_t;
 static QueueHandle_t s_fila_envio = nullptr;
-#define MESH_FILA_ENVIO 8
+#define MESH_FILA_ENVIO 16
 
-// Ja da para dizer que nao sai? (ver tab5_mesh_enviar)
-static bool pode_sair(uint32_t para)
-{
-  const bool difusao = (para == 0xFFFFFFFFu);
-  if (s_via == AJUSTES_MESH_INTERNET) { return difusao && mesh_mqtt_conectado(); }
-  if (s_via == AJUSTES_MESH_BLUETOOTH && !mesh_ble_conectado()) {
-    return difusao && mesh_mqtt_conectado() && !mesh_mqtt_em_proxy();   // a internet cobrindo a falta dele
-  }
-  return true;
-}
+// IMPOSSIVEL PARA SEMPRE nesta via? (s_enlace->pode_levar) Entao a recusa sai
+// agora, na tela (ver tab5_mesh_enviar): a internet so leva difusao (a direta
+// precisa de PKI); as outras vias levam tudo.
+//
+// DA PARA ENTREGAR AGORA? (s_enlace->pronto) Se nao, a mensagem ESPERA na fila
+// do Tab5 (ate 10 min, depois falha com MESH_ERRO_SEM_VIA) em vez de ir para o
+// nada. O criterio de cada via mora no seu enlace (mesh/tab5_mesh_enlace_*.cpp).
 
 // DOIS SEGUNDOS ENTRE TEXTOS. O firmware descarta o texto que chega do
 // cliente menos de 2 s depois do anterior (PhoneAPI, rate limit da porta TEXT,
@@ -621,11 +393,20 @@ static void laco_envios(void)
   if (!s_fila_envio) { return; }
   for (int k = 0; k < 4; ++k) {
     if (xQueuePeek(s_fila_envio, &e, 0) != pdTRUE) { return; }
+    // Venceu (ou foi resolvido ao parar) enquanto esperava: nao vai mais.
+    if (!envios_na_fila(e.id)) {
+      xQueueReceive(s_fila_envio, &e, 0);
+      ESP_LOGW(TAG, "pacote %08lX: descartado da fila (ja resolvido)", (unsigned long)e.id);
+      continue;
+    }
+    if (!s_enlace || !s_enlace->pronto(e.para)) { return; }   // espera, mantendo a ordem
     if (ultimo_ms && tab5_agora_ms() - ultimo_ms < 2100) { return; }
     xQueueReceive(s_fila_envio, &e, 0);
     const bool ok = enlace_enviar(e.d, e.n);
     ultimo_ms = tab5_agora_ms();
-    if (!ok) {
+    if (ok) {
+      envios_saiu(e.id);   // o prazo do ACK conta daqui
+    } else {
       // O enlace caiu entre o toque e a vez dela: falhou, e a tela diz.
       ESP_LOGW(TAG, "pacote %08lX: o enlace recusou", (unsigned long)e.id);
       travar();
@@ -655,9 +436,10 @@ bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto)
   // mensagem de erro e sem entrada no historico - do lado de fora e
   // indistinguivel de um sistema quebrado, e foi assim que ficou o tempo todo.
   //
-  // Mandar e o certo: se o radio nao estiver mesmo la, o queueStatus nao vem, o
-  // ACK nao vem, e o prazo de 60s marca a mensagem como "sem resposta" na
-  // propria tela. Isso e informacao; o silencio nao era.
+  // Mandar e o certo: a fila espera o aperto de mao do radio (ver s_enlace->pronto)
+  // e o prazo vale sempre - 10 min na fila do Tab5 ("falhou: sem conexao") e
+  // 60 s de ACK depois que saiu ("sem resposta"), na propria tela. Isso e
+  // informacao; o silencio nao era.
   if (!tab5_mesh_no_ar()) {
     ESP_LOGW(TAG, "enlace sem quadro recente - enviando assim mesmo");
   }
@@ -702,31 +484,46 @@ bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto)
   if (!n_quadro) { ESP_LOGE(TAG, "texto nao coube no quadro"); return false; }
 
   // A RECUSA QUE DA PARA SABER AGORA sai agora, com o envio falhando na
-  // tela: a internet (so canal - a direta precisa de PKI), o Bluetooth sem
-  // conexao. O resto e decidido pelo enlace, na fila.
-  if (!pode_sair(para)) {
+  // tela: a internet so leva canal (a direta precisa de PKI). O resto
+  // (Bluetooth sem conexao, radio sem aperto de mao) ESPERA na fila.
+  if (!s_enlace->pode_levar(para)) {
     ESP_LOGW(TAG, "envio recusado: %s", tab5_mesh_enlace_descricao());
     return false;
   }
 
-  // NA FILA, NAO NA HORA. Quem chama e a tarefa de INTERFACE, e o envio pode
-  // ter de esperar o limite de 2 s do no entre textos (ver laco_envios) -
-  // esperar aqui congelava a tela. A mensagem aparece na conversa ja como
-  // "enviando"; a tarefa do servico a entrega no ritmo que o no aceita.
+  // NA FILA, NAO NA HORA. Quem chama e a tarefa de INTERFACE (app) ou a do
+  // httpd (pagina web), e o envio pode ter de esperar o limite de 2 s do no
+  // entre textos (ver laco_envios) - esperar aqui congelava a tela. A mensagem
+  // aparece na conversa ja como "enviando"; a tarefa do servico a entrega no
+  // ritmo que o no aceita.
   if (!s_fila_envio) { return false; }
-  static envio_fila_t e;   // so a interface envia texto; 300 bytes fora da pilha dela
+  // O item da fila (~300 bytes) fica fora da pilha de quem chama, numa vaga
+  // static - e por isso protegida pela trava do servico: o app e a pagina web
+  // podem enviar ao mesmo tempo, e um sobrescrevia o quadro do outro.
+  static envio_fila_t e;
+  // REGISTRA ANTES DE ENFILEIRAR, na mesma trava: a tarefa do servico pode
+  // tirar o item da fila (e o laco_envios conferir o id) no instante seguinte,
+  // e o id ja tem de estar na tabela. Tabela cheia (tudo ainda ENVIANDO): falha.
+  travar();
+  if (!envios_registrar(id, para, false)) {
+    destravar();
+    ESP_LOGW(TAG, "tabela de envios cheia - mensagem nao saiu");
+    return false;
+  }
   e.n = (uint16_t)n_quadro;
   e.id = id;
+  e.para = para;
   memcpy(e.d, quadro, e.n);
-  if (xQueueSend(s_fila_envio, &e, 0) != pdTRUE) {
+  const bool na_fila = (xQueueSend(s_fila_envio, &e, 0) == pdTRUE);   // sem esperar: nao bloqueia com a trava
+  if (!na_fila) {
+    envios_cancelar(id);   // a fila recusou: a vaga volta
+    destravar();
     ESP_LOGW(TAG, "fila de envio cheia - mensagem nao saiu");
     return false;
   }
 
   // Guarda a nossa propria mensagem: a tela mostra as suas a direita, e sem
   // isto ela sumiria - o radio nao devolve o que voce mesmo enviou.
-  travar();
-  anotar_envio(id, para);
   // Sem remendo no contador: o guardar_msg ja sabe que a mensagem e nossa
   // (de == s_meu_num) e nao a conta como nao lida, nem aqui nem na conversa.
   // via_mqtt = false: e a NOSSA transmissao saindo pelo nosso proprio radio,
@@ -799,11 +596,7 @@ static void mesh_na_carona(void)
 
 static void vTaskMesh(void*)
 {
-  static uint8_t quadro[1024];
-  size_t usado = 0;
-  int    estado = 0;          // 0=procura 0x94  1=viu 0x94  2=tamanho  3=corpo
-  size_t falta = 0;
-  uint8_t tam_hi = 0;
+  static uint8_t quadro[MESH_ENLACE_QUADRO_MAX];
   uint32_t proxima_apresentacao = 0;
   uint32_t proximo_heartbeat = 15000;   // primeiro so depois do dump inicial
 
@@ -891,21 +684,9 @@ static void vTaskMesh(void*)
     }
     // Canais (NVS) e NodeDB (cartao) NAO sao gravados aqui: ver mesh_na_carona.
 
-    // Prazo dos envios sem resposta. Rede de seguranca: quando o radio desiste
-    // por conta propria ele AVISA (Routing.MAX_RETRANSMIT), entao chegar aqui
-    // significa que o enlace morreu no meio - e "nao sei" e o que a tela deve
-    // dizer, nao "falhou".
-    for (int i = 0; i < MESH_MAX_ENVIOS; ++i) {
-      if (s_envios[i].estado == MESH_ENVIANDO
-       && (t - s_envios[i].em_ms) > MESH_ACK_MS) {
-        s_envios[i].estado = MESH_SEM_RESPOSTA;
-        s_envios_ver++;
-        sistema_avisar(AVISO_MESH_ENVIO);
-        gravar_desfecho(s_envios[i].id, MESH_SEM_RESPOSTA, 0);
-        ESP_LOGW(TAG, "pacote %08lX: sem confirmacao em %d s",
-                 (unsigned long)s_envios[i].id, MESH_ACK_MS / 1000);
-      }
-    }
+    // Prazo dos envios (sem resposta / presos na fila): ver envios_vencer()
+    // em mesh/tab5_mesh_envios.cpp. As consultas publicas tambem a chamam.
+    envios_vencer();
 
     laco_envios();   // texto na fila (ver tab5_mesh_enviar)
 
@@ -985,6 +766,13 @@ static void vTaskMesh(void*)
         if (modo == MQ_PROXY) { mesh_mqtt_iniciar_proxy(); } else { mesh_mqtt_iniciar(); }
         atual = !mesh_mqtt_ativo() ? MQ_NADA : modo;
       }
+      if (atual != MQ_NADA) {
+        mesh_mqtt_tique();   // canal mudou com o cliente de pe: reassina
+        // O nosso nome pode mudar com o cliente de pe (admin, celular): a
+        // resposta do want_config na internet tem de levar o atual.
+        static uint32_t proximo_nome = 0;
+        if ((int32_t)(t - proximo_nome) >= 0) { proximo_nome = t + 60000; informar_no_ao_mqtt(); }
+      }
       if (atual == MQ_NET) {
         if (mesh_mqtt_conectou_agora() && s_via == AJUSTES_MESH_INTERNET) { s_radio_reiniciou = true; }
         // ESVAZIA A FILA, nao um por volta: com o no no cabo a volta espera ate
@@ -994,11 +782,7 @@ static void vTaskMesh(void*)
           const size_t n = mesh_mqtt_receber(quadro, sizeof(quadro),
                                              (k == 0 && s_via == AJUSTES_MESH_INTERNET) ? 200 : 0);
           if (n == 0) { break; }
-          travar();
-          s_c_quadros++;
-          ler_from_radio(quadro, n);
-          s_ultimo_quadro_ms = tab5_agora_ms();
-          destravar();
+          entregar_quadro(quadro, n);
         }
       } else if (atual == MQ_PROXY) {
         // DESCIDA DO PROXY: o que veio do servidor vai ao no. Ate 8 por volta -
@@ -1019,101 +803,16 @@ static void vTaskMesh(void*)
       }
     }
 
-    // VIA BLUETOOTH: o enlace ja entrega FromRadio inteiro, sem frame - nao
-    // ha maquina de enquadramento. Mesmo prazo de 200 ms da serial.
-    if (s_via == AJUSTES_MESH_BLUETOOTH) {
-      if (mesh_ble_conectou_agora()) { s_radio_reiniciou = true; }   // pede a configuracao ja
-      // O que ja chegou de uma vez (o dump vem em rajada); so o primeiro espera.
-      for (int k = 0; k < 16; ++k) {
-        const size_t n = mesh_ble_receber(quadro, sizeof(quadro), k == 0 ? 200 : 0);
-        if (n == 0) { break; }
-        travar();
-        s_c_quadros++;
-        ler_from_radio(quadro, n);
-        s_ultimo_quadro_ms = tab5_agora_ms();
-        destravar();
-      }
-      continue;
+    // LEITURA DO ENLACE DA VIA (Grove ou Bluetooth; a internet ja foi lida no
+    // bloco do MQTT acima). Cada receber() devolve UM FromRadio inteiro; so o
+    // primeiro espera (200 ms: e o que da o ritmo do laco - a parada custa no
+    // maximo isso), o resto e o que ja chegou de uma vez (o dump vem em rajada).
+    if (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectou_agora()) { s_radio_reiniciou = true; }   // pede a configuracao ja
+    for (int k = 0; k < 16; ++k) {
+      const size_t n = s_enlace->receber(quadro, sizeof(quadro), k == 0 ? 200 : 0);
+      if (n == 0) { break; }
+      entregar_quadro(quadro, n);
     }
-
-    // ACORDA NO PRIMEIRO BYTE, LE O RESTO NA HORA. uart_read_bytes so volta
-    // com o tamanho pedido OU no prazo: pedindo 256, um quadro de 60 bytes
-    // ficava esperando os 200 ms inteiros - cada mensagem chegava atrasada, e o
-    // laco inteiro (fila de envio, internet) andava nesse passo. Esperar
-    // UM byte dorme igual quando a serial esta quieta e acorda quando ela fala.
-    static uint8_t entrada[512];
-    // O QUE O HARDWARE DA UART RECLAMOU desde a ultima volta (ver s_g).
-    if (s_uart_ev) {
-      uart_event_t ev;
-      while (xQueueReceive(s_uart_ev, &ev, 0) == pdTRUE) {
-        switch (ev.type) {
-          case UART_FIFO_OVF:    ++s_g.ev_fifo; break;
-          case UART_BUFFER_FULL: ++s_g.ev_cheio; break;
-          case UART_FRAME_ERR:   ++s_g.ev_quadro; break;
-          case UART_PARITY_ERR:  ++s_g.ev_paridade; break;
-          case UART_BREAK:       ++s_g.ev_break; break;
-          default: break;
-        }
-        if (s_rastro && ev.type != UART_DATA) { ESP_LOGW("grove", "evento da UART %d", (int)ev.type); }
-      }
-    }
-    int lidos = uart_read_bytes(MESH_UART, entrada, 1, pdMS_TO_TICKS(200));
-    if (lidos <= 0) { continue; }
-    size_t pronto = 0;
-    if (uart_get_buffered_data_len(MESH_UART, &pronto) == ESP_OK && pronto > 0) {
-      if (pronto > sizeof(entrada) - 1) { pronto = sizeof(entrada) - 1; }
-      const int mais = uart_read_bytes(MESH_UART, entrada + 1, pronto, 0);
-      if (mais > 0) { lidos += mais; }
-    }
-
-    s_g.rx_bytes += (uint32_t)lidos;
-    for (int k = 0; k < lidos; ++k) {
-    const uint8_t b = entrada[k];
-
-    switch (estado) {
-      case 0: if (b == 0x94) { estado = 1; } else { ++s_g.fora_de_quadro; } break;
-      case 1: estado = (b == 0xC3) ? 2 : (b == 0x94 ? 1 : 0); break;
-      case 2: tam_hi = b; estado = 3; break;
-      case 3: {
-        falta = ((size_t)tam_hi << 8) | b;
-        usado = 0;
-        if (falta == 0) { estado = 0; }
-        else if (falta > sizeof(quadro)) {
-          // PULA O CORPO, nao volta a procurar cabecalho dentro dele.
-          //
-          // Voltando ao estado 0 a maquina passava a varrer os proprios bytes
-          // do frame descartado atras de 0x94 0xC3 - e essa dupla aparece por
-          // acaso em dado binario. Encontrando uma, ela lia um "tamanho" que e
-          // lixo e engolia o frame BOM que vinha depois. Uma mensagem some, e
-          // nada no log diz por que.
-          ESP_LOGW(TAG, "quadro de %u bytes nao cabe - pulando", (unsigned)falta);
-          ++s_g.grandes;
-          estado = 5;
-        }
-        else { estado = 4; }
-        break;
-      }
-      case 5:                      // engolindo um frame grande demais
-        if (--falta == 0) { estado = 0; }
-        break;
-      case 4:
-        quadro[usado++] = b;
-        if (usado >= falta) {
-          if (s_rastro) {
-            int cf = usado ? (quadro[0] >> 3) : 0;
-            if (cf == 1 && usado > 5) { cf = quadro[5] >> 3; }   // o id (fixo32) antes da variante
-            ESP_LOGW("grove", "RX campo %d, %u bytes", cf, (unsigned)usado);
-          }
-          travar();
-          s_c_quadros++;
-          ler_from_radio(quadro, usado);
-          s_ultimo_quadro_ms = tab5_agora_ms();
-          destravar();
-          estado = 0;
-        }
-        break;
-    }
-    }   // for k
   }
 }
 
@@ -1143,6 +842,12 @@ bool tab5_mesh_parar(void)
   // Daqui para baixo a tarefa NAO EXISTE MAIS. So agora e seguro desmontar o
   // que ela usava.
 
+  // SEM A TAREFA NINGUEM MAIS ENTREGA O QUE ESTA NA FILA nem confere prazo.
+  // Dizer agora "sem resposta" / "sem conexao" e a verdade; deixar "enviando"
+  // e mentira.
+  envios_resolver_todos();
+  if (s_fila_envio) { xQueueReset(s_fila_envio); }
+
   // TAREFA DE GRAVACAO PRIMEIRO - independente da UART/mutex acima (so
   // depende da propria queue), mas rodando ate aqui. 300ms de folga: uma
   // escrita costuma levar bem menos, e nao ha nada em andamento na tarefa
@@ -1156,13 +861,7 @@ bool tab5_mesh_parar(void)
   descarregar_nomes();
 
   mesh_mqtt_parar();
-  if (s_via == AJUSTES_MESH_BLUETOOTH) {
-    mesh_ble_parar();
-  } else if (s_via == AJUSTES_MESH_SERIAL) {
-    uart_driver_delete(MESH_UART); s_uart_ev = nullptr;   // a fila de eventos era do driver
-    tab5_grove_soltar(GROVE_DONO_MESH);
-    sistema_recurso(RECURSO_SERIAL_GROVE, "Meshtastic", false);
-  }
+  if (s_enlace) { s_enlace->parar(); }
 
   // O AVISO SO SAI SE NAO HA NADA PARA LER. Antes ele era apagado a cada
   // parada - e o Mesh para sozinho (troca de via, Wi-Fi caindo): o aviso
@@ -1235,21 +934,6 @@ void tab5_mesh_iniciar(void)
   const uint8_t via = ajustes_mesh_via();
   if (s_servico_ativo && s_via != via && !parada_em_curso(&s_parada)) { tab5_mesh_parar(); }
   iniciar_via(via);
-}
-
-void tab5_mesh_rastro(bool ligado) { s_rastro = ligado; }
-
-void tab5_mesh_grove_diag(char* out, size_t tam)
-{
-  snprintf(out, tam,
-           "Grove: recebidos %lu bytes em %lu quadros bons, %lu bytes fora de quadro, %lu grandes demais\n"
-           "       enviados %lu bytes em %lu quadros | ultimo quadro do no ha %lu ms\n"
-           "UART:  estouro de FIFO %lu, buffer cheio %lu, erro de quadro %lu, paridade %lu, break %lu\n",
-           (unsigned long)s_g.rx_bytes, (unsigned long)s_c_quadros, (unsigned long)s_g.fora_de_quadro,
-           (unsigned long)s_g.grandes, (unsigned long)s_g.tx_bytes, (unsigned long)s_g.tx_quadros,
-           (unsigned long)(s_ultimo_quadro_ms ? tab5_agora_ms() - s_ultimo_quadro_ms : 0),
-           (unsigned long)s_g.ev_fifo, (unsigned long)s_g.ev_cheio, (unsigned long)s_g.ev_quadro,
-           (unsigned long)s_g.ev_paridade, (unsigned long)s_g.ev_break);
 }
 
 const char* tab5_mesh_internet_estado(void)
@@ -1364,51 +1048,11 @@ static void iniciar_via(uint8_t via)
   destravar();
 
   s_via = via;
-  if (s_via == AJUSTES_MESH_INTERNET) {
-    // Sem cabo e sem radio: o laco do servico abre o MQTT (usar_internet).
-  } else if (s_via == AJUSTES_MESH_BLUETOOTH) {
-    // Sem Grove e sem UART: o enlace BLE procura o no, conecta e entrega o
-    // que chegar. O Bluetooth ja foi ligado por quem chamou.
-    if (!mesh_ble_iniciar()) { ESP_LOGE(TAG, "enlace Bluetooth nao subiu"); return; }
-  } else {
-  uart_config_t cfg = { };
-  cfg.baud_rate = MESH_BAUD;
-  cfg.data_bits = UART_DATA_8_BITS;
-  cfg.parity    = UART_PARITY_DISABLE;
-  cfg.stop_bits = UART_STOP_BITS_1;
-  cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-  cfg.source_clk = UART_SCLK_DEFAULT;
-
-  if (!tab5_grove_tomar(GROVE_DONO_MESH)) {
-    ESP_LOGE(TAG, "Grove ocupado - servico nao vai subir");
-    return;
-  }
-
-  esp_log_level_set("uart", ESP_LOG_ERROR);   // reserva antiga do Ex_I2C, ver tab5_grove
-  memset(&s_g, 0, sizeof(s_g));
-  if (uart_driver_install(MESH_UART, 4096, 512, 20, &s_uart_ev, 0) != ESP_OK
-   || uart_param_config(MESH_UART, &cfg) != ESP_OK
-   || uart_set_pin(MESH_UART, MESH_TX, MESH_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK)
-  {
-    esp_log_level_set("uart", ESP_LOG_WARN);
-    // DESFAZ O QUE JA FOI TOMADO. O servico ainda nao esta ativo, entao
-    // tab5_mesh_parar() nao soltaria nada: sem isto o Grove ficava com o Mesh
-    // para sempre e o GPS recebia "Grove ocupado". O driver pode ter sido
-    // instalado antes de param_config/set_pin falharem.
-    if (uart_is_driver_installed(MESH_UART)) { uart_driver_delete(MESH_UART); }
-    s_uart_ev = nullptr;
-    tab5_grove_soltar(GROVE_DONO_MESH);
-    ESP_LOGE(TAG, "nao consegui abrir a UART do Grove");
-    return;
-  }
-  esp_log_level_set("uart", ESP_LOG_WARN);
-  // A UART NAO RECEBE COM O P4 EM SONO LEVE. Com a tela apagada o P4 dorme
-  // entre eventos (contrato de economia, kernel/app.h), e o que o no manda
-  // nesse intervalo se perde: mensagens que nunca chegavam e quadros cortados
-  // virando nos de numero absurdo na NodeDB. Com o no no Grove, o sono leve
-  // fica segurado enquanto o servico roda (a frequencia ainda desce).
-  sistema_recurso(RECURSO_SERIAL_GROVE, "Meshtastic", true);
-  }   // via serial
+  s_enlace = mesh_enlace_de(s_via);
+  // Cada via monta o que precisa (internet: nada, o laco do servico abre o MQTT;
+  // Bluetooth: o enlace procura o no; Grove: UART). false = nao subiu, e o
+  // enlace ja desfez o que tinha tomado e logou o motivo.
+  if (!s_enlace->iniciar()) { return; }
 
   // Prioridade 3, igual ao WiFi: abaixo da interface (4), para nunca engasgar o
   // toque; acima do registro (1), porque perder byte da serial e irreversivel.
@@ -1424,11 +1068,7 @@ static void iniciar_via(uint8_t via)
     // nada no cabo ate reiniciar.
     parada_desistir(&s_parada);
     s_servico_ativo = false;
-    if (s_via == AJUSTES_MESH_BLUETOOTH) { mesh_ble_parar(); }
-    else if (s_via == AJUSTES_MESH_SERIAL) {
-      uart_driver_delete(MESH_UART); s_uart_ev = nullptr; tab5_grove_soltar(GROVE_DONO_MESH);
-      sistema_recurso(RECURSO_SERIAL_GROVE, "Meshtastic", false);
-    }
+    s_enlace->parar();
     ESP_LOGE(TAG, "sem memoria para a tarefa do Mesh");
     return;
   }
@@ -1436,5 +1076,5 @@ static void iniciar_via(uint8_t via)
   tab5_mem_marco("Mesh (servico)");
   if (s_via == AJUSTES_MESH_INTERNET) { ESP_LOGI(TAG, "servico no ar (so internet, sem o no)"); }
   else if (s_via == AJUSTES_MESH_BLUETOOTH) { ESP_LOGI(TAG, "servico no ar (Bluetooth)"); }
-  else { ESP_LOGI(TAG, "servico no ar (Grove %d baud, RX=%d TX=%d)", MESH_BAUD, MESH_RX, MESH_TX); }
+  else { ESP_LOGI(TAG, "servico no ar (%s)", s_enlace ? s_enlace->nome : "?"); }   // baud e pinos: no log do serial_iniciar
 }

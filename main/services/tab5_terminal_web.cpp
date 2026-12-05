@@ -41,9 +41,7 @@ static void destravar(void) { xSemaphoreGive(s_trava); }
 
 static esp_err_t pagina(httpd_req_t* req)
 {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, PAGINA_INICIO, PAGINA_FIM - PAGINA_INICIO - 1);   // TEXT poe um '\0' no fim
+  return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM, "text/html");
 }
 
 // Os arquivos do xterm.js, comprimidos na flash: o navegador descomprime.
@@ -181,14 +179,47 @@ static esp_err_t ws(httpd_req_t* req)
 // ---------------------------------------------------------------------------
 // OS COMANDOS (a sessao do services/tab5_terminal)
 // ---------------------------------------------------------------------------
+// ATE 3 CONSOLES: toda rota de console aceita ?t=N (o console; padrao 0, o do
+// aparelho). Console invalido ou ja liberado (o prazo de 60 s sem ninguem
+// olhando) responde 410 {"ok":false,"msg":"console liberado"}: a pagina pede
+// outro em api/abrir.
+
+// 410: o console nao existe mais. Le e descarta o corpo do POST antes de
+// responder (senao a conexao keep-alive fica com lixo). Devolve false.
+static bool resposta_410(httpd_req_t* req)
+{
+  char lixo[64];
+  while (req->content_len && httpd_req_recv(req, lixo, sizeof(lixo)) > 0) { }
+  httpd_resp_set_status(req, "410 Gone");
+  tab5_web_json(req, "{\"ok\":false,\"msg\":\"console liberado\"}");
+  return false;
+}
+
+// Acha o console da pagina (?t=N). false = nao existe ou foi liberado; a
+// resposta 410 ja foi enviada e a rota so devolve ESP_OK.
+static bool console_da_pagina(httpd_req_t* req, int* t)
+{
+  char p[8];
+  *t = 0;
+  if (tab5_web_param(req, "t", p, sizeof(p))) {
+    char* fim = nullptr;
+    const long n = strtol(p, &fim, 10);
+    *t = (fim != p && !*fim) ? (int)n : -1;   // "abc" ou vazio: invalido
+  }
+  if (tab5_terminal_ativo(*t)) { return true; }
+  return resposta_410(req);
+}
+
 // O que mudou desde 'desde' (numero absoluto de linha). Sem mudanca desde a
 // versao 'v' do navegador, so {"v":...}: a pagina pergunta a cada fracao de
 // segundo e quase sempre nao ha nada. A ultima linha que ela tem vem de novo
 // (ainda podia crescer).
 static esp_err_t console(httpd_req_t* req)
 {
+  int t;
+  if (!console_da_pagina(req, &t)) { return ESP_OK; }
   char p[16];
-  const uint32_t v = tab5_terminal_versao();
+  const uint32_t v = tab5_terminal_versao(t);   // perguntar renova o prazo dos consoles extras
   const uint32_t v_dele = tab5_web_param(req, "v", p, sizeof(p)) ? (uint32_t)strtoul(p, nullptr, 10) : v + 1;
   if (v_dele == v) {
     char js[32];
@@ -203,26 +234,26 @@ static esp_err_t console(httpd_req_t* req)
     httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "sem memoria");
     return ESP_FAIL;
   }
-  const uint32_t primeira = tab5_terminal_primeira();
+  const uint32_t primeira = tab5_terminal_primeira(t);
   uint32_t de = tab5_web_param(req, "desde", p, sizeof(p)) ? (uint32_t)strtoul(p, nullptr, 10) : primeira;
   if (de < primeira) { de = primeira; }
   char prompt[TERM_ENTRADA + 180], pr[sizeof(prompt) * 2];
-  tab5_terminal_prompt(prompt, sizeof(prompt));
+  tab5_terminal_prompt(t, prompt, sizeof(prompt));
   tab5_web_json_texto(pr, sizeof(pr), prompt);
   bool oculto = false;
-  const bool lendo = tab5_terminal_lendo(&oculto);
+  const bool lendo = tab5_terminal_lendo(t, &oculto);
   size_t k = (size_t)snprintf(out, CONSOLE_MAX,
                               "{\"v\":%lu,\"primeira\":%lu,\"de\":%lu,\"prompt\":%s,\"lendo\":%s,\"oculto\":%s,"
                               "\"ocupado\":%s,\"linhas\":[",
                               (unsigned long)v, (unsigned long)primeira, (unsigned long)de, pr,
                               lendo ? "true" : "false", oculto ? "true" : "false",
-                              tab5_terminal_ocupado() ? "true" : "false");
-  char t[TERM_LINHA_MAX + 1];
+                              tab5_terminal_ocupado(t) ? "true" : "false");
+  char texto[TERM_LINHA_MAX + 1];
   term_tipo_t tipo;
   bool mais = false;
   int n = 0;
-  for (uint32_t a = de; tab5_terminal_linha_abs(a, t, sizeof(t), &tipo) >= 0; ++a, ++n) {
-    tab5_web_json_texto(esc, TERM_LINHA_MAX * 6 + 4, t);
+  for (uint32_t a = de; tab5_terminal_linha_abs(t, a, texto, sizeof(texto), &tipo) >= 0; ++a, ++n) {
+    tab5_web_json_texto(esc, TERM_LINHA_MAX * 6 + 4, texto);
     if (n >= CONSOLE_LIN || k + strlen(esc) + 16 >= CONSOLE_MAX) { mais = true; break; }
     k += (size_t)snprintf(out + k, CONSOLE_MAX - k, "%s[%d,%s]", n ? "," : "", (int)tipo, esc);
   }
@@ -237,16 +268,53 @@ static esp_err_t console(httpd_req_t* req)
 // resposta do comando que pergunta - a senha inclusive, que nao volta no eco).
 static esp_err_t enviar(httpd_req_t* req)
 {
+  int t;
+  if (!console_da_pagina(req, &t)) { return ESP_OK; }
   char linha[TERM_ENTRADA];
   if (tab5_web_corpo(req, linha, sizeof(linha)) < 0) { return ESP_FAIL; }
   linha[strcspn(linha, "\r\n")] = 0;
-  const bool ok = tab5_terminal_enviar(linha);
+  const bool ok = tab5_terminal_enviar(t, linha);
   memset(linha, 0, sizeof(linha));
+  // Falhou porque o console foi liberado no meio: nao e "fila cheia".
+  if (!ok && !tab5_terminal_ativo(t)) { resposta_410(req); return ESP_OK; }
   return tab5_web_json(req, ok ? "{\"ok\":true}" : "{\"ok\":false,\"msg\":\"a fila esta cheia\"}");
 }
 
-static esp_err_t parar(httpd_req_t* req)  { tab5_terminal_interromper(); return tab5_web_json(req, "{\"ok\":true}"); }
-static esp_err_t limpar(httpd_req_t* req) { tab5_terminal_limpar();      return tab5_web_json(req, "{\"ok\":true}"); }
+static esp_err_t parar(httpd_req_t* req)
+{
+  int t;
+  if (!console_da_pagina(req, &t)) { return ESP_OK; }
+  tab5_terminal_interromper(t);
+  return tab5_web_json(req, "{\"ok\":true}");
+}
+
+static esp_err_t limpar(httpd_req_t* req)
+{
+  int t;
+  if (!console_da_pagina(req, &t)) { return ESP_OK; }
+  tab5_terminal_limpar(t);
+  return tab5_web_json(req, "{\"ok\":true}");
+}
+
+// Uma aba nova pede o seu console (o 0 e a primeira aba, que nao precisa pedir).
+static esp_err_t abrir(httpd_req_t* req)
+{
+  const int t = tab5_terminal_reservar();
+  if (t < 0) { return tab5_web_json(req, "{\"ok\":false,\"msg\":\"sem console livre\"}"); }
+  char js[40];
+  snprintf(js, sizeof(js), "{\"ok\":true,\"t\":%d}", t);
+  return tab5_web_json(req, js);
+}
+
+// A aba fechou: adianta a devolucao do console (so se estiver parado). Quem
+// garante e o prazo de 60 s sem consulta; isto so poupa a espera.
+static esp_err_t fechar(httpd_req_t* req)
+{
+  int t;
+  if (!console_da_pagina(req, &t)) { return ESP_OK; }
+  tab5_terminal_soltar(t);
+  return tab5_web_json(req, "{\"ok\":true}");
+}
 
 static const tab5_web_rota_t ROTAS[] = {
   { "/",              HTTP_GET,  pagina,    false, nullptr },
@@ -257,13 +325,15 @@ static const tab5_web_rota_t ROTAS[] = {
   { "/api/enviar",    HTTP_POST, enviar,    false, nullptr },
   { "/api/parar",     HTTP_POST, parar,     false, nullptr },
   { "/api/limpar",    HTTP_POST, limpar,    false, nullptr },
+  { "/api/abrir",     HTTP_POST, abrir,     false, nullptr },
+  { "/api/fechar",    HTTP_POST, fechar,    false, nullptr },
   { "/ws",            HTTP_GET,  ws,        true,  aba_fechou },
 };
 
 bool tab5_terminal_web_ligar(void)
 {
   if (!s_trava) { s_trava = xSemaphoreCreateMutex(); }
-  if (!s_trava || !tab5_terminal_abrir()) { return false; }
+  if (!s_trava || !tab5_terminal_abrir(0)) { return false; }
   ESP_LOGI(TAG, "terminal no navegador: /terminal/");
   return tab5_web_abrir("Terminal", "terminal", ROTAS, sizeof(ROTAS) / sizeof(ROTAS[0]));
 }

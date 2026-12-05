@@ -441,6 +441,16 @@ quem usa o quê (`energia quem`, `sistema.recursos()`). Defeito de hardware
 compartilhado é consertado na camada do hardware (`hal/tab5_dma.cpp`), nunca
 com gancho de app. Detalhes em `docs/SUSPENSAO_2026-11-05.md`.
 
+## 4c. Supervisor do segundo plano (16/11/2026)
+
+As partes de fundo (`kernel/fundo`) têm um supervisor: **o monitor mede, a
+interface age**. O monitor (`services/tab5_monitor`) calcula o nível de
+memória (normal, atenção, crítico, com histerese, `services/tab5_memoria`) e o
+publica; `fundo_manter()`, na tarefa da interface (a única que muda vagas),
+decide a admissão e a fila, fecha o ocioso e o que pressiona a memória (um por
+vez, sem esperar) e marca o travado. Classes, números e testes:
+`docs/SUPERVISOR_FUNDO.md`.
+
 ## 5. Resumo em três linhas
 
 1. O kernel já existe espalhado e está razoável; o que não existe é **queue de

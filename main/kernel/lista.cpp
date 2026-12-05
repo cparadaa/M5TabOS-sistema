@@ -86,6 +86,8 @@ static int y_do_primeiro(const lista_t* l, const area_t& j)
 
 static int largura_item(const area_t& j) { return j.largura - BARRA_MARGEM - BARRA_LARG; }
 
+int lista_largura_item(const lista_t* l) { return largura_item(l->janela_ant); }
+
 static bool dentro_do_recorte(lgfx::LovyanGFX& d, const area_t& j)
 {
   int32_t cx, cy, cl, ca;
@@ -206,7 +208,12 @@ static bool na_janela(const lista_t* l, int x, int y, int* ty)
   if (!l->no_ar) { return false; }
   const area_t a = sistema_area();
   const int tx = x + a.x;
-  *ty = y + a.y;
+  // O toque chega com a rolagem do KERNEL somada (s_rol.atual: o app que rola
+  // inteiro ve coordenadas do conteudo). A janela e de TELA: tira a rolagem.
+  // Sem isto, num app com rolagem do kernel, cada passo da rolagem mudava o y
+  // que a lista via - realimentacao, o conteudo ia e voltava. Hoje todo app
+  // com lista tem s_rol.atual == 0; isto impede o defeito no primeiro que nao.
+  *ty = y + a.y - s_rol.atual;
   const area_t& j = l->janela_ant;
   return tx >= j.x && tx < j.x + j.largura && *ty >= j.y && *ty < j.y + j.altura;
 }

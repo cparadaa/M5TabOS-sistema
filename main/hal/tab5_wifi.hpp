@@ -78,8 +78,20 @@ void tab5_wifi_desligar(void);
 // do radio (I2C): chamar da tarefa de interface, como tab5_wifi_ligar().
 // Assincrono: tab5_wifi_pilha_de_pe() diz quando ficou pronto.
 void tab5_wifi_garantir_pilha(void);
+// Aviso do gerente de energia: o repouso mudou, reavalia o modem sleep ja. Nao bloqueia.
+void tab5_wifi_cutucar(void);
 
 tab5_wifi_estado_t tab5_wifi_estado(void);
+
+// Esquece os nomes guardados pelo DNS (o cache do lwIP).
+//
+// Um servidor costuma ter varios enderecos, e o lwIP guarda so UM por nome,
+// ate o prazo do DNS vencer (10 min ou mais). Se esse endereco estiver fora do
+// ar, toda tentativa cai nele. Quem nao conseguiu conectar chama isto antes de
+// tentar de novo: a proxima consulta pode trazer outro endereco. Barato: so
+// obriga a perguntar de novo. Uma consulta em andamento nessa hora falha e
+// quem a fez tenta de novo como em qualquer falha de rede.
+void tab5_wifi_dns_esquecer(void);
 
 // A stack do esp_hosted (e do esp_wifi) ja subiu neste boot?
 //
@@ -98,12 +110,26 @@ void tab5_wifi_ao_subir(void (*fn)(void));
 // firmware de fabrica nao tem esse canal.
 bool tab5_wifi_c6_nosso(void);
 
+// Versao do firmware do C6, lida quando o Wi-Fi subiu. false = ainda nao se
+// sabe (o Wi-Fi nunca subiu neste boot, ou o C6 ficou mudo). A ultima versao
+// lida fica guardada mesmo com o enlace dormindo. So informacao: o sistema
+// NAO atualiza o C6 sozinho.
+bool tab5_wifi_c6_versao(uint8_t* maior, uint8_t* menor, uint8_t* correcao);
+// Versao do esp_hosted do lado do P4 (a que este sistema foi compilado).
+void tab5_wifi_host_versao(uint8_t* maior, uint8_t* menor, uint8_t* correcao);
+
 // MODO SO RADIO - o radio fica de pe SEM roteador, para o ESP-NOW usar um
 // canal proprio (o radio so fica num canal por vez, e associado ele e do
 // roteador). Sem reconexao, e sem a desistencia que para o radio longe de
 // casa. false = volta a conectar no roteador. Nao bloqueia (queue do servico).
 void tab5_wifi_modo_so_radio(bool ligar);
 bool tab5_wifi_so_radio(void);
+
+// Pede ao C6 o canal c (1 a 13) e confere o que ele diz que ficou, repetindo
+// ate 5 vezes (o C6 recusa a troca calado no meio de uma reconexao). Devolve
+// o canal real lido do C6 (0 = nao conseguiu ler). O radio ja tem que estar
+// solto do roteador (tab5_wifi_modo_so_radio(true)).
+uint8_t tab5_wifi_c6_canal(uint8_t c);
 
 // O radio esta INICIADO (com roteador, sem roteador, ou varrendo). Falso depois
 // de desligar o WiFi em Ajustes ou da desistencia fora do alcance do roteador - que param o
@@ -137,6 +163,7 @@ bool tab5_wifi_precisada(void);
 // proposito: aqui basta o transporte ter negociado. Um C6 com firmware
 // quebrado pode ter enlace SEM ter RPC funcionando - e e nesse estado que a
 // gravacao de firmware novo precisa poder acontecer.
+// Quem responde e o gerente do enlace (tab5_c6_enlace_vivo).
 bool tab5_wifi_c6_enlace(void);
 
 // REMOVIDA (auditoria de camadas): fazia "s_pilha_de_pe ||
@@ -178,6 +205,44 @@ typedef struct {
   bool   aberta;
   bool   conhecida;   // esta no wifi.txt
 } tab5_wifi_visto_t;
+
+// ---- o ponto de acesso em uso e as redes em volta, por BSSID --------------
+// O AP ao qual o aparelho esta conectado, copiado do cache que a tarefa do
+// Wi-Fi renova a cada 5 s (com a tela acesa). false = sem conexao ou ainda sem
+// leitura.
+typedef struct {
+  uint8_t bssid[6];
+  uint8_t canal;
+  uint8_t canal2;            // canal secundario (largura de 40 MHz); 0 = nenhum
+  int8_t  rssi;
+  char    autenticacao[16];  // "Aberta", "WPA2", "WPA2/WPA3"...
+  char    padrao[12];        // "b/g/n/ax"
+  char    pais[3];           // codigo do pais que o AP anuncia; "" = nao disse
+} tab5_wifi_ap_t;
+bool tab5_wifi_ap(tab5_wifi_ap_t* out);
+
+// Uma rede em volta (uma entrada por BSSID: o mesmo SSID em varios APs aparece
+// varias vezes, ao contrario de tab5_wifi_vista). Guardadas na PSRAM.
+#define TAB5_WIFI_MAX_VIZINHAS 40
+typedef struct {
+  uint8_t bssid[6];
+  char    ssid[33];
+  int8_t  rssi;
+  uint8_t canal;
+  uint8_t canal2;
+  char    autenticacao[16];
+  char    padrao[12];
+} tab5_wifi_vizinha_t;
+// Copia ate 'max' vizinhas da ultima procura (do sinal mais forte ao mais
+// fraco). Devolve quantas copiou.
+int      tab5_wifi_vizinhas(tab5_wifi_vizinha_t* dest, int max);
+// Quantas procuras ja terminaram (com ou sem sucesso): quem pede uma procura
+// guarda o valor antes e espera ele mudar.
+uint32_t tab5_wifi_procuras_feitas(void);
+// Pede uma procura SEM tocar no I2C e sem subir o C6: so enfileira se a pilha ja
+// esta de pe (por isso pode ser chamada de qualquer tarefa). Conectado, a
+// procura nao solta a rede nem troca de rede. false = pilha fora do ar.
+bool     tab5_wifi_procurar_conectado(void);
 
 // Procura as redes em volta (assincrono; liga o C6 se preciso - I2C: chamar
 // da tarefa de interface). O resultado sai em tab5_wifi_vista().

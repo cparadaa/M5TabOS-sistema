@@ -247,7 +247,7 @@ bool tab5_farejo_ligar(const c6_farejo_cfg_t* cfg)
   } else {
     // Ja rodando: acorda o cochilo e a volta seguinte manda a config nova.
     // (Antes era pool_acordar = xTaskAbortDelay, que tambem arranca a tarefa
-    // de um xSemaphoreTake(s_mtx) - o risco descrito em kernel/parada.hpp.)
+    // de um xSemaphoreTake(s_mtx) - o risco descrito em hal/parada.hpp.)
     parada_cutucar(&s_parada);
   }
   s_trava_cmd.destravar();

@@ -89,6 +89,12 @@ void ajustes_definir_usb_a(bool ligado);
 uint8_t ajustes_tela_s(void);
 void    ajustes_definir_tela_s(uint8_t segundos);
 
+// OCIOSIDADE DO CARTAO, em segundos (ADR-002 fase 2): quanto o cartao fica
+// montado depois do ultimo uso. Faixa e padrao sao os do HAL (tab5_sd.hpp:
+// TAB5_SD_OCIOSO_*). Console: 'cartao ocioso [segundos]'.
+uint8_t ajustes_sd_ocioso_s(void);
+void    ajustes_definir_sd_ocioso_s(uint8_t segundos);
+
 // RELOGIO DO PAINEL (DPI/pixel clock), em MHz.
 //
 // Nasceu: ate aqui so dava pra mudar por 'tela relogio <mhz>'
@@ -116,15 +122,15 @@ uint8_t ajustes_relogio_painel(void);
 // ORDEM entre aplicar e gravar, porque so ele sabe se a troca deu certo.
 void    ajustes_definir_relogio_painel(uint8_t mhz);
 
-// VOLUME do alto-falante interno (ES8388). Faixa NATIVA de
-// M5.Speaker.setVolume() (0..255) - ao contrario do brilho, 0 e um estado
+// VOLUME do alto-falante interno (ES8388). Faixa 0..255, aplicada como
+// atenuacao no DAC do ES8388 por hal/tab5_codec (0 = mudo) - ao contrario do brilho, 0 e um estado
 // legitimo (mudo), entao nao ha piso: a diferenca que justifica o piso do
 // brilho (uma tela apagada esconde o proprio controle para desfazer) nao
 // existe aqui.
 //
 // APLICADO NA HORA, mesmo padrao de ajustes_definir_brilho() - mas SEM
-// custo de hardware nenhum enquanto ninguem toca som: setVolume() so grava
-// um numero no objeto Speaker, o ES8388 continua desligado ate o primeiro
+// custo de hardware nenhum enquanto ninguem toca som: tab5_codec_volume() so
+// guarda o numero (a interface o escreve no codec), o ES8388 continua desligado ate o primeiro
 // M5.Speaker.tone()/playWav() de algum app (M5Unified inicializa o codec de
 // forma preguicosa - ver o aviso grande em app_config.cpp, junto da secao
 // VOLUME). Por isso pode ser aplicado aqui, no boot, sem esperar nenhum app

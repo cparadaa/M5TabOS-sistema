@@ -15,7 +15,8 @@
 // precisa de ~12 KB de pilha (a capa da Musica usa o mesmo numero) e o worker
 // tem 6 KB, compartilhados com todo mundo - e um download lento o prenderia. A
 // pilha fica na PSRAM (nao gasta RAM interna) e a tarefa e criada no primeiro
-// pedido e MANTIDA viva, dormindo, para nao recriar pilha a cada pedido. O servico tab5_rede ja
+// pedido e fica dormindo (para nao recriar pilha a cada pedido), mas SAI sozinha
+// depois de OCIOSO_MS sem pedido e renasce no seguinte. O servico tab5_rede ja
 // declara a rede e o processamento como em uso durante a transferencia
 // (kernel/recursos.h), entao o repouso nao entra no meio do download.
 //
@@ -39,6 +40,7 @@ static const size_t CORPO_PADRAO = 64 * 1024;    // o max_bytes de rede.pedir qu
 static const size_t CORPO_TETO   = 256 * 1024;   // e o maximo que ele pode pedir (a resposta vira texto do Berry)
 #define URL_MAX 256
 #define PILHA_REDE 12288   // TLS + HTTP
+#define OCIOSO_MS  (60 * 1000)   // sem pedido por tanto tempo, a tarefa se apaga (e libera a pilha)
 
 static const char* TAG = "berry.rede";
 
@@ -57,7 +59,7 @@ typedef struct {
 
 static pedido_rede_t s_p;
 static portMUX_TYPE  s_trava = portMUX_INITIALIZER_UNLOCKED;   // so campos: nada pesado dentro dela
-static TaskHandle_t  s_tarefa = nullptr;   // criada no primeiro rede.pedir e mantida viva
+static TaskHandle_t  s_tarefa = nullptr;   // criada no rede.pedir; some ociosa (so muda com s_trava)
 
 // O estado que 'app' enxerga. Chamar com a trava. Cancelado ja e "parado"
 // (o trabalho ainda esta acabando, mas o script nao tem mais o que esperar).
@@ -81,10 +83,22 @@ static bool cancelado(void)
 // A tarefa: dorme ate rede.pedir acorda-la, baixa, guarda o resultado e volta
 // a dormir. url e max foram gravados por r_pedir antes de acordar, e ninguem
 // mexe neles enquanto 'rodando'.
+//
+// SAIR OCIOSA sem corrida: a decisao e tomada com a trava, olhando 'rodando'.
+// r_pedir marca 'rodando' e le s_tarefa na MESMA entrada da trava: ou ele
+// chegou antes (rodando = true, a tarefa nao sai e recebe o aviso) ou depois
+// (s_tarefa ja e nulo, e ele cria uma tarefa nova).
 static void tarefa_rede(void*)
 {
   for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(OCIOSO_MS)) == 0) {
+      bool sair = false;
+      portENTER_CRITICAL(&s_trava);
+      if (!s_p.rodando) { s_tarefa = nullptr; sair = true; }
+      portEXIT_CRITICAL(&s_trava);
+      if (sair) { vTaskDeleteWithCaps(nullptr); }   // pilha em caps: o IDF libera por uma tarefa auxiliar
+      continue;   // chegou um pedido na hora: o aviso ja esta a caminho
+    }
 
     tab5_rede_http_t info = {};
     char* buf = tab5_rede_http_texto(s_p.url, s_p.max, &info, cancelado);
@@ -106,6 +120,7 @@ static void tarefa_rede(void*)
     portEXIT_CRITICAL(&s_trava);
     free(descartar);
     sistema_pedir_redesenho();   // o app ve o "pronto" no proximo desenhar()
+    berry_fantasma_redesenhar(false);   // e o fantasma, se for dele (sem fantasma: nada)
   }
 }
 
@@ -166,6 +181,7 @@ static int r_pedir(bvm* vm)
   bool ok = app && (!strncmp(url, "http://", 7) || !strncmp(url, "https://", 8)) && strlen(url) < URL_MAX;
   if (ok) {
     char* velho = nullptr;
+    TaskHandle_t tarefa = nullptr;
     portENTER_CRITICAL(&s_trava);
     if (s_p.rodando || (s_p.tem_resposta && s_p.dono != app)) {
       ok = false;
@@ -178,21 +194,26 @@ static int r_pedir(bvm* vm)
       s_p.max = (size_t)max;
       snprintf(s_p.url, sizeof(s_p.url), "%s", url);
       s_p.rodando = true;
+      tarefa = s_tarefa;   // junto com 'rodando': a tarefa ociosa so sai se 'rodando' for falso
     }
     portEXIT_CRITICAL(&s_trava);
     free(velho);
-    if (ok && !s_tarefa &&
-        xTaskCreatePinnedToCoreWithCaps(tarefa_rede, "rede_berry", PILHA_REDE, nullptr, 1, &s_tarefa,
-                                        tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
-      ESP_LOGW(TAG, "a tarefa da rede nao subiu");
-      s_tarefa = nullptr;
-      portENTER_CRITICAL(&s_trava);   // desfaz o que este pedido gravou
-      s_p.rodando = false;
-      s_p.dono = nullptr;
-      portEXIT_CRITICAL(&s_trava);
-      ok = false;
+    if (ok && !tarefa) {
+      if (xTaskCreatePinnedToCoreWithCaps(tarefa_rede, "rede_berry", PILHA_REDE, nullptr, 1, &tarefa,
+                                          tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGW(TAG, "a tarefa da rede nao subiu");
+        portENTER_CRITICAL(&s_trava);   // desfaz o que este pedido gravou
+        s_p.rodando = false;
+        s_p.dono = nullptr;
+        portEXIT_CRITICAL(&s_trava);
+        ok = false;
+      } else {
+        portENTER_CRITICAL(&s_trava);
+        s_tarefa = tarefa;
+        portEXIT_CRITICAL(&s_trava);
+      }
     }
-    if (ok) { xTaskNotifyGive(s_tarefa); }
+    if (ok) { xTaskNotifyGive(tarefa); }
   }
   be_pushbool(vm, ok);
   be_return(vm);

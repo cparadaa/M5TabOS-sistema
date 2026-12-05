@@ -6,7 +6,7 @@
 //
 // O core foi partido por assunto (so mudou de arquivo, nada de logica):
 //   core.cpp          estado do motor, ISR do toque e do teclado, despertar do sono leve, tarefa de interface, sistema_iniciar
-//   core_toque.cpp    vigia e lupa do GT911, leitura continua, dedos da amostra, bancada (simular toque/gesto/abrir)
+//   core_toque.cpp    politica do toque (o vigia/lupa/raio-x do GT911 estao em hal/tab5_toque_gt911), leitura continua, dedos da amostra, bancada (simular toque/gesto/abrir)
 //   core_radios.cpp   Bluetooth, Mesh pela internet, liga/desliga de Wi-Fi, Grove e via do Mesh
 //   core_apps.cpp     abrir/fechar app, montagem do SD em tarefa propria, app recusado
 //   core_energia.cpp  tela acesa por pedido, contrato de economia, relogio do painel, perfil
@@ -33,8 +33,6 @@ extern TaskHandle_t s_tarefa_interface;     // capturado na criacao, ver sistema
 extern uint32_t s_ultimo_desenho;
 
 // core_toque.cpp:
-extern uint32_t s_vig_falhas, s_vig_presos, s_vig_surdos, s_vig_reinicios;
-extern uint8_t  s_vig_status;
 extern sistema_toque_t s_toques[SISTEMA_TOQUES_MAX];
 extern int      s_n_toques;
 extern bool     s_toque_consumido;
@@ -48,7 +46,6 @@ extern volatile bool s_simg_pedido;
 extern volatile bool s_sd_montando;         // true do disparo ate a tarefa terminar
 
 // core_energia.cpp:
-extern std::atomic<uint32_t> s_acordado;
 extern volatile bool s_pedir_acordar;
 extern SemaphoreHandle_t s_relogio_feito;   // criado com a interface (sistema_iniciar)
 
@@ -72,6 +69,8 @@ void ajustar_leitura_do_toque(bool continuo);
 void lupa_toque(uint32_t t, bool tocando);
 void vigiar_toque(uint32_t t, bool tocando);
 void vigiar_toque_repouso(uint32_t t, bool tocando, bool em_repouso);
+bool dedo_remoto_ativo(void);
+bool dedo_remoto_ler(uint32_t t, bool dedo_real, int* x, int* y);
 
 // core_radios.cpp:
 void vigiar_mesh_internet(uint32_t t);
@@ -83,6 +82,7 @@ void concluir_abertura_do_sd(void);
 // core_energia.cpp:
 void atender_pedido_de_relogio(void);
 tab5_perfil_t perfil_da_home(void);
+void aplicar_perfil(const tab5_perfil_t& p);   // trilhos ja; luz e clock so na ui e acordado
 
 // core_som.cpp:
 void som_configurar(void);

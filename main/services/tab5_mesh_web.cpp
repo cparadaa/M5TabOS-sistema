@@ -15,9 +15,7 @@ extern const char PAGINA_FIM[]    asm("_binary_tab5_mesh_web_html_end");
 
 static esp_err_t pagina(httpd_req_t* req)
 {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, PAGINA_INICIO, PAGINA_FIM - PAGINA_INICIO - 1);   // TEXT poe um '\0' no fim
+  return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM, "text/html");
 }
 
 // JSON EM PEDACOS: listas que podem ser longas (nos, mensagens) saem item a
@@ -74,12 +72,16 @@ static esp_err_t conversas(httpd_req_t* req)
   for (int i = 0; i < n; ++i) {
     mesh_conversa_t c;
     if (!tab5_mesh_conversa(i, &c) || !c.usada) { continue; }
-    char nome[MESH_NOME_CONVERSA * 2 + 4], sub[MESH_NOME_LONGO * 2 + 4], js[320];
+    char nome[MESH_NOME_CONVERSA * 2 + 4], sub[MESH_NOME_LONGO * 2 + 4], previa[sizeof(c.ultima_texto) * 2 + 4], js[448];
     tab5_web_json_texto(nome, sizeof(nome), c.nome);
     tab5_web_json_texto(sub, sizeof(sub), c.sub);
-    snprintf(js, sizeof(js), "%s{\"canal\":%s,\"idx\":%u,\"no\":%lu,\"nome\":%s,\"sub\":%s,\"nao_lidas\":%d,\"ultima\":%lu}",
+    tab5_web_json_texto(previa, sizeof(previa), c.ultima_texto);
+    // "ultima", "ultima_de" e "previa" dizem se a ultima mensagem mudou: a pagina so
+    // le o historico da conversa aberta (api/msgs) quando algum deles muda.
+    snprintf(js, sizeof(js), "%s{\"canal\":%s,\"idx\":%u,\"no\":%lu,\"nome\":%s,\"sub\":%s,\"nao_lidas\":%d,\"ultima\":%lu,"
+             "\"ultima_de\":%lu,\"previa\":%s}",
              primeiro ? "" : ",", c.canal ? "true" : "false", (unsigned)c.idx, (unsigned long)c.no,
-             nome, sub, c.nao_lidas, (unsigned long)c.ultima_em);
+             nome, sub, c.nao_lidas, (unsigned long)c.ultima_em, (unsigned long)c.ultima_de, previa);
     pedaco(req, js);
     primeiro = false;
   }

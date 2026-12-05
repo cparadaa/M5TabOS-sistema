@@ -186,6 +186,9 @@ size_t tab5_cortar_com_reticencias(lgfx::LovyanGFX& d, char* t, size_t tam, int 
 // DURACAO para mostrar: "45 s", "12 min", "2 h 05 min" (no idioma atual).
 void tab5_duracao(uint32_t segundos, char* out, size_t n);
 
+// TEMPO de reproducao: "m:ss" (ou "h:mm:ss" a partir de 1 hora), de 'ms' milissegundos.
+void tab5_tempo_txt(char* out, size_t n, uint32_t ms);
+
 void tab5_escrever(lgfx::LovyanGFX& d, const char* t, int x, int y, int px, bool negrito,
                    uint16_t cor, uint16_t fundo = sistema_cor_fundo(), uint8_t datum = top_left, int max_l = 0);
 

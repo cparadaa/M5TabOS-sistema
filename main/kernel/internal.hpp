@@ -97,6 +97,10 @@ bool sistema_na_interface(void);
 bool sistema_trocar_relogio_painel(int mhz);
 // O mesmo, para a velocidade do link DSI (so teste: nao grava).
 bool sistema_trocar_link_painel(int mbps);
+// O teto do CPU ('energia teto') e a reaplicacao do PM ('piscada pm'): o esp_pm
+// so e mexido na tarefa de interface (guarda do HAL); de outra tarefa, pedido + espera.
+bool sistema_trocar_teto_cpu(int mhz);
+bool sistema_reaplicar_pm(void);
 
 // PASSADA COMPLETA POR APP (abrir app, voltar a home), acumulado desde o
 // boot, para o 'tela' do console. As tres fases somam o total aproximado:
@@ -109,6 +113,18 @@ typedef struct {
   uint64_t us, us_barra, us_limpar, us_conteudo;
 } sistema_passada_t;
 int sistema_passadas_completas(sistema_passada_t* out, int max);
+
+// MOTIVOS DE REDESENHO, acumulados desde o boot, para o 'tela' do console:
+// pedidos de redesenho (parcial e completo), disparos do relogio do app e
+// avisos de servico entregues por bit (AVISO_* do app.h, bits 0..12).
+#define SISTEMA_MOTIVOS_AVISOS 13
+typedef struct {
+  uint32_t pedir_dados;
+  uint32_t pedir_completo;
+  uint32_t relogio;
+  uint32_t avisos[SISTEMA_MOTIVOS_AVISOS];
+} sistema_motivos_t;
+void sistema_motivos(sistema_motivos_t* out);
 
 bool abrir_app(const app_t* app);
 void fechar_app(void);

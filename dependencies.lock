@@ -58,29 +58,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.0.4
-  espressif/esp_hosted:
-    component_hash: c88052665d8df3c7185cb5e34327d77674599006bbbbe4bfdb43c44f9a2a73a3
-    dependencies:
-    - name: idf
-      require: private
-      version: '>=5.5'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    targets:
-    - esp32
-    - esp32c2
-    - esp32s2
-    - esp32s3
-    - esp32c3
-    - esp32c5
-    - esp32c6
-    - esp32c61
-    - esp32h2
-    - esp32h4
-    - esp32h21
-    - esp32p4
-    version: 3.0.10
   espressif/esp_ipa:
     component_hash: 31003e536f0d26158e10d7fcf2448b6377ce1148518287d0f34ed3b6c942c6d8
     dependencies:
@@ -268,23 +245,11 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 0.2.32
-  m5stack/m5unified:
-    component_hash: 869d7193cd5e087c59368276c091f1956571d9b620be139016762658670bc606
-    dependencies:
-    - name: m5stack/m5gfx
-      registry_url: https://components.espressif.com
-      require: private
-      version: '>=0.2.28'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 0.2.21
 direct_dependencies:
 - espressif/cmake_utilities
 - espressif/eppp_link
 - espressif/esp_cam_sensor
 - espressif/esp_h264
-- espressif/esp_hosted
 - espressif/esp_ipa
 - espressif/esp_sccb_intf
 - espressif/esp_serial_slave_link
@@ -296,7 +261,6 @@ direct_dependencies:
 - espressif/wifi_remote_over_eppp
 - idf
 - m5stack/m5gfx
-- m5stack/m5unified
-manifest_hash: b324910b403c6a277bfb7ff8061a6dc2a7f6cc9c62470dd12ab6f2e094e93728
+manifest_hash: 33f0222791f47812cb77c6a7b82219d7186e87ab6a0f9522296e631c6c7bb8d1
 target: esp32p4
 version: 2.0.0

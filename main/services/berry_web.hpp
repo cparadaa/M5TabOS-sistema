@@ -15,6 +15,12 @@
 //                            gravacao automatica da pagina) nao rele a pasta
 //   POST /api/verificar      {"ok":false,"linha":3,"erro":"..."}
 //   POST /api/rodar?arq=     grava, verifica e abre: {"ok":..., "aberto":...}
+//                            com &onde=navegador roda POR TRAS (app fantasma): o
+//                            Tab5 segue como estava e so a Tela ao vivo mostra
+//   POST /api/parar_navegador  fecha o app que roda no navegador
+//   GET  /api/navegador      {"ativo":true|false}: ha app rodando no navegador?
+//   WS   /ws/tela            a "Tela ao vivo": os desenhos do app Berry como
+//                            comandos binarios (berry/berry_espelho.hpp)
 // O cartao e pelo berry_scripts (portas do tab5_sd), na tarefa do servidor.
 #pragma once
 

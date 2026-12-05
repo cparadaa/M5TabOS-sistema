@@ -6,7 +6,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
-#include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_tempo.hpp"   // tab5_agora_ms
 
 static const char *TAG = "teclado";
 

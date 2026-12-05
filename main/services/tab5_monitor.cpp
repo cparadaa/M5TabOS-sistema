@@ -1,6 +1,7 @@
 #include "tab5_monitor.hpp"
 #include "tab5_donos.hpp"
 #include "tab5_marcos.hpp"
+#include "tab5_memoria.hpp"   // niveis de memoria (limites e histerese)
 #include "esp_attr.h"   // EXT_RAM_BSS_ATTR - buffers grandes na PSRAM
 
 #include <string.h>
@@ -10,6 +11,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <stdarg.h>
+#include <atomic>
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_memory_utils.h"             // esp_ptr_external_ram
@@ -22,6 +24,7 @@
 #include "tab5_quadro.hpp"
 #include "compositor.hpp"   // contador de underrun do painel
 #include "app.h"            // sistema_app_atual
+#include "tab5_batida.hpp"   // os prazos do repouso acordam juntos (T1)
 
 static const char* TAG = "monitor";
 static const char* PASTA = "Tarefas";
@@ -35,13 +38,8 @@ static uint32_t     s_qd_amostras = 0;
 // ---------------------------------------------------------------------------
 // Cada um dispara UMA vez ao cruzar o limite e so rearma depois de voltar com
 // folga (histerese) - uma memoria oscilando em volta do limite nao vira uma
-// enxurrada de eventos.
-static const uint32_t RAM_BAIXA      = 48 * 1024;    // RAM interna livre abaixo disto
-static const uint32_t RAM_FOLGA      = 16 * 1024;
-static const uint32_t BLOCO_BAIXO    = 16 * 1024;    // maior bloco interno abaixo disto (fragmentacao)
-static const uint32_t BLOCO_FOLGA    =  8 * 1024;
-static const uint32_t PSRAM_BAIXA    = 2 * 1024 * 1024;
-static const uint32_t PSRAM_FOLGA    = 512 * 1024;
+// enxurrada de eventos. Os limites de memoria baixa/fragmentada moram em
+// services/tab5_memoria.hpp (niveis normal/atencao/critico).
 static const uint32_t NOVO_MIN_PASSO =  4 * 1024;    // novo recorde de RAM baixa, de 4KB em 4KB
 static const uint32_t QUEDA_BRUSCA   = 32 * 1024;    // RAM interna caiu isto em 1 s
 static const uint32_t PILHA_BAIXA    = 512;          // bytes que sobraram na stack de uma tarefa
@@ -58,6 +56,18 @@ static bool efemera(const char* n)
   return strcmp(n, "sd_monta") == 0 || strcmp(n, "sd_desmonta") == 0;
 }
 
+// Tarefas do esp_hosted (enlace SDIO com o C6: "sdio_*", "eh_rpc_*", "eh_init")
+// que nascem e morrem a cada ciclo de sono do C6 (~10 s). Logar cada uma enchia
+// o log do cartao: so contamos (por boot) e o comando 'tarefas' mostra o total.
+static std::atomic<uint32_t> s_ciclo_c6_tarefas = 0;
+
+static bool do_ciclo_do_c6(const char* n)
+{
+  return strncmp(n, "sdio_", 5) == 0 || strncmp(n, "eh_", 3) == 0;
+}
+
+uint32_t tab5_monitor_tarefas_do_ciclo_c6(void) { return s_ciclo_c6_tarefas; }
+
 // ---------------------------------------------------------------------------
 // ESTADO
 // ---------------------------------------------------------------------------
@@ -69,6 +79,19 @@ static bool              s_tem_foto = false;
 EXT_RAM_BSS_ATTR static float    s_h_cpu[MON_HIST_N];
 EXT_RAM_BSS_ATTR static uint32_t s_h_ram[MON_HIST_N], s_h_psram[MON_HIST_N];
 static int      s_h_n = 0, s_h_i = 0;
+
+// HISTORICO DE CPU POR TAREFA (60 s), tudo na PSRAM, alocado uma vez no iniciar.
+// Cada vaga guarda 1 byte por segundo: % x 2 (meio por cento), saturado em 200.
+// Todas as vagas andam juntas no mesmo indice de escrita (s_ht_i); 'n' diz
+// quantas amostras a vaga tem de verdade (tarefa nova comeca com 0).
+typedef struct {
+  uint8_t     dados[MON_MAX_TAREFAS][MON_HIST_TAREFA_N];
+  UBaseType_t numero[MON_MAX_TAREFAS];   // xTaskNumber dono da vaga
+  uint8_t     usada[MON_MAX_TAREFAS];    // 0 = vaga livre
+  uint8_t     n[MON_MAX_TAREFAS];        // amostras validas (ate MON_HIST_TAREFA_N)
+} hist_tarefa_t;
+static hist_tarefa_t* s_ht = nullptr;
+static int            s_ht_i = 0;        // proxima posicao de escrita (igual para todas)
 
 EXT_RAM_BSS_ATTR static mon_evento_t s_ev[MON_EVENTOS_N];
 static int          s_ev_n = 0, s_ev_i = 0;
@@ -85,7 +108,7 @@ static anterior_t    s_ant[MON_MAX_TAREFAS];
 static int           s_n_ant = 0;
 static TaskStatus_t* s_status = nullptr;
 
-static bool     s_ram_alerta = false, s_bloco_alerta = false, s_psram_alerta = false, s_cpu_alerta = false;
+static bool     s_cpu_alerta = false;
 static int      s_cpu_seg_alta = 0;
 static uint32_t s_ram_recorde_avisado = UINT32_MAX;
 static uint32_t s_ram_anterior = 0;
@@ -116,46 +139,6 @@ static int      s_mm_amostras = 0;
 static float    s_min_cpu_max = 0;
 static uint32_t s_min_ram = UINT32_MAX, s_min_psram = UINT32_MAX, s_min_bloco = UINT32_MAX;
 static int      s_min_amostras = 0;
-
-// ---- extrato da RAM interna (ver tab5_monitor.hpp) ----
-// Sem trava: o indice e reservado com um incremento atomico, entao dois
-// marcos simultaneos caem em vagas diferentes. Cheio, os marcos novos sao
-// descartados - o que interessa e o boot e a primeira subida de cada radio.
-static mem_marco_t s_marcos[MEM_MARCOS_N];
-static uint32_t    s_marcos_n = 0;
-static uint32_t    s_marco_livre_ant = 0;
-
-void tab5_mem_marco(const char* etapa)
-{
-  multi_heap_info_t hi;
-  heap_caps_get_info(&hi, MALLOC_CAP_INTERNAL);
-  const uint32_t livre = (uint32_t)hi.total_free_bytes;
-  const uint32_t ant   = __atomic_exchange_n(&s_marco_livre_ant, livre, __ATOMIC_RELAXED);
-  const int32_t  delta = ant ? (int32_t)livre - (int32_t)ant : 0;
-
-  ESP_LOGI("mem", "%-26s RAM livre %6lu B (%+7ld)  maior bloco %6lu B  minimo %6lu B",
-           etapa, (unsigned long)livre, (long)delta, (unsigned long)hi.largest_free_block,
-           (unsigned long)hi.minimum_free_bytes);
-
-  const uint32_t i = __atomic_fetch_add(&s_marcos_n, 1, __ATOMIC_RELAXED);
-  if (i >= MEM_MARCOS_N) { return; }
-  mem_marco_t& m = s_marcos[i];
-  m.ms          = tab5_agora_ms();
-  m.livre       = livre;
-  m.maior_bloco = (uint32_t)hi.largest_free_block;
-  m.minimo      = (uint32_t)hi.minimum_free_bytes;
-  m.delta       = delta;
-  snprintf(m.etapa, sizeof(m.etapa), "%s", etapa);
-}
-
-int tab5_mem_extrato(mem_marco_t* out, int max)
-{
-  uint32_t n = __atomic_load_n(&s_marcos_n, __ATOMIC_RELAXED);
-  if (n > MEM_MARCOS_N) { n = MEM_MARCOS_N; }
-  if ((int)n > max)     { n = (uint32_t)max; }
-  memcpy(out, s_marcos, n * sizeof(mem_marco_t));
-  return (int)n;
-}
 
 static inline uint32_t uptime_s(void) { return (uint32_t)(esp_timer_get_time() / 1000000LL); }
 
@@ -264,9 +247,93 @@ static const char* nome_efetivo(const TaskStatus_t& st)
   return n;
 }
 
-static void amostrar(bool primeira)
+// NIVEL DE MEMORIA: compara a medicao com os limites (tab5_memoria.hpp) e, se
+// o nivel mudou, publica, registra e acorda a interface (que e quem vai agir,
+// nas proximas etapas - hoje so observa). Roda dentro da amostra. Mede de novo
+// por tab5_memoria_medir (RAM interna COM DMA): a foto do monitor conta toda a
+// RAM interna, LP RAM inclusive, que nao serve para decidir.
+static void avaliar_memoria(bool primeira)
 {
-  const uint32_t agora = uptime_s();
+  // Malloc que falhou: so uma linha no log. A falha sozinha NAO muda o nivel -
+  // quem decide e a medicao desta mesma volta (varias falhas sao esperadas).
+  if (tab5_memoria_falhou_e_limpa()) {
+    mem_falha_t f;
+    if (tab5_memoria_falhas(&f, 1) == 1) {
+      ESP_LOGW(TAG, "malloc falhou: %lu no total; ultima: %lu B, caps 0x%lx, tarefa %s",
+               (unsigned long)tab5_memoria_falhas_total(), (unsigned long)f.tamanho,
+               (unsigned long)f.caps, f.tarefa);
+    }
+  }
+
+  const mem_medida_t m = tab5_memoria_medir();
+  const mem_nivel_t antigo = tab5_memoria_nivel();
+  const mem_nivel_t novo = tab5_memoria_avaliar(antigo, m.ram, m.bloco, m.psram, m.bloco_psram);
+  if (novo == antigo) { return; }
+  tab5_memoria_publicar(novo);
+
+  char motivo[48];
+  tab5_memoria_motivo(novo, motivo, sizeof(motivo), m.ram, m.bloco, m.psram, m.bloco_psram);
+  ESP_LOGW(TAG, "memoria: %s -> %s (ram dma %luK, bloco %luK, psram %luK, bloco psram %luK; %s)",
+           tab5_memoria_nome(antigo), tab5_memoria_nome(novo),
+           (unsigned long)(m.ram / 1024), (unsigned long)(m.bloco / 1024),
+           (unsigned long)(m.psram / 1024), (unsigned long)(m.bloco_psram / 1024), motivo);
+  // O texto do evento cabe em 72 caracteres: so o essencial (os numeros todos
+  // estao na linha do log acima). Vai para o anel do app Tarefas e o cartao.
+  evento("memoria %s -> %s: %s", tab5_memoria_nome(antigo), tab5_memoria_nome(novo), motivo);
+
+  // A interface e quem vai agir (inclusive com a tela apagada): acorda ela. No
+  // primeiro ciclo ela ainda pode nao existir.
+  if (!primeira) { sistema_acordar_interface(); }
+}
+
+// Anota a CPU de cada tarefa da foto no historico. Chamar COM a trava da foto.
+static uint32_t s_ht_ultimo_s = UINT32_MAX;   // segundo da ultima anotacao
+static void hist_tarefa_anotar(const mon_foto_t& f)
+{
+  if (!s_ht) { return; }
+  // Uma anotacao por SEGUNDO: amostra extra (tab5_monitor_pedir_amostra) no
+  // mesmo segundo nao anda o indice, senao "ultimos 60 s" encolheria.
+  if (f.uptime_s == s_ht_ultimo_s) { return; }
+  s_ht_ultimo_s = f.uptime_s;
+  // Tarefa que sumiu: libera a vaga.
+  for (int v = 0; v < MON_MAX_TAREFAS; ++v) {
+    if (!s_ht->usada[v]) { continue; }
+    bool existe = false;
+    for (int k = 0; k < f.n && !existe; ++k) { existe = (f.t[k].numero == s_ht->numero[v]); }
+    if (!existe) { s_ht->usada[v] = 0; }
+  }
+  for (int k = 0; k < f.n; ++k) {
+    int vaga = -1, livre = -1;
+    for (int v = 0; v < MON_MAX_TAREFAS; ++v) {
+      if (s_ht->usada[v]) { if (s_ht->numero[v] == f.t[k].numero) { vaga = v; break; } }
+      else if (livre < 0) { livre = v; }
+    }
+    if (vaga < 0) {
+      if (livre < 0) { continue; }   // sem vaga livre: esta tarefa fica sem historico
+      vaga = livre;                  // tarefa nova: vaga livre, comeca vazia
+      s_ht->usada[vaga] = 1; s_ht->numero[vaga] = f.t[k].numero; s_ht->n[vaga] = 0;
+    }
+    float meio = f.t[k].pct * 2.0f + 0.5f;   // meio por cento, arredondado
+    if (meio > 200.0f) { meio = 200.0f; }
+    s_ht->dados[vaga][s_ht_i] = (uint8_t)meio;
+    if (s_ht->n[vaga] < MON_HIST_TAREFA_N) { ++s_ht->n[vaga]; }
+  }
+  s_ht_i = (s_ht_i + 1) % MON_HIST_TAREFA_N;
+}
+
+// A foto bruta de uma amostra: quantas tarefas, quanto custou tirar a foto e
+// o tempo de CPU de cada uma desde a amostra anterior.
+struct foto_bruta_t {
+  UBaseType_t n = 0;
+  int64_t     us_foto = 0;
+  uint64_t    total = 0;
+  uint64_t    deltas[MON_MAX_TAREFAS];
+};
+
+// Tira a foto das tarefas (so depois de um fim de frame). Devolve false se o
+// FreeRTOS nao preencheu nada (mais tarefas que vagas).
+static bool tirar_foto(foto_bruta_t& m)
+{
   // uxTaskGetSystemState roda INTEIRA numa secao critica (no SMP do IDF:
   // interrupcoes desligadas neste core), medindo a stack livre de cada
   // tarefa la dentro - ~0,8 ms com a CPU a 360 MHz. E mais que a folga de
@@ -299,10 +366,18 @@ static void amostrar(bool primeira)
       avisou = true;
       evento("monitor cego: %u tarefas, so cabem %d", (unsigned)uxTaskGetNumberOfTasks(), MON_MAX_TAREFAS);
     }
-    return;
+    return false;
   }
+  m.n = n;
+  m.us_foto = us_foto;
+  return true;
+}
 
-  uint64_t deltas[MON_MAX_TAREFAS];
+// Quanto de CPU cada tarefa usou desde a amostra anterior (e o total).
+static void calcular_deltas(foto_bruta_t& m)
+{
+  const UBaseType_t n = m.n;
+  uint64_t* deltas = m.deltas;
   uint64_t total = 0;
   for (UBaseType_t i = 0; i < n; ++i) {
     const anterior_t* a = anterior_de(s_status[i].xTaskNumber);
@@ -311,15 +386,17 @@ static void amostrar(bool primeira)
     deltas[i] = (atual >= antes) ? (atual - antes) : atual;
     total += deltas[i];
   }
+  m.total = total;
+}
 
-  // Estaticas: ~1,7KB cada, e so esta tarefa as usa - na stack, junto do
-  // fprintf do cartao, apertariam os 6KB dela.
-  EXT_RAM_BSS_ATTR static mon_foto_t nova, velha;
-  memset(&nova, 0, sizeof(nova));
-  xSemaphoreTake(s_mutex, portMAX_DELAY);
-  velha = s_foto;
-  xSemaphoreGive(s_mutex);
-
+// Preenche a lista de tarefas da foto nova (nome, pilha, CPU, pico) na ordem
+// de criacao. Devolve a soma da CPU das tarefas IDLE.
+static float preencher_tarefas(const foto_bruta_t& m, uint32_t agora, mon_foto_t& nova, const mon_foto_t& velha)
+{
+  const UBaseType_t n = m.n;
+  const uint64_t total = m.total;
+  const uint64_t* deltas = m.deltas;
+  const int64_t us_foto = m.us_foto;
   nova.uptime_s = agora;
   nova.n = (int)n;
   nova.foto_us      = (uint32_t)us_foto;
@@ -330,6 +407,7 @@ static void amostrar(bool primeira)
     snprintf(t.nome, sizeof(t.nome), "%s", nome_efetivo(s_status[i]));
     t.numero      = s_status[i].xTaskNumber;
     t.prioridade  = s_status[i].uxCurrentPriority;
+    t.estado      = (uint8_t)s_status[i].eCurrentState;
     t.pilha_livre = (uint32_t)s_status[i].usStackHighWaterMark * sizeof(StackType_t);
     // ONDE MORA A PILHA: so o endereco do comeco, sem ler nada da tarefa (ela
     // pode ter morrido depois da foto). O TAMANHO nao sai daqui com seguranca:
@@ -360,7 +438,12 @@ static void amostrar(bool primeira)
     while (j >= 0 && nova.t[j].numero > c.numero) { nova.t[j + 1] = nova.t[j]; --j; }
     nova.t[j + 1] = c;
   }
+  return idle;
+}
 
+// Pilha minima por nome: tarefas comuns e vagas do pool.
+static void anotar_pilhas_minimas(const mon_foto_t& nova)
+{
   // Pilha minima por nome (so esta tarefa toca na tabela). Vagas do pool
   // entram pelo nome da EXECUCAO (mais abaixo); aqui ficam so as tarefas comuns
   // e as vagas com dono conhecido.
@@ -374,13 +457,21 @@ static void amostrar(bool primeira)
     const int np = pool_pilhas(pp, 24);
     for (int i = 0; i < np; ++i) { anotar_pilha(pp[i].nome, pp[i].livre_min); }
   }
+}
 
+// CPU total (100 - IDLE) e o pico, em relacao a foto anterior.
+static void preencher_cpu(float idle, bool primeira, uint32_t agora, mon_foto_t& nova, const mon_foto_t& velha)
+{
   nova.cpu = 100.0f - idle;
   if (nova.cpu < 0) { nova.cpu = 0; }
   if (nova.cpu > 100) { nova.cpu = 100; }
   nova.cpu_pico = velha.cpu_pico; nova.cpu_pico_em = velha.cpu_pico_em;
   if (primeira || nova.cpu > nova.cpu_pico) { nova.cpu_pico = nova.cpu; nova.cpu_pico_em = agora; }
+}
 
+// RAM e PSRAM da foto nova, e o estado de memoria (nivel) que dai sai.
+static void preencher_memoria(bool primeira, uint32_t agora, mon_foto_t& nova, const mon_foto_t& velha)
+{
   if (primeira) {
     nova.ram.min_livre = nova.ram.min_bloco = UINT32_MAX;
     nova.psram.min_livre = nova.psram.min_bloco = UINT32_MAX;
@@ -391,36 +482,29 @@ static void amostrar(bool primeira)
     ler_mem(&nova.psram, &velha.psram, MALLOC_CAP_SPIRAM,   agora);
   }
 
+  avaliar_memoria(primeira);
+  nova.nivel = (uint8_t)tab5_memoria_nivel();
+}
+
+// Publica a foto nova (a que o app Tarefas le) e os historicos.
+static void publicar_foto(const mon_foto_t& nova)
+{
   xSemaphoreTake(s_mutex, portMAX_DELAY);
   s_foto = nova;
   s_tem_foto = true;
+  hist_tarefa_anotar(nova);
   s_h_cpu[s_h_i] = nova.cpu; s_h_ram[s_h_i] = nova.ram.livre; s_h_psram[s_h_i] = nova.psram.livre;
   s_h_i = (s_h_i + 1) % MON_HIST_N;
   if (s_h_n < MON_HIST_N) { ++s_h_n; }
   xSemaphoreGive(s_mutex);
+}
 
+// GATILHOS de RAM e de CPU total: novo minimo, queda brusca, CPU alta presa.
+static void vigiar_ram_e_cpu(bool primeira, uint32_t agora, const mon_foto_t& nova)
+{
   // ---- gatilhos -----------------------------------------------------------
   if (!primeira) {
     const mon_mem_t& r = nova.ram;
-    if (!s_ram_alerta && r.livre < RAM_BAIXA) {
-      s_ram_alerta = true;
-      evento("RAM baixa: %luK livres (maior bloco %luK)", (unsigned long)(r.livre / 1024), (unsigned long)(r.maior_bloco / 1024));
-    } else if (s_ram_alerta && r.livre > RAM_BAIXA + RAM_FOLGA) {
-      s_ram_alerta = false;
-      evento("RAM normalizada: %luK livres", (unsigned long)(r.livre / 1024));
-    }
-    if (!s_bloco_alerta && r.maior_bloco < BLOCO_BAIXO) {
-      s_bloco_alerta = true;
-      evento("RAM fragmentada: maior bloco %luK (livre %luK)", (unsigned long)(r.maior_bloco / 1024), (unsigned long)(r.livre / 1024));
-    } else if (s_bloco_alerta && r.maior_bloco > BLOCO_BAIXO + BLOCO_FOLGA) {
-      s_bloco_alerta = false;
-    }
-    if (!s_psram_alerta && nova.psram.livre < PSRAM_BAIXA) {
-      s_psram_alerta = true;
-      evento("PSRAM baixa: %luK livres", (unsigned long)(nova.psram.livre / 1024));
-    } else if (s_psram_alerta && nova.psram.livre > PSRAM_BAIXA + PSRAM_FOLGA) {
-      s_psram_alerta = false;
-    }
     if (agora >= ACOMODAR_S && r.livre + NOVO_MIN_PASSO <= s_ram_recorde_avisado) {
       if (s_ram_recorde_avisado != UINT32_MAX) {
         evento("novo minimo de RAM: %luK livres", (unsigned long)(r.livre / 1024));
@@ -442,7 +526,11 @@ static void amostrar(bool primeira)
     }
   }
   s_ram_anterior = nova.ram.livre;
+}
 
+// O FRAME AZUL VIRA EVENTO: cada aumento de underrun do painel.
+static void vigiar_underruns(bool primeira)
+{
   // O FRAME AZUL VIRA EVENTO. O vigia de underrun
   // (hal/tab5_quadro) conta cada vez que o painel ficou sem dados; aqui cada
   // aumento vira evento com o APP QUE ESTAVA ABERTO - a piscada azul deixa de
@@ -454,89 +542,101 @@ static void amostrar(bool primeira)
            app ? app : "a home");
   }
   s_underruns_ant = und;
+}
 
+// A INTERFACE PAROU? Usa o contador de voltas e o nome do passo (ETAPA).
+static void vigiar_interface_presa(void)
+{
   // A INTERFACE PAROU? (tela travada, sem toque, sem nada no log). O loop dela conta voltas e deixa o nome do passo em que esta
   // (kernel/core.cpp, ETAPA). Parado ha mais de 3 s: evento com o passo - uma
   // vez so, e outro quando voltar. O watchdog de tarefas pega o loop
   // BLOQUEADO; isto pega tambem o loop que parou de dar volta por outro motivo.
-  {
-    static bool     s_presa = false;
-    static uint32_t s_presa_desde = 0;
-    sistema_diag_t d;
-    sistema_diag_interface(&d);
-    // Em repouso o laco espera de proposito ate o prazo do contrato de
-    // economia (5-10 s, app.h): 3 s ali era alarme falso - e logo ao acordar,
-    // a ultima volta ainda e a de antes do sono.
-    const bool dormindo = d.repouso || (d.etapa && strncmp(d.etapa, "repouso", 7) == 0);
-    const uint32_t limite = dormindo ? 12000 : 3000;
-    if (!s_presa && d.voltas > 0 && d.ms_desde_volta > limite) {
-      s_presa = true;
-      s_presa_desde = d.voltas;
-      evento("INTERFACE PRESA ha %lus em: %s", (unsigned long)(d.ms_desde_volta / 1000), d.etapa);
-      evento("  com %s%s; dedo lido ha %lds", d.app ? d.app : "a home",
-             d.repouso ? " (repouso)" : "",
-             d.ms_desde_dedo == UINT32_MAX ? -1L : (long)(d.ms_desde_dedo / 1000));
-    } else if (s_presa && d.voltas != s_presa_desde) {
-      s_presa = false;
-      evento("interface voltou (parada em: %s)", d.etapa);
-    }
+  static bool     s_presa = false;
+  static uint32_t s_presa_desde = 0;
+  sistema_diag_t d;
+  sistema_diag_interface(&d);
+  // Em repouso o laco espera de proposito ate o prazo do contrato de
+  // economia (5-10 s, app.h): 3 s ali era alarme falso - e logo ao acordar,
+  // a ultima volta ainda e a de antes do sono.
+  const bool dormindo = d.repouso || (d.etapa && strncmp(d.etapa, "repouso", 7) == 0);
+  const uint32_t limite = dormindo ? 12000 : 3000;
+  if (!s_presa && d.voltas > 0 && d.ms_desde_volta > limite) {
+    s_presa = true;
+    s_presa_desde = d.voltas;
+    evento("INTERFACE PRESA ha %lus em: %s", (unsigned long)(d.ms_desde_volta / 1000), d.etapa);
+    evento("  com %s%s; dedo lido ha %lds", d.app ? d.app : "a home",
+           d.repouso ? " (repouso)" : "",
+           d.ms_desde_dedo == UINT32_MAX ? -1L : (long)(d.ms_desde_dedo / 1000));
+  } else if (s_presa && d.voltas != s_presa_desde) {
+    s_presa = false;
+    evento("interface voltou (parada em: %s)", d.etapa);
   }
+}
 
+// Os detectores que nao dependem do log do driver: frame atrasado e erro no DSI host.
+static void vigiar_quadro(bool primeira)
+{
   // Os detectores que nao dependem do log do driver (ver hal/tab5_quadro):
   // frame que atrasou (DMA religado tarde) e erro no DSI host.
-  {
-    uint32_t pior_us = 0, periodo_us = 0;
-    const uint32_t atr = tab5_quadro_atrasos(&pior_us, &periodo_us);
-    if (!primeira && atr > s_atrasos_ant) {
-      const char* app = sistema_app_atual();
-      evento("QUADRO ATRASADO (+%lu) pior %lu.%lums (normal %lu.%lums) com %s",
-             (unsigned long)(atr - s_atrasos_ant),
-             (unsigned long)(pior_us / 1000), (unsigned long)(pior_us % 1000 / 100),
-             (unsigned long)(periodo_us / 1000), (unsigned long)(periodo_us % 1000 / 100),
-             app ? app : "a home");
-      int nucleo = -1; char t0[16], t1[16];
-      tab5_quadro_atraso_quem(&nucleo, t0, t1);
-      evento("  atraso: ISR no nucleo %d; rodando c0=%s c1=%s; pc 0x%08lx", nucleo, t0, t1,
-             (unsigned long)tab5_quadro_atraso_pc());
-      // O QUE ACONTECEU PERTO: quanto tempo antes do atraso o cartao montou/
-      // desmontou de verdade e saiu o ultimo frame (e de que tamanho).
-      const int64_t t = tab5_quadro_atraso_quando();
-      int64_t mont = 0, desm = 0, qd = 0; uint32_t px = 0;
-      tab5_sd_ultimas_transicoes(&mont, &desm);
-      comp_ultimo_quadro(&qd, &px);
-      auto ms = [&](int64_t x) { return x ? (long)((t - x) / 1000) : -1L; };
-      evento("  em %ld.%03lds: sd +%ldms -%ldms, quadro %ldms antes (%luKpx)",
-             (long)(t / 1000000), (long)(t / 1000 % 1000), ms(mont), ms(desm), ms(qd),
-             (unsigned long)(px / 1000));
-      // OS MARCOS DOS 300 ms ANTERIORES (hal/tab5_marcos): trocas de clock da
-      // CPU (e com elas o reajuste do barramento da PSRAM), repouso, sondagem
-      // do Grove... Direto no log, e nao em evento(), porque a linha e longa.
-      tab5_marco_t m[12];
-      const int nm = tab5_marcos_entre(t - 300000, t + 2000, m, 12);
-      if (nm == 0) {
-        ESP_LOGW(TAG, "  marcos: nenhum nos 300 ms antes");
-      } else {
-        char linha[400];
-        int k = snprintf(linha, sizeof(linha), "  marcos:");
-        for (int i = 0; i < nm && k < (int)sizeof(linha) - 48; ++i) {
-          k += snprintf(linha + k, sizeof(linha) - k, " [%+ldms %s %ld]",
-                        (long)((m[i].us - t) / 1000), m[i].o_que, (long)m[i].valor);
-        }
-        ESP_LOGW(TAG, "%s", linha);
+  uint32_t pior_us = 0, periodo_us = 0;
+  const uint32_t atr = tab5_quadro_atrasos(&pior_us, &periodo_us);
+  if (!primeira && atr > s_atrasos_ant) {
+    const char* app = sistema_app_atual();
+    evento("QUADRO ATRASADO (+%lu) pior %lu.%lums (normal %lu.%lums) com %s",
+           (unsigned long)(atr - s_atrasos_ant),
+           (unsigned long)(pior_us / 1000), (unsigned long)(pior_us % 1000 / 100),
+           (unsigned long)(periodo_us / 1000), (unsigned long)(periodo_us % 1000 / 100),
+           app ? app : "a home");
+    int nucleo = -1; char t0[16], t1[16];
+    tab5_quadro_atraso_quem(&nucleo, t0, t1);
+    evento("  atraso: ISR no nucleo %d; rodando c0=%s c1=%s; pc 0x%08lx", nucleo, t0, t1,
+           (unsigned long)tab5_quadro_atraso_pc());
+    // O QUE ACONTECEU PERTO: quanto tempo antes do atraso o cartao montou/
+    // desmontou de verdade e saiu o ultimo frame (e de que tamanho).
+    const int64_t t = tab5_quadro_atraso_quando();
+    int64_t mont = 0, desm = 0, qd = 0; uint32_t px = 0;
+    tab5_sd_ultimas_transicoes(&mont, &desm);
+    comp_ultimo_quadro(&qd, &px);
+    auto ms = [&](int64_t x) { return x ? (long)((t - x) / 1000) : -1L; };
+    evento("  em %ld.%03lds: sd +%ldms -%ldms, quadro %ldms antes (%luKpx)",
+           (long)(t / 1000000), (long)(t / 1000 % 1000), ms(mont), ms(desm), ms(qd),
+           (unsigned long)(px / 1000));
+    // OS MARCOS DOS 300 ms ANTERIORES (hal/tab5_marcos): trocas de clock da
+    // CPU (e com elas o reajuste do barramento da PSRAM), repouso, sondagem
+    // do Grove... Direto no log, e nao em evento(), porque a linha e longa.
+    tab5_marco_t m[12];
+    const int nm = tab5_marcos_entre(t - 300000, t + 2000, m, 12);
+    if (nm == 0) {
+      ESP_LOGW(TAG, "  marcos: nenhum nos 300 ms antes");
+    } else {
+      char linha[400];
+      int k = snprintf(linha, sizeof(linha), "  marcos:");
+      for (int i = 0; i < nm && k < (int)sizeof(linha) - 48; ++i) {
+        k += snprintf(linha + k, sizeof(linha) - k, " [%+ldms %s %ld]",
+                      (long)((m[i].us - t) / 1000), m[i].o_que, (long)m[i].valor);
       }
+      ESP_LOGW(TAG, "%s", linha);
     }
-    s_atrasos_ant = atr;
-
-    uint32_t st0 = 0, st1 = 0;
-    const uint32_t err = tab5_quadro_erros_dsi(&st0, &st1);
-    if (!primeira && err > s_dsi_erros_ant) {
-      const char* app = sistema_app_atual();
-      evento("DSI host: erro st0=%08lx st1=%08lx (+%lu quadros) com %s",
-             (unsigned long)st0, (unsigned long)st1, (unsigned long)(err - s_dsi_erros_ant),
-             app ? app : "a home");
-    }
-    s_dsi_erros_ant = err;
   }
+  s_atrasos_ant = atr;
+
+  uint32_t st0 = 0, st1 = 0;
+  const uint32_t err = tab5_quadro_erros_dsi(&st0, &st1);
+  if (!primeira && err > s_dsi_erros_ant) {
+    const char* app = sistema_app_atual();
+    evento("DSI host: erro st0=%08lx st1=%08lx (+%lu quadros) com %s",
+           (unsigned long)st0, (unsigned long)st1, (unsigned long)(err - s_dsi_erros_ant),
+           app ? app : "a home");
+  }
+  s_dsi_erros_ant = err;
+}
+
+// Por tarefa: CPU presa em alta, stack no fim, nascimento e fim.
+static void vigiar_tarefas(const foto_bruta_t& m, bool primeira, const mon_foto_t& velha)
+{
+  const UBaseType_t n = m.n;
+  const uint64_t total = m.total;
+  const uint64_t* deltas = m.deltas;
 
   // Por tarefa: CPU presa em alta, stack no fim, nascimento. O estado anterior
   // de cada uma e reconstruido aqui - as que sumiram ficam de fora.
@@ -551,7 +651,10 @@ static void amostrar(bool primeira)
     b.alerta_cpu   = a ? a->alerta_cpu : false;
     b.alerta_pilha = a ? a->alerta_pilha : false;
 
-    if (!a && !primeira && !efemera(nome)) { evento("tarefa nova: %s", nome); }
+    if (!a && !primeira) {
+      if (do_ciclo_do_c6(nome))  { ++s_ciclo_c6_tarefas; }
+      else if (!efemera(nome))   { evento("tarefa nova: %s", nome); }
+    }
 
     const float pct = total ? (100.0f * (float)deltas[i] / (float)total) : 0.0f;
     if (strncmp(nome, "IDLE", 4) != 0) {
@@ -578,45 +681,52 @@ static void amostrar(bool primeira)
       if (!viva) {
         const char* nome = "?";
         for (int j = 0; j < velha.n; ++j) { if (velha.t[j].numero == s_ant[k].numero) { nome = velha.t[j].nome; } }
-        if (!efemera(nome)) { evento("tarefa encerrada: %s", nome); }
+        if (do_ciclo_do_c6(nome))  { ++s_ciclo_c6_tarefas; }
+        else if (!efemera(nome))   { evento("tarefa encerrada: %s", nome); }
       }
     }
   }
   memcpy(s_ant, novo_ant, sizeof(anterior_t) * n);
   s_n_ant = (int)n;
+}
 
+// MEMORIA DO MINUTO: a fragmentacao vira numero (arquivo 'memoria').
+static void gravar_memoria_minuto(uint32_t agora, const mon_foto_t& nova)
+{
   // ---- memoria do minuto: a fragmentacao vira numero ----------------------
   // frag % = 1 - (maior bloco / livre): 0 = tudo num pedaco so; quanto maior,
   // mais picado esta o heap interno. 'blocos' = pedacos livres separados.
-  {
-    multi_heap_info_t hi;
-    heap_caps_get_info(&hi, MALLOC_CAP_INTERNAL);
-    pool_estado_t pe;
-    pool_estado(&pe);
-    const uint32_t livre = (uint32_t)hi.total_free_bytes;
-    const float frag = livre ? 100.0f * (1.0f - (float)hi.largest_free_block / (float)livre) : 0.0f;
-    if (livre < s_mm_ram_min)                      { s_mm_ram_min = livre; }
-    if (hi.largest_free_block < s_mm_bloco_min)    { s_mm_bloco_min = (uint32_t)hi.largest_free_block; }
-    if (nova.psram.livre < s_mm_psram_min)         { s_mm_psram_min = nova.psram.livre; }
-    if (hi.free_blocks > s_mm_blocos_max)          { s_mm_blocos_max = (uint32_t)hi.free_blocks; }
-    if (frag > s_mm_frag_max)                      { s_mm_frag_max = frag; }
-    if ((uint32_t)pe.ocupadas > s_mm_ocupadas_max) { s_mm_ocupadas_max = (uint32_t)pe.ocupadas; }
-    if (++s_mm_amostras >= 60) {
-      char h[12], linha[112];
-      hora_texto(h, sizeof(h));
-      snprintf(linha, sizeof(linha), "%s,%lu,%lu,%lu,%lu,%.0f,%lu,%lu,%lu\n", h, (unsigned long)agora,
-               (unsigned long)(s_mm_ram_min / 1024), (unsigned long)(s_mm_bloco_min / 1024),
-               (unsigned long)s_mm_blocos_max, (double)s_mm_frag_max,
-               (unsigned long)(s_mm_psram_min / 1024), (unsigned long)s_mm_ocupadas_max,
-               (unsigned long)pe.dinamicas);
-      anexar("memoria",
-             "hora,uptime_s,ram_livre_min_kb,maior_bloco_min_kb,blocos_livres_max,frag_max_pct,psram_livre_min_kb,vagas_ocupadas_max,vagas_dinamicas\n",
-             linha, 1, sizeof(linha));
-      s_mm_ram_min = s_mm_bloco_min = s_mm_psram_min = UINT32_MAX;
-      s_mm_blocos_max = s_mm_ocupadas_max = 0; s_mm_frag_max = 0; s_mm_amostras = 0;
-    }
+  multi_heap_info_t hi;
+  heap_caps_get_info(&hi, MALLOC_CAP_INTERNAL);
+  pool_estado_t pe;
+  pool_estado(&pe);
+  const uint32_t livre = (uint32_t)hi.total_free_bytes;
+  const float frag = livre ? 100.0f * (1.0f - (float)hi.largest_free_block / (float)livre) : 0.0f;
+  if (livre < s_mm_ram_min)                      { s_mm_ram_min = livre; }
+  if (hi.largest_free_block < s_mm_bloco_min)    { s_mm_bloco_min = (uint32_t)hi.largest_free_block; }
+  if (nova.psram.livre < s_mm_psram_min)         { s_mm_psram_min = nova.psram.livre; }
+  if (hi.free_blocks > s_mm_blocos_max)          { s_mm_blocos_max = (uint32_t)hi.free_blocks; }
+  if (frag > s_mm_frag_max)                      { s_mm_frag_max = frag; }
+  if ((uint32_t)pe.ocupadas > s_mm_ocupadas_max) { s_mm_ocupadas_max = (uint32_t)pe.ocupadas; }
+  if (++s_mm_amostras >= 60) {
+    char h[12], linha[112];
+    hora_texto(h, sizeof(h));
+    snprintf(linha, sizeof(linha), "%s,%lu,%lu,%lu,%lu,%.0f,%lu,%lu,%lu\n", h, (unsigned long)agora,
+             (unsigned long)(s_mm_ram_min / 1024), (unsigned long)(s_mm_bloco_min / 1024),
+             (unsigned long)s_mm_blocos_max, (double)s_mm_frag_max,
+             (unsigned long)(s_mm_psram_min / 1024), (unsigned long)s_mm_ocupadas_max,
+             (unsigned long)pe.dinamicas);
+    anexar("memoria",
+           "hora,uptime_s,ram_livre_min_kb,maior_bloco_min_kb,blocos_livres_max,frag_max_pct,psram_livre_min_kb,vagas_ocupadas_max,vagas_dinamicas\n",
+           linha, 1, sizeof(linha));
+    s_mm_ram_min = s_mm_bloco_min = s_mm_psram_min = UINT32_MAX;
+    s_mm_blocos_max = s_mm_ocupadas_max = 0; s_mm_frag_max = 0; s_mm_amostras = 0;
   }
+}
 
+// QUADROS DO MINUTO: o custo da interface (arquivo 'quadros2').
+static void gravar_quadros_minuto(uint32_t agora)
+{
   // ---- quadros do minuto: o custo da interface ----------------------------
   // So grava minuto que TEVE quadro: tela parada nao gasta escrita no cartao.
   // MB de copia = leitura + escrita na PSRAM (x4 por pixel); desenhado = so
@@ -654,8 +764,11 @@ static void amostrar(bool primeira)
     }
     s_qd_ant = a;
   }
+}
 
-  // ---- resumo do minuto ---------------------------------------------------
+// RESUMO DO MINUTO (arquivo 'resumo').
+static void gravar_resumo_minuto(uint32_t agora, const mon_foto_t& nova)
+{
   if (nova.cpu > s_min_cpu_max)          { s_min_cpu_max = nova.cpu; }
   if (nova.ram.livre < s_min_ram)        { s_min_ram = nova.ram.livre; }
   if (nova.psram.livre < s_min_psram)    { s_min_psram = nova.psram.livre; }
@@ -670,7 +783,11 @@ static void amostrar(bool primeira)
            linha, 1, sizeof(linha));
     s_min_cpu_max = 0; s_min_ram = s_min_psram = s_min_bloco = UINT32_MAX; s_min_amostras = 0;
   }
+}
 
+// PILHA MINIMA por tarefa, a cada PILHAS_PERIODO (arquivo 'pilhas').
+static void gravar_pilhas(uint32_t agora)
+{
   // Pilha minima por tarefa: uma linha a cada 10 min, "nome=livreB" separados
   // por ';'. O arquivo e curto (144 linhas/dia) e da para comparar com o
   // tamanho declarado de cada tarefa.
@@ -686,7 +803,11 @@ static void amostrar(bool primeira)
     snprintf(s_pilha_linha + o, sizeof(s_pilha_linha) - o, "\n");
     anexar("pilhas", "hora,uptime_s,tarefa=pilha_livre_min_bytes\n", s_pilha_linha, 1, sizeof(s_pilha_linha));
   }
+}
 
+// EVENTOS PENDENTES vao ao cartao de uma vez.
+static void gravar_eventos(void)
+{
   // Eventos pendentes vao ao cartao de uma vez.
   if (s_n_pend > 0) {
     anexar("eventos", "hora,uptime_s,evento\n", &s_pend[0][0], s_n_pend, sizeof(s_pend[0]));
@@ -694,25 +815,74 @@ static void amostrar(bool primeira)
   }
 }
 
+static void amostrar(bool primeira)
+{
+  const uint32_t agora = uptime_s();
+  foto_bruta_t m;
+  if (!tirar_foto(m)) { return; }
+  calcular_deltas(m);
+
+  // Estaticas: ~1,7KB cada, e so esta tarefa as usa - na stack, junto do
+  // fprintf do cartao, apertariam os 6KB dela.
+  EXT_RAM_BSS_ATTR static mon_foto_t nova, velha;
+  memset(&nova, 0, sizeof(nova));
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  velha = s_foto;
+  xSemaphoreGive(s_mutex);
+
+  const float idle = preencher_tarefas(m, agora, nova, velha);
+  anotar_pilhas_minimas(nova);
+  preencher_cpu(idle, primeira, agora, nova, velha);
+  preencher_memoria(primeira, agora, nova, velha);
+
+  publicar_foto(nova);
+
+  // ---- gatilhos -----------------------------------------------------------
+  vigiar_ram_e_cpu(primeira, agora, nova);
+  vigiar_underruns(primeira);
+  vigiar_interface_presa();
+  vigiar_quadro(primeira);
+  vigiar_tarefas(m, primeira, velha);
+
+  // ---- gravacao no cartao -------------------------------------------------
+  gravar_memoria_minuto(agora, nova);
+  gravar_quadros_minuto(agora);
+  gravar_resumo_minuto(agora, nova);
+  gravar_pilhas(agora);
+  gravar_eventos();
+}
+
 static volatile bool s_zerar_pedido = false;
+static volatile UBaseType_t s_zerar_tarefa = 0;   // pedido de zerar o pico de UMA tarefa (0 = nenhum)
 static void zerar_agora(void);
+static void zerar_tarefa_agora(UBaseType_t numero);
+
+static TaskHandle_t s_tarefa = nullptr;   // para o tab5_monitor_pedir_amostra acordar o laco
 
 static void vTaskMonitor(void*)
 {
   amostrar(true);
-  TickType_t marca = xTaskGetTickCount();
   for (;;) {
-    // TELA APAGADA: uma amostra a cada 10 s, e a tarefa DORME os 10 s - antes
-    // ela acordava todo segundo so para pular nove (cada acordada tira o P4
-    // do sono leve). A foto das tarefas e uma secao critica (~1 ms, a pilha
-    // de cada tarefa lida byte a byte) e ninguem olha o app Tarefas no
-    // escuro; os alarmes de RAM/CPU chegam ate 10 s depois. Ao acordar, volta
-    // a 1 s na proxima volta - ate 10 s depois (a CPU de cada janela vem de
-    // deltas, vale para qualquer intervalo).
-    vTaskDelayUntil(&marca, pdMS_TO_TICKS(tab5_power_em_repouso() ? 10000 : 1000));
+    // Tela acesa: uma amostra por segundo. TELA APAGADA: dorme 10 s seguidos -
+    // a foto das tarefas e uma secao critica (~1 ms), ninguem olha o app
+    // Tarefas no escuro, e acordar todo segundo custaria sono leve (bateria).
+    // Quem precisa de foto nova na hora (o app Tarefas ao abrir) chama
+    // tab5_monitor_pedir_amostra(), que acorda o laco antes do prazo. A CPU de
+    // cada janela vem de deltas, entao vale para qualquer intervalo.
+    // Em repouso, na batida comum de 10 s (hal/tab5_batida.hpp): acorda junto
+    // com o cartao, o Wi-Fi e a interface.
+    const TickType_t espera = tab5_power_em_repouso() ? tab5_batida_falta_ticks(10000)
+                                                      : pdMS_TO_TICKS(1000);
+    ulTaskNotifyTake(pdTRUE, espera);
     if (s_zerar_pedido) { s_zerar_pedido = false; zerar_agora(); }
+    if (s_zerar_tarefa) { const UBaseType_t n = s_zerar_tarefa; s_zerar_tarefa = 0; zerar_tarefa_agora(n); }
     amostrar(false);
   }
+}
+
+void tab5_monitor_pedir_amostra(void)
+{
+  if (s_tarefa) { xTaskNotifyGive(s_tarefa); }
 }
 
 // ---------------------------------------------------------------------------
@@ -725,13 +895,18 @@ void tab5_monitor_iniciar(void)
   ESP_LOGE(TAG, "CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS desligado - sem CPU por tarefa");
 #endif
   s_mutex  = xSemaphoreCreateMutex();
+  tab5_memoria_iniciar();   // callback de malloc falho (so conta; o monitor le)
   // Na PSRAM: so a tarefa do monitor le isto, e o uxTaskGetSystemState
   // suspende o escalonador, nao desliga o cache.
   s_status = (TaskStatus_t*)heap_caps_malloc(MON_MAX_TAREFAS * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM);
+  // Historico por tarefa (~4,2 KB), tambem na PSRAM. Sem ele o resto funciona.
+  s_ht = (hist_tarefa_t*)heap_caps_calloc(1, sizeof(hist_tarefa_t), MALLOC_CAP_SPIRAM);
+  if (!s_ht) { ESP_LOGW(TAG, "sem memoria para o historico por tarefa"); }
   if (!s_mutex || !s_status) { ESP_LOGE(TAG, "sem memoria"); return; }
   {
     TaskHandle_t h = nullptr;
     xTaskCreatePinnedToCore(vTaskMonitor, "monitor", 6144, nullptr, 1, &h, tskNO_AFFINITY);
+    s_tarefa = h;
     tab5_dono_registrar(h, DONO_SERVICO, "Monitor");   // ver hal/tab5_donos.hpp
   }
 }
@@ -780,6 +955,44 @@ uint32_t tab5_monitor_total_eventos(void) { return s_ev_total; }
 // comeco da proxima amostra - o estado dos gatilhos e a queue do cartao sao
 // dela, e mexer neles de outra tarefa seria corrida.
 void tab5_monitor_zerar_picos(void) { s_zerar_pedido = true; }
+
+int tab5_monitor_hist_tarefa(UBaseType_t numero, float* pct, int max)
+{
+  if (!s_mutex || !s_ht || !pct || max <= 0) { return 0; }
+  int n = 0;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  for (int v = 0; v < MON_MAX_TAREFAS; ++v) {
+    if (!s_ht->usada[v] || s_ht->numero[v] != numero) { continue; }
+    n = (s_ht->n[v] < max) ? s_ht->n[v] : max;
+    const int inicio = (s_ht_i - n + MON_HIST_TAREFA_N) % MON_HIST_TAREFA_N;
+    for (int k = 0; k < n; ++k) {
+      pct[k] = s_ht->dados[v][(inicio + k) % MON_HIST_TAREFA_N] / 2.0f;
+    }
+    break;
+  }
+  xSemaphoreGive(s_mutex);
+  return n;
+}
+
+// Como em tab5_monitor_zerar_picos: so ANOTA o pedido; quem zera e a tarefa do
+// monitor, entre duas amostras. Mexer em s_foto daqui seria corrida com o
+// amostrar (ele copia a foto velha e depois grava a nova por cima).
+void tab5_monitor_zerar_pico_tarefa(UBaseType_t numero)
+{
+  s_zerar_tarefa = numero;
+  tab5_monitor_pedir_amostra();   // ja na proxima volta
+}
+
+// Roda na tarefa do monitor. A foto guarda o pico; a proxima amostra parte dela.
+static void zerar_tarefa_agora(UBaseType_t numero)
+{
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  const uint32_t agora = uptime_s();
+  for (int i = 0; i < s_foto.n; ++i) {
+    if (s_foto.t[i].numero == numero) { s_foto.t[i].pct_pico = s_foto.t[i].pct; s_foto.t[i].pct_pico_em = agora; }
+  }
+  xSemaphoreGive(s_mutex);
+}
 
 bool tab5_monitor_programa(uint32_t* usado, uint32_t* total)
 {

@@ -299,6 +299,7 @@ void guardar_msg(uint32_t de, uint32_t para, uint8_t canal, const char* txt,
   if (ci >= 0) {
     if (!minha) { s_conv[ci].nao_lidas++; }
     s_conv[ci].ultima_em = quando;
+    anotar_ultima(ci, &s_msgs[0]);
     // Sobe para o topo das diretas. Canal tem lugar fixo (pelo indice).
     if (!difusao) { s_conv_seq[ci] = ++s_seq; ++s_conv_ver; }
     gravar_msg(ci, &s_msgs[0]);

@@ -2,6 +2,7 @@
 #include "idioma.h"
 #include "tab5_tela.hpp"
 #include "tab5_ui.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_por
 #include "tab5_tema.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -93,15 +94,7 @@ int tecvirt_altura(const area_t& a)
 // ---------------------------------------------------------------------------
 int tecvirt_utf8(int cp, char out[4])
 {
-  if (cp < 0x80)    { out[0] = (char)cp; return 1; }
-  if (cp < 0x800)   { out[0] = (char)(0xC0 | (cp >> 6)); out[1] = (char)(0x80 | (cp & 0x3F)); return 2; }
-  if (cp < 0x10000) {
-    out[0] = (char)(0xE0 | (cp >> 12)); out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[2] = (char)(0x80 | (cp & 0x3F)); return 3;
-  }
-  out[0] = (char)(0xF0 | (cp >> 18)); out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-  out[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[3] = (char)(0x80 | (cp & 0x3F));
-  return 4;
+  return tab5_utf8_por((uint32_t)cp, out);
 }
 
 // O codepoint da coluna 'col' de uma fileira (UTF-8). 0 = fora dela.
@@ -545,10 +538,7 @@ bool tecvirt_editar(char* buf, size_t cap, int acao)
 {
   size_t n = strlen(buf);
   if (acao == TECVIRT_APAGAR) {
-    while (n > 0) {
-      const unsigned char b = (unsigned char)buf[--n];
-      if ((b & 0xC0) != 0x80) { break; }   // continuacao de UTF-8: tira o caractere inteiro
-    }
+    n = (size_t)tab5_utf8_anterior(buf, (int)n);   // tira o caractere inteiro (UTF-8)
     buf[n] = 0;
     return true;
   }

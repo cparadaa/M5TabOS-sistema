@@ -53,8 +53,8 @@ static volatile bool       s_pin_pedido = false;
 // aparelhos sem tela, ou o que se configurou) e PIN ALEATORIO, que o no mostra
 // na tela A CADA pareamento - um PIN salvo nunca acerta esse. Por isso: a
 // primeira tentativa usa o PIN de Ajustes; se o no recusar, a proxima e
-// INTERATIVA - o pedido fica esperando (o pareamento da ~30 s) e Ajustes >
-// Meshtastic abre o teclado para digitar o que o no esta mostrando.
+// INTERATIVA - o pedido fica esperando (o pareamento da ~30 s) e o app Mesh
+// (Configurar > Via) abre o teclado para digitar o que o no esta mostrando.
 static volatile bool       s_pin_interativo = false;   // a proxima vez, pergunta
 static volatile bool       s_pin_esperando = false;    // ha um pedido esperando o PIN agora
 static volatile uint16_t   s_pin_conn = 0;
@@ -128,11 +128,11 @@ static int ao_gap(struct ble_gap_event* ev, void*)
           s_pin_esperando = true;
           estado("digite o PIN que o nó mostra");
           if (s_notif >= 0) { notif_publicar(s_notif, 1, NOTIF_ATENCAO, tr("PIN do Meshtastic")); }
-          ESP_LOGI(TAG, "o no pediu o PIN - esperando o usuario (Ajustes > Meshtastic)");
+          ESP_LOGI(TAG, "o no pediu o PIN - esperando o usuario (Mesh > Configurar > Via)");
           break;
         }
         io.passkey = ajustes_mesh_pin();
-        ESP_LOGI(TAG, "o no pediu o PIN - usando o de Ajustes");
+        ESP_LOGI(TAG, "o no pediu o PIN - usando o PIN salvo (Mesh > Configurar > Via)");
       } else if (io.action == BLE_SM_IOACT_NUMCMP) {
         io.numcmp_accept = 1;
       }
@@ -376,7 +376,7 @@ static int conectar(const ble_addr_t* alvo)
       // PIN errado (ou o prazo venceu). Nao repete sozinho: cada tentativa
       // incomoda o no e gera um PIN novo nele. A proxima pergunta o PIN na
       // hora, e so comeca quando o usuario pedir (mesh_ble_tentar_de_novo, que
-      // o ENVIAR do PIN em Ajustes > Meshtastic chama).
+      // o ENVIAR do PIN em Mesh > Configurar > Via chama).
       ESP_LOGW(TAG, "pareamento recusado (%d) - PIN errado ou prazo vencido", rc);
       estado("PIN recusado - toque no nó para tentar");
       s_pin_interativo = true;

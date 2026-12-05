@@ -91,7 +91,33 @@ static int e_janela(bvm* vm)       { tab5_espnow_janela(be_top(vm) < 1 || be_tob
 static int e_nao_lidas(bvm* vm)    { be_pushint(vm, tab5_espnow_nao_lidas()); be_return(vm); }
 static int e_marcar_lidas(bvm* vm) { tab5_espnow_marcar_lidas(); be_return_nil(vm); }
 
-// msg(i) - {texto, minha, quando, de, envio, espressif}: 0 = a mais antiga
+// ronda() - escuta os outros canais agora; visita_possivel() - da para fazer
+// isso sem soltar o Wi-Fi? (conectado, C6 v4, sem canal fixo)
+static int e_ronda(bvm* vm)          { be_pushbool(vm, tab5_espnow_ronda()); be_return(vm); }
+static int e_visita_possivel(bvm* vm) { be_pushbool(vm, tab5_espnow_visita_possivel()); be_return(vm); }
+// pares() - [{mac, canal, rssi, ms}...]: os aparelhos ouvidos e em que canal.
+static int e_pares(bvm* vm)
+{
+  lista_nova(vm);
+  for (int i = 0; i < tab5_espnow_vistos(); ++i) {
+    espnow_par_t p;
+    if (!tab5_espnow_par(i, &p)) { continue; }
+    char mac[18];
+    mac_txt(p.mac, mac);
+    mapa_novo(vm);
+    m_txt(vm, "mac", mac);
+    m_int(vm, "canal", p.canal);
+    m_int(vm, "rssi", p.rssi);
+    m_int(vm, "ms", (int)p.ms_desde);
+    fim(vm);
+    be_data_push(vm, -2);
+    be_pop(vm, 1);
+  }
+  fim(vm);
+  be_return(vm);
+}
+
+// msg(i) - {texto, minha, quando, de, envio, espressif, canal, rssi}: 0 = a mais antiga
 // guardada, n()-1 a ultima. envio (as minhas): 1 saindo, 2 saiu pela antena
 // (difusao nao tem confirmacao de quem recebeu), 3 falhou.
 static int e_msg(bvm* vm)
@@ -107,6 +133,8 @@ static int e_msg(bvm* vm)
   m_txt(vm, "de", mac);
   m_int(vm, "envio", m.envio);
   m_bool(vm, "espressif", m.espressif);
+  m_int(vm, "canal", m.canal);   // 0 = nao sabido
+  m_int(vm, "rssi", m.rssi);     // dBm; 0 = nao sabido
   fim(vm);
   be_return(vm);
 }
@@ -208,7 +236,8 @@ const membro_t BERRY_MOD_ESPNOW[] = {
   { "total", e_total }, { "canal", e_canal }, { "estado", e_estado }, { "mac", e_mac },
   { "vistos", e_vistos }, { "ultimo", e_ultimo }, { "canal_fixo", e_canal_fixo },
   { "fixar_canal", e_fixar_canal }, { "janela", e_janela }, { "nao_lidas", e_nao_lidas },
-  { "marcar_lidas", e_marcar_lidas },
+  { "marcar_lidas", e_marcar_lidas }, { "ronda", e_ronda },
+  { "visita_possivel", e_visita_possivel }, { "pares", e_pares },
   { nullptr },
 };
 

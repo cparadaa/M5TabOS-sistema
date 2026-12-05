@@ -53,8 +53,12 @@ const char* mesh_mqtt_descricao(void);
 // mesma identidade pelos dois caminhos) e os nomes que vao no NodeInfo.
 void mesh_mqtt_definir_no(uint32_t num, const char* curto, const char* longo);
 
-// OS SERVIDORES QUE A PESSOA PODE ESCOLHER para o modo internet (Ajustes >
-// Meshtastic, a pagina "No" do app Mesh e o assistente de boas-vindas). E a
+// Chamada pela tarefa do servico a cada volta com o cliente de pe: refaz as
+// assinaturas quando um canal mudou depois da conexao (ver s_reassinar).
+void mesh_mqtt_tique(void);
+
+// OS SERVIDORES QUE A PESSOA PODE ESCOLHER para o modo internet (app Mesh, Configurar >
+// Servidores MQTT, e o assistente de boas-vindas). E a
 // LISTA DELA, guardada nos ajustes: adiciona, edita e apaga - nada de lista
 // fixa no codigo. O indice e o mesmo de ajustes_mqtt_servidor(): 0 =
 // automatico (o do no, ou o brasileiro), 1..n-1 = os salvos. Escolher um
@@ -76,8 +80,8 @@ int         mesh_mqtt_salvar_servidor(int i, const mesh_mqtt_servidor_t* s);
 // Apaga o i (1..n-1). Se era o escolhido, a escolha volta ao automatico.
 void        mesh_mqtt_apagar_servidor(int i);
 
-// AS OPERACOES DA PESSOA SOBRE O SERVIDOR (os apps - Ajustes e a pagina "No"
-// do Mesh - so desenham e chamam estas; a regra e uma so).
+// AS OPERACOES DA PESSOA SOBRE O SERVIDOR (o app Mesh, Configurar > Servidores
+// MQTT, so desenha e chama estas; a regra e uma so).
 // Escolher o servidor (0 = automatico, 1..n-1) e reiniciar o servico do Mesh:
 // o cliente MQTT reconecta no novo.
 void        mesh_mqtt_usar_servidor(uint8_t escolha);

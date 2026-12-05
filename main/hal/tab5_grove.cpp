@@ -1,6 +1,8 @@
 #include "tab5_grove.hpp"
-#include "idioma.h"
+#include "tab5_traduzivel.h"
 #include "tab5_marcos.hpp"
+#include "tab5_mutex.hpp"
+#include "tab5_uso.hpp"    // tab5_uso_declarar: segura o sono leve enquanto a UART recebe
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -19,9 +21,6 @@ static const char *TAG = "grove";
 #define GROVE_RX     54
 #define GROVE_TX     53
 
-// Tempo para o modulo subir depois de receber energia. O C6L tem um ESP32-C6
-// que boota o Meshtastic inteiro; 1,2s e folgado para ele chegar ao ponto de
-// responder. Curto demais aqui faz o C6L parecer ausente.
 // Tempo para o modulo subir DEPOIS de receber energia.
 //
 // 1,2s bastava para um GPS, que comeca a falar quase na hora. NAO basta para o
@@ -39,6 +38,9 @@ static const char *TAG = "grove";
 
 static grove_tipo_t s_tipo = GROVE_NADA;
 static grove_dono_t s_dono = GROVE_DONO_NINGUEM;
+// Protege s_dono (e o "abrindo" da UART). Secoes curtas, sem log nem E/S dentro,
+// e nunca se pega outra trava com esta presa: nao ha como dar deadlock.
+static Trava s_dono_trava;
 
 const char* grove_dono_nome(grove_dono_t d)
 {
@@ -49,16 +51,34 @@ const char* grove_dono_nome(grove_dono_t d)
   }
 }
 
-grove_dono_t tab5_grove_dono(void) { return s_dono; }
+grove_dono_t tab5_grove_dono(void)
+{
+  Trava::Guarda g(s_dono_trava);
+  return s_dono;
+}
+
+// Toma a posse. Chamar COM s_dono_trava presa. Devolve o dono atual em
+// *atual (para o log, feito depois de soltar a trava).
+static bool tomar_travado(grove_dono_t quem, grove_dono_t* atual)
+{
+  *atual = s_dono;
+  if (s_dono != GROVE_DONO_NINGUEM && s_dono != quem) { return false; }
+  s_dono = quem;
+  return true;
+}
 
 bool tab5_grove_tomar(grove_dono_t quem)
 {
-  if (s_dono != GROVE_DONO_NINGUEM && s_dono != quem) {
+  grove_dono_t atual;
+  s_dono_trava.travar();
+  const bool ok = tomar_travado(quem, &atual);
+  s_dono_trava.destravar();
+
+  if (!ok) {
     ESP_LOGW(TAG, "Grove ja e do %s - %s nao pode assumir",
-             grove_dono_nome(s_dono), grove_dono_nome(quem));
+             grove_dono_nome(atual), grove_dono_nome(quem));
     return false;
   }
-  s_dono = quem;
   ESP_LOGI(TAG, "Grove agora e do %s", grove_dono_nome(quem));
   return true;
 }
@@ -67,9 +87,12 @@ void tab5_grove_soltar(grove_dono_t quem)
 {
   // So o dono solta. Sem esta guarda, um app que fechasse depois de ter
   // FALHADO em tomar liberaria o Grove de quem estava usando de verdade.
-  if (s_dono != quem) { return; }
-  s_dono = GROVE_DONO_NINGUEM;
-  ESP_LOGI(TAG, "Grove liberado por %s", grove_dono_nome(quem));
+  s_dono_trava.travar();
+  const bool era_dono = (s_dono == quem);
+  if (era_dono) { s_dono = GROVE_DONO_NINGUEM; }
+  s_dono_trava.destravar();
+
+  if (era_dono) { ESP_LOGI(TAG, "Grove liberado por %s", grove_dono_nome(quem)); }
 }
 
 const char* grove_nome(grove_tipo_t t)
@@ -84,6 +107,36 @@ const char* grove_nome(grove_tipo_t t)
 
 grove_tipo_t tab5_grove_tipo(void) { return s_tipo; }
 
+// Instala, configura e aponta a UART para os pinos do Grove. Sequencia unica
+// da sonda e das portas tab5_grove_uart_*. Em falha desfaz o que instalou
+// (o driver so e apagado se FOI esta chamada que o instalou) e zera *eventos.
+static bool instalar(int baud, int buf_rx, int buf_tx, int n_eventos, QueueHandle_t* eventos)
+{
+  uart_config_t cfg = { };
+  cfg.baud_rate = baud;
+  cfg.data_bits = UART_DATA_8_BITS;
+  cfg.parity    = UART_PARITY_DISABLE;
+  cfg.stop_bits = UART_STOP_BITS_1;
+  cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+  cfg.source_clk = UART_SCLK_DEFAULT;
+
+  tab5_marco("grove: UART a", baud);   // instala o driver - e a trava de PM dele
+  if (uart_driver_install(GROVE_UART, buf_rx, buf_tx, n_eventos, eventos, 0) != ESP_OK) {
+    if (eventos) { *eventos = nullptr; }
+    return false;
+  }
+  // Atencao a ordem: uart_set_pin recebe TX antes de RX.
+  if (uart_param_config(GROVE_UART, &cfg) != ESP_OK
+   || uart_set_pin(GROVE_UART, GROVE_TX, GROVE_RX,
+                   UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK)
+  {
+    uart_driver_delete(GROVE_UART);
+    if (eventos) { *eventos = nullptr; }   // a fila de eventos vai junto com o driver
+    return false;
+  }
+  return true;
+}
+
 static bool abrir(int baud)
 {
   // Cala o driver da UART durante a sonda.
@@ -96,26 +149,7 @@ static bool abrir(int baud)
   // aparecendo). E ruido conhecido, calado so aqui.
   esp_log_level_set("uart", ESP_LOG_ERROR);
 
-  uart_config_t cfg = { };
-  cfg.baud_rate = baud;
-  cfg.data_bits = UART_DATA_8_BITS;
-  cfg.parity    = UART_PARITY_DISABLE;
-  cfg.stop_bits = UART_STOP_BITS_1;
-  cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-  cfg.source_clk = UART_SCLK_DEFAULT;
-
-  tab5_marco("grove: UART a", baud);   // instala o driver - e a trava de PM dele
-  if (uart_driver_install(GROVE_UART, 2048, 512, 0, NULL, 0) != ESP_OK) {
-    esp_log_level_set("uart", ESP_LOG_WARN); return false;
-  }
-  if (uart_param_config(GROVE_UART, &cfg) != ESP_OK) {
-    uart_driver_delete(GROVE_UART); esp_log_level_set("uart", ESP_LOG_WARN); return false;
-  }
-  // Atencao a ordem: uart_set_pin recebe TX antes de RX.
-  if (uart_set_pin(GROVE_UART, GROVE_TX, GROVE_RX,
-                   UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK)
-  {
-    uart_driver_delete(GROVE_UART);
+  if (!instalar(baud, 2048, 512, 0, nullptr)) {
     esp_log_level_set("uart", ESP_LOG_WARN);
     return false;
   }
@@ -212,6 +246,13 @@ static bool sondar_gps(int* bytes_vistos)
 
 void tab5_grove_despejar(int baud, int ms)
 {
+  // Com dono, a UART e dele: sondar instalaria o driver por cima.
+  const grove_dono_t dono = tab5_grove_dono();
+  if (dono != GROVE_DONO_NINGUEM) {
+    printf("Grove em uso pelo %s - despejo pulado\n", grove_dono_nome(dono));
+    return;
+  }
+
   // PERGUNTA ANTES DE LIGAR - senao a resposta seria sempre "sim" (o proprio
   // tab5_power_grove(true) logo abaixo). Estado de hardware de verdade, nao
   // preferencia (ver o comentario em tab5_power_grove_ligado()).
@@ -247,6 +288,111 @@ void tab5_grove_despejar(int baud, int ms)
     printf("|\n");
   }
   printf("--- fim ---\n");
+}
+
+// ---------------------------------------------------------------------------
+// Portas da UART do Grove (contrato em tab5_grove.hpp)
+// ---------------------------------------------------------------------------
+// Quem tem a porta aberta (GROVE_DONO_NINGUEM = fechada). Escrito sob
+// s_uart_trava; lido sem trava pela leitura (um leitor so, a tarefa do dono).
+static volatile grove_dono_t s_uart_de = GROVE_DONO_NINGUEM;
+static bool s_uart_abrindo = false;   // abrir em curso (sob s_dono_trava)
+static Trava s_uart_trava;   // escrever x fechar: nunca escrever em driver apagado
+
+bool tab5_grove_uart_abrir(grove_dono_t quem, const char* recurso, int baud,
+                           int buf_rx, int buf_tx, int n_eventos,
+                           QueueHandle_t* eventos)
+{
+  if (eventos) { *eventos = nullptr; }
+  if (quem == GROVE_DONO_NINGUEM) { return false; }
+
+  // Checar "ja aberta" e tomar a posse numa secao so: dois chamadores juntos
+  // nao passam os dois. Ja aberta (ou abrindo), por este dono ou outro: nao
+  // instala por cima nem solta a posse de quem esta usando.
+  grove_dono_t atual;
+  s_dono_trava.travar();
+  const grove_dono_t aberta_por = s_uart_de;
+  const bool ocupada = (aberta_por != GROVE_DONO_NINGUEM) || s_uart_abrindo;
+  const bool tomou = !ocupada && tomar_travado(quem, &atual);
+  if (tomou) { s_uart_abrindo = true; }
+  s_dono_trava.destravar();
+
+  if (ocupada) {
+    ESP_LOGW(TAG, "UART do Grove ja aberta por %s", grove_dono_nome(aberta_por));
+    return false;
+  }
+  if (!tomou) {
+    ESP_LOGW(TAG, "Grove ja e do %s - %s nao pode assumir",
+             grove_dono_nome(atual), grove_dono_nome(quem));
+    return false;
+  }
+  ESP_LOGI(TAG, "Grove agora e do %s", grove_dono_nome(quem));
+
+  // Reserva antiga do Ex_I2C: ver o comentario em abrir().
+  esp_log_level_set("uart", ESP_LOG_ERROR);
+  const bool ok = instalar(baud, buf_rx, buf_tx, n_eventos, eventos);
+  esp_log_level_set("uart", ESP_LOG_WARN);
+  if (!ok) {
+    ESP_LOGE(TAG, "nao consegui abrir a UART do Grove");
+    s_dono_trava.travar(); s_uart_abrindo = false; s_dono_trava.destravar();
+    tab5_grove_soltar(quem);
+    return false;
+  }
+
+  // A UART NAO RECEBE COM O P4 EM SONO LEVE: segura o sono leve enquanto aberta
+  // (a frequencia ainda desce). Se nao der, abre mesmo assim: o Mesh e
+  // prioridade e a UART funciona com a tela acesa.
+  if (!tab5_uso_declarar(TAB5_USO_SERIAL_GROVE, recurso, true)) {
+    ESP_LOGW(TAG, "sono leve NAO preso: a recepcao pode falhar com a tela apagada");
+  }
+  s_uart_trava.travar(); s_uart_de = quem; s_uart_trava.destravar();
+  s_dono_trava.travar(); s_uart_abrindo = false; s_dono_trava.destravar();
+  ESP_LOGI(TAG, "UART do Grove aberta por %s: %d baud, RX=%d TX=%d",
+           grove_dono_nome(quem), baud, GROVE_RX, GROVE_TX);
+  return true;
+}
+
+void tab5_grove_uart_fechar(grove_dono_t quem, const char* recurso)
+{
+  if (quem == GROVE_DONO_NINGUEM || s_uart_de != quem) { return; }
+
+  // Fecha a porta para os escritores ANTES de apagar o driver: quem estiver em
+  // tab5_grove_uart_escrever termina (mesma trava) e quem vier depois recebe -1.
+  s_uart_trava.travar(); s_uart_de = GROVE_DONO_NINGUEM; s_uart_trava.destravar();
+  uart_driver_delete(GROVE_UART);
+  tab5_uso_declarar(TAB5_USO_SERIAL_GROVE, recurso, false);   // solta so a parte deste dono (a contagem e por nome)
+  tab5_grove_soltar(quem);
+}
+
+int tab5_grove_uart_escrever(grove_dono_t quem, const uint8_t* d, size_t n)
+{
+  s_uart_trava.travar();
+  int r = -1;   // nao e o dono ou esta fechada
+  if (quem != GROVE_DONO_NINGUEM && s_uart_de == quem) {
+    r = uart_write_bytes(GROVE_UART, d, n);
+  }
+  s_uart_trava.destravar();
+  return r;
+}
+
+int tab5_grove_uart_ler(grove_dono_t quem, uint8_t* buf, size_t max, uint32_t espera_ms)
+{
+  if (quem == GROVE_DONO_NINGUEM || s_uart_de != quem) { return -1; }
+  return uart_read_bytes(GROVE_UART, buf, max, pdMS_TO_TICKS(espera_ms));
+}
+
+size_t tab5_grove_uart_disponivel(grove_dono_t quem)
+{
+  if (quem == GROVE_DONO_NINGUEM || s_uart_de != quem) { return 0; }
+  size_t n = 0;
+  if (uart_get_buffered_data_len(GROVE_UART, &n) != ESP_OK) { return 0; }
+  return n;
+}
+
+void tab5_grove_uart_descartar_entrada(grove_dono_t quem)
+{
+  if (quem == GROVE_DONO_NINGUEM || s_uart_de != quem) { return; }
+  uart_flush_input(GROVE_UART);
 }
 
 // TEM ALGUEM NO CABO? Uma leitura de GPIO, e so.
@@ -294,6 +440,14 @@ void tab5_grove_esquecer(void) { s_tipo = GROVE_NADA; }
 
 grove_tipo_t tab5_grove_detectar(void)
 {
+  // Com dono, a UART e dele: sondar instalaria o driver por cima. Devolve o
+  // ultimo resultado sem mexer.
+  const grove_dono_t dono = tab5_grove_dono();
+  if (dono != GROVE_DONO_NINGUEM) {
+    ESP_LOGW(TAG, "Grove em uso pelo %s - sondagem pulada", grove_dono_nome(dono));
+    return s_tipo;
+  }
+
   ESP_LOGI(TAG, "sondando o Grove...");
 
   // Energia primeiro: sem os 5V nenhum modulo se apresenta, e a sonda diria
@@ -301,9 +455,8 @@ grove_tipo_t tab5_grove_detectar(void)
   //
   // ESTADO DE HARDWARE, nao a preferencia "manter sempre ligado" - as duas
   // costumavam coincidir, mas nao sao a mesma pergunta (o trilho pode estar
-  // ligado agora por outro motivo mesmo com a preferencia desligada). Corrigido
-  // junto com a auditoria de camadas - HAL pergunta a HAL, nunca
-  // a um servico (ver docs/ESCREVENDO_APPS.md secao 8).
+  // ligado agora por outro motivo mesmo com a preferencia desligada). HAL
+  // pergunta a HAL, nunca a um servico (ver docs/ESCREVENDO_APPS.md secao 8).
   if (tab5_power_grove_ligado()) {
     ESP_LOGI(TAG, "trilho ja estava ligado - sondando sem esperar boot");
   } else {

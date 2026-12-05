@@ -4,128 +4,125 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tab5 · Mesh</title>
+<!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/tema.css">
 <style>
-:root { --fundo:#14161c; --painel:#1c1f27; --linha:#2a2e38; --texto:#dfe3ea; --apagado:#8a91a0;
-        --azul:#2f6fb0; --verde:#a6e22e; --laranja:#ff9f43; --erro:#ff6b6b; --balao:#262a34; --ouro:#ffd23f; }
-* { box-sizing:border-box; }
-html, body { height:100%; margin:0; background:var(--fundo); color:var(--texto);
-             font:15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-#tudo { display:flex; height:100%; }
-#lado { width:290px; flex:none; background:var(--painel); border-right:1px solid var(--linha); display:flex; flex-direction:column; }
-#topo { padding:12px 14px 8px; border-bottom:1px solid var(--linha); }
-#topo b { display:block; font-size:16px; }
-#topo small { color:var(--apagado); display:block; }
-#malha { font-size:12px; color:var(--apagado); margin-top:4px; }
-.ponto { display:inline-block; width:9px; height:9px; border-radius:50%; background:#555; margin-right:6px; vertical-align:middle; }
-.ponto.ar { background:var(--verde); }
-#abas { display:flex; gap:4px; padding:8px 8px 0; }
-#abas button { flex:1; background:transparent; color:var(--apagado); border-radius:8px 8px 0 0; border-bottom:2px solid transparent; }
-#abas button.atual { color:#fff; border-bottom-color:#5ea2ff; }
-#convs { flex:1; overflow:auto; list-style:none; margin:0; padding:6px; }
-#convs li { padding:9px 10px; border-radius:8px; cursor:pointer; display:flex; gap:10px; align-items:center; }
-#convs li:hover { background:var(--linha); }
-#convs li.atual { background:#28344a; }
+body { display:flex; flex-direction:column; }
+.marca { width:14px; height:14px; border-radius:4px; background:var(--app-verde); }
+.barra .titulo { flex:none; display:flex; align-items:center; gap:var(--esp-2); }
+#estado { min-width:0; margin-right:auto; }
+#tudo { display:flex; flex:1; min-height:0; }
+#lado { width:290px; flex:none; background:var(--superficie); border-right:1px solid var(--linha); display:flex; flex-direction:column; }
+#topo { padding:var(--esp-3) var(--esp-4) var(--esp-2); border-bottom:1px solid var(--linha); }
+#topo b { display:block; font-size:16px; font-weight:500; }
+#malha { font-size:13px; color:var(--texto-2); margin-top:var(--esp-1); }
+#abas { display:flex; gap:var(--esp-1); padding:var(--esp-2) var(--esp-2) 0; }
+#abas button { flex:1; font:inherit; min-height:40px; border:0; border-bottom:2px solid transparent; background:transparent;
+               color:var(--texto-2); cursor:pointer; border-radius:var(--raio-p) var(--raio-p) 0 0; }
+#abas button:hover { color:var(--texto); }
+#abas button.atual { color:var(--texto); border-bottom-color:var(--app-verde); }
+#convs { flex:1; overflow:auto; padding:var(--esp-2); }
 .ic { width:34px; height:34px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center;
-      font-weight:700; background:#33405a; color:#cfe0ff; font-size:13px; }
-.ic.dm { background:#3d3350; color:#e7d6ff; }
+      font-weight:500; background:var(--destaque-suave); color:var(--destaque); font-size:13px; }
+.ic.dm { background:var(--superficie-alta); color:var(--texto-2); }
 .meio { flex:1; min-width:0; }
-.meio b, .meio small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.meio small { color:var(--apagado); }
-.badge { background:var(--laranja); color:#000; border-radius:10px; padding:0 7px; font-size:12px; font-weight:700; }
-#lado .rodape { padding:10px; border-top:1px solid var(--linha); }
-button { font:inherit; border:0; border-radius:8px; padding:8px 14px; cursor:pointer; background:#3a3f4c; color:#fff; }
-button:hover { filter:brightness(1.15); }
-button:disabled { opacity:.45; cursor:default; filter:none; }
-button.enviar { background:#2c6fb0; }
+.meio b, .meio small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+.meio small { font-weight:400; }
+#lado .rodape { padding:var(--esp-3); border-top:1px solid var(--linha); }
+#lado .rodape .botao { width:100%; }
 #principal { flex:1; display:flex; flex-direction:column; min-width:0; }
-#cab { padding:10px 16px; border-bottom:1px solid var(--linha); min-height:58px; }
-#cab .l1 b { font-size:16px; } #cab .l1 small { color:var(--apagado); margin-left:8px; }
-#cab .l2 { font-size:12px; color:var(--apagado); margin-top:2px; }
-#cab .l2 a { color:#9ecbff; cursor:pointer; text-decoration:none; }
-#msgs { flex:1; overflow:auto; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
-.m { max-width:70%; background:var(--balao); padding:7px 11px; border-radius:12px; align-self:flex-start; white-space:pre-wrap; word-wrap:break-word; }
-.m.minha { align-self:flex-end; background:var(--azul); }
-.m .quem { font-size:12px; font-weight:700; color:#9ecbff; margin-bottom:2px; cursor:pointer; }
-.m .info { font-size:11px; color:#b8c0cc; margin-top:3px; text-align:right; }
-.m.minha .info { color:#d6e6ff; }
-.m .falhou { color:var(--erro); }
-.dia { align-self:center; font-size:12px; color:var(--apagado); margin:6px 0; }
-.vazio { margin:auto; color:var(--apagado); }
-#escrever { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--linha); align-items:flex-end; }
-#texto { flex:1; resize:none; min-height:42px; max-height:140px; border:1px solid var(--linha); border-radius:10px; padding:9px 11px;
-         background:var(--painel); color:var(--texto); font:inherit; outline:none; }
-#conta { font-size:12px; color:var(--apagado); width:54px; text-align:right; padding-bottom:12px; }
-#conta.muito { color:var(--erro); }
-#msg { padding:0 16px; color:var(--laranja); font-size:13px; }
+#cab { padding:var(--esp-3) var(--esp-4); border-bottom:1px solid var(--linha); min-height:58px; }
+#cab .l1 { display:flex; align-items:center; gap:var(--esp-2); }
+#cab .l1 b { font-size:16px; font-weight:500; }
+#cab .l2 { font-size:13px; color:var(--texto-2); margin-top:2px; }
+#voltar { display:none; }
+#msgs { flex:1; overflow:auto; padding:var(--esp-4); display:flex; flex-direction:column; gap:var(--esp-2); }
+/* balao: o meu a direita em destaque suave, o dos outros a esquerda */
+.m { max-width:70%; background:var(--superficie-alta); padding:var(--esp-2) var(--esp-3); border-radius:var(--raio-m); border-bottom-left-radius:var(--raio-p);
+     align-self:flex-start; white-space:pre-wrap; word-wrap:break-word; }
+.m.minha { align-self:flex-end; background:var(--destaque-suave); border-radius:var(--raio-m); border-bottom-right-radius:var(--raio-p); }
+.m .quem { font-size:13px; font-weight:500; color:var(--destaque); margin-bottom:2px; cursor:pointer; }
+.m .info { font-size:12px; color:var(--texto-2); margin-top:3px; text-align:right; }
+.m .falhou { color:var(--perigo); }
+.m .semeco { color:var(--texto-3); }
+.dia { align-self:center; font-size:13px; color:var(--texto-3); margin:var(--esp-2) 0; }
+#msgs .vazio, #nosTab .vazio { margin:auto; }
+#escrever { display:flex; gap:var(--esp-2); padding:var(--esp-3); border-top:1px solid var(--linha); align-items:flex-end; }
+#texto { flex:1; resize:none; min-height:42px; max-height:140px; }
+#conta { font-size:13px; color:var(--texto-3); width:54px; text-align:right; padding-bottom:var(--esp-3); }
+#conta.muito { color:var(--perigo); }
+#msg { padding:0 var(--esp-4); color:var(--alerta); font-size:13px; }
 /* aba Nos */
 #nosVista { flex:1; display:none; flex-direction:column; min-height:0; }
-#nosBarra { display:flex; gap:8px; padding:10px 16px; border-bottom:1px solid var(--linha); align-items:center; flex-wrap:wrap; }
-input.busca { padding:8px 11px; border-radius:8px; border:1px solid var(--linha); background:var(--painel); color:var(--texto); font:inherit; min-width:200px; }
-#nosConta { color:var(--apagado); font-size:13px; }
-#nosTab { flex:1; overflow:auto; }
+#nosBarra { display:flex; gap:var(--esp-2); padding:var(--esp-3) var(--esp-4); border-bottom:1px solid var(--linha); align-items:center; flex-wrap:wrap; }
+#nosBarra .campo { width:auto; flex:1; min-width:200px; }
+#nosConta { color:var(--texto-2); font-size:13px; }
+#nosTab { flex:1; overflow:auto; display:flex; flex-direction:column; }
 table { width:100%; border-collapse:collapse; font-size:14px; }
-th { position:sticky; top:0; background:var(--fundo); text-align:left; font-weight:600; color:var(--apagado); padding:8px 10px;
+th { position:sticky; top:0; background:var(--fundo); text-align:left; font-weight:500; color:var(--texto-2); padding:var(--esp-2) var(--esp-3);
      border-bottom:1px solid var(--linha); cursor:pointer; white-space:nowrap; user-select:none; }
 th.ord::after { content:" ▾"; } th.ord.sobe::after { content:" ▴"; }
-td { padding:7px 10px; border-bottom:1px solid #20242c; white-space:nowrap; }
-tr.no { cursor:pointer; } tr.no:hover td { background:#1e2330; }
-td.fav { color:var(--ouro); width:20px; }
-.fraco { color:var(--apagado); }
-.bom { color:var(--verde); } .medio { color:#e6c34a; } .ruim { color:var(--erro); }
-/* ficha do no */
-#ficha { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; }
+td { padding:var(--esp-2) var(--esp-3); border-bottom:1px solid var(--superficie-alta); white-space:nowrap; }
+tr.no { cursor:pointer; } tr.no:hover td { background:var(--superficie); }
+td.fav { color:var(--alerta); width:20px; }
+.fraco { color:var(--texto-2); }
+.bom { color:var(--sucesso); } .medio { color:var(--alerta); } .ruim { color:var(--perigo); }
+/* ficha do no e nova conversa */
+#ficha, #nova { position:fixed; inset:0; background:rgba(8,12,24,.7); display:none; align-items:center; justify-content:center; }
 #ficha.aberto, #nova.aberto { display:flex; }
-.caixa { background:var(--painel); width:min(480px,92vw); max-height:84vh; border-radius:12px; display:flex; flex-direction:column; overflow:auto; }
-.caixa h2 { font-size:17px; margin:0; padding:16px 18px 2px; }
-.caixa .sub { color:var(--apagado); padding:0 18px 10px; font-size:13px; }
-.caixa dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 16px; margin:0; padding:6px 18px 12px; font-size:14px; }
-.caixa dt { color:var(--apagado); }
+.caixa { background:var(--superficie); border:1px solid var(--linha); width:min(480px,92vw); max-height:84vh; border-radius:var(--raio-m); display:flex; flex-direction:column; overflow:auto; }
+.caixa h2 { font-size:18px; margin:0; padding:var(--esp-4) var(--esp-4) 2px; }
+.caixa .sub { color:var(--texto-2); padding:0 var(--esp-4) var(--esp-3); font-size:13px; }
+.caixa dl { display:grid; grid-template-columns:max-content 1fr; gap:6px var(--esp-4); margin:0; padding:var(--esp-2) var(--esp-4) var(--esp-3); font-size:14px; }
+.caixa dt { color:var(--texto-2); }
 .caixa dd { margin:0; }
-.caixa .botoes { display:flex; gap:8px; padding:10px 18px 16px; flex-wrap:wrap; }
-#nova { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; }
-#nova input { margin:6px 16px 8px; }
-#nova ul { list-style:none; margin:0; padding:0 8px 8px; overflow:auto; }
-#nova li { padding:8px 10px; border-radius:8px; cursor:pointer; display:flex; gap:10px; align-items:center; }
-#nova li:hover { background:var(--linha); }
-#nova .sec { color:var(--apagado); font-size:12px; padding:8px 10px 2px; cursor:default; }
+.caixa .botoes { display:flex; gap:var(--esp-2); padding:var(--esp-3) var(--esp-4) var(--esp-4); flex-wrap:wrap; }
+#nova .campo { width:auto; margin:var(--esp-2) var(--esp-4); }
+#nova ul { padding:0 var(--esp-2) var(--esp-2); overflow:auto; }
+#nova .sec { color:var(--texto-2); font-size:13px; padding:var(--esp-2) var(--esp-3) 2px; cursor:default; min-height:0; }
 #nova .sec:hover { background:none; }
 @media (max-width:760px) {
   #lado { width:100%; } #principal { display:none; }
   body.conversando #lado { display:none; } body.conversando #principal { display:flex; }
-  #voltar { display:inline-block !important; }
+  #voltar { display:inline-flex; }
+  .m { max-width:88%; }
   .opc { display:none; }
 }
 </style>
 </head>
 <body>
+<div class="barra">
+  <span class="titulo"><span class="marca"></span>Mesh</span>
+  <span id="estado" class="etiqueta">conectando...</span>
+  <div class="acoes"><button id="novaBt" class="botao primario">+ Nova conversa</button></div>
+</div>
 <div id="tudo">
   <aside id="lado">
     <div id="topo">
-      <b><span class="ponto" id="ar"></span><span id="eu">Mesh</span></b>
-      <small id="estado">conectando...</small>
+      <b id="eu">Mesh</b>
       <div id="malha"></div>
     </div>
     <div id="abas"><button id="abaConv" class="atual">Conversas</button><button id="abaNos">Nós</button></div>
-    <ul id="convs"></ul>
-    <div class="rodape"><button id="novaBt">+ Nova conversa</button></div>
+    <ul id="convs" class="lista"></ul>
   </aside>
   <main id="principal">
     <div id="convVista" style="display:flex;flex-direction:column;flex:1;min-height:0">
       <div id="cab">
-        <div class="l1"><button id="voltar" style="display:none;margin-right:8px">&lt;</button><b id="titulo">Escolha uma conversa</b><small id="sub"></small></div>
+        <div class="l1"><button id="voltar" class="botao" title="Voltar às conversas">&lt;</button><b id="titulo">Escolha uma conversa</b><small id="sub"></small></div>
         <div class="l2" id="cabInfo"></div>
       </div>
-      <div id="msgs"><div class="vazio">As conversas do Tab5 aparecem à esquerda.</div></div>
+      <div id="msgs"><div class="vazio">Escolha uma conversa à esquerda ou toque em Nova conversa.</div></div>
       <div id="msg"></div>
       <div id="escrever">
-        <textarea id="texto" rows="1" placeholder="Mensagem (Enter envia, Shift+Enter quebra a linha)" disabled></textarea>
+        <textarea id="texto" class="campo" rows="1" placeholder="Mensagem (Enter envia, Shift+Enter quebra a linha)" disabled></textarea>
         <span id="conta">0/200</span>
-        <button id="enviar" class="enviar" disabled>Enviar</button>
+        <button id="enviar" class="botao primario" disabled>Enviar</button>
       </div>
     </div>
     <div id="nosVista">
       <div id="nosBarra">
-        <input id="nosBusca" class="busca" placeholder="Procurar por nome, id ou placa">
+        <input id="nosBusca" class="campo" placeholder="Procurar por nome, id ou placa">
         <label class="fraco"><input type="checkbox" id="soRadio"> só pelo rádio</label>
         <label class="fraco"><input type="checkbox" id="soFav"> só favoritos</label>
         <span id="nosConta"></span>
@@ -137,9 +134,9 @@ td.fav { color:var(--ouro); width:20px; }
 <div id="ficha"><div class="caixa" id="fichaCaixa"></div></div>
 <div id="nova"><div class="caixa">
   <h2>Nova conversa</h2>
-  <input id="busca" class="busca" placeholder="Procurar nó pelo nome">
-  <ul id="opcoes"></ul>
-  <div style="padding:10px 16px;text-align:right"><button id="fecharNova">Fechar</button></div>
+  <input id="busca" class="campo" placeholder="Procurar nó pelo nome">
+  <ul id="opcoes" class="lista"></ul>
+  <div style="padding:var(--esp-3) var(--esp-4);text-align:right"><button id="fecharNova" class="botao">Fechar</button></div>
 </div></div>
 <script>
 "use strict";
@@ -189,6 +186,7 @@ function marca(m) {
     case 3: return "<span class='falhou'>✗ " + esc(m.erro || "falhou") + "</span>";
     case 4: return "<span class='falhou'>! sem resposta</span>";
     case 5: return "✓ na malha";
+    case 6: return "<span class='semeco'>~ sem eco ainda</span>";
     default: return "";
   }
 }
@@ -200,20 +198,23 @@ async function conversas() {
   ul.innerHTML = "";
   for (const c of l) {
     const li = document.createElement("li");
-    if (mesma(c, atual) && aba === "conv") li.className = "atual";
+    li.className = "item" + (mesma(c, atual) && aba === "conv" ? " atual" : "");
     li.innerHTML = "<div class='ic" + (c.canal ? "" : " dm") + "'></div><div class='meio'><b></b><small></small></div>";
     li.querySelector(".ic").textContent = c.canal ? "#" : iniciais(c.nome);
     li.querySelector("b").textContent = c.nome;
     li.querySelector("small").textContent = (c.sub || "") + (c.ultima ? " · " + hora(c.ultima) : "");
     if (c.nao_lidas && !mesma(c, atual)) {
-      const b = document.createElement("span"); b.className = "badge"; b.textContent = c.nao_lidas; li.appendChild(b);
+      const b = document.createElement("span"); b.className = "etiqueta alerta"; b.textContent = c.nao_lidas; li.appendChild(b);
     }
     li.onclick = () => abrir(c);
     ul.appendChild(li);
   }
-  if (!l.length) ul.innerHTML = "<li style='cursor:default'><small style='color:var(--apagado)'>nenhuma conversa ainda</small></li>";
+  if (!l.length) ul.innerHTML = "<li class='vazio'>Nenhuma conversa ainda. Toque em Nova conversa para começar.</li>";
   const a = l.find((c) => mesma(c, atual));
   if (a) { atual = a; $("titulo").textContent = a.nome; $("sub").textContent = a.sub || ""; }
+  // A "assinatura" da ultima mensagem da conversa aberta: so quando ela muda vale reler as mensagens.
+  // (nao_lidas fica de fora: ler a conversa zera o contador e isso nao e mensagem nova.)
+  ultimo.ass = a ? a.ultima + "/" + a.ultima_de + "/" + a.previa : "";
 }
 
 // A segunda linha do cabecalho: quem e o no (direta) ou o movimento do canal.
@@ -228,8 +229,8 @@ function infoConversa() {
   const n = porNum.get(atual.no);
   if (!n) { el.textContent = "nó " + atual.no.toString(16); return; }
   const p = [n.id, n.hw, saltosTxt(n), n.snr10 && !n.mqtt ? "SNR " + snr(n.snr10) : "", bateria(n), n.idade >= 0 ? "visto " + ha(n.idade) : ""];
-  el.innerHTML = esc(p.filter(Boolean).join(" · ")) + " · <a id='verNo'>ficha do nó</a>";
-  $("verNo").onclick = () => ficha(n);
+  el.innerHTML = esc(p.filter(Boolean).join(" · ")) + " · <a id='verNo' href='#'>ficha do nó</a>";
+  $("verNo").onclick = (ev) => { ev.preventDefault(); ficha(n); };
 }
 
 async function mensagens(rolar) {
@@ -284,7 +285,7 @@ async function abrir(c) {
   $("titulo").textContent = c.nome; $("sub").textContent = c.sub || "";
   $("texto").disabled = false; contar(); $("texto").focus();
   aviso("");
-  try { await mensagens(true); await conversas(); } catch (e) { aviso(e.message); }
+  try { await mensagens(true); await conversas(); ultimo.assLida = ultimo.ass; } catch (e) { aviso(e.message); }
 }
 
 function contar() {
@@ -334,6 +335,7 @@ function desenharNos() {
                             (n.nome + " " + n.longo + " " + n.id + " " + n.hw).toLowerCase().includes(f))
                .sort((a, b) => { const x = col.v(a), y = col.v(b); return (x < y ? -1 : x > y ? 1 : 0) * (ordem.sobe ? 1 : -1); });
   $("nosConta").textContent = l.length + " de " + nos.length + " nós";
+  if (!l.length) { $("nosTab").innerHTML = "<div class='vazio'>Nenhum nó encontrado. Mude o filtro ou aguarde a malha ouvir outros nós.</div>"; return; }
   let h = "<table><thead><tr>";
   for (const c of COLS) h += "<th data-k='" + c.k + "' class='" + (c.opc ? "opc " : "") + (c.k === ordem.col ? "ord" + (ordem.sobe ? " sobe" : "") : "") + "'>" + c.t + "</th>";
   h += "</tr></thead><tbody>";
@@ -359,9 +361,9 @@ function ficha(n) {
   ].filter((l) => l[1] !== "" && l[1] != null);
   let h = "<h2>" + (n.fav ? "★ " : "") + esc(n.nome) + "</h2><div class='sub'>" + esc(n.longo) + "</div><dl>";
   for (const [k, v] of linhas) h += "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>";
-  h += "</dl><div class='botoes'><button id='fMsg' class='enviar'>Mensagem direta</button>" +
-       "<button id='fFav'>" + (n.fav ? "Tirar dos favoritos" : "Favorito ★") + "</button>" +
-       (n.lat ? "<button id='fMapa'>Ver no mapa</button>" : "") + "<button id='fFechar'>Fechar</button></div>";
+  h += "</dl><div class='botoes'><button id='fMsg' class='botao primario'>Mensagem direta</button>" +
+       "<button id='fFav' class='botao'>" + (n.fav ? "Tirar dos favoritos" : "Favorito ★") + "</button>" +
+       (n.lat ? "<button id='fMapa' class='botao'>Ver no mapa</button>" : "") + "<button id='fFechar' class='botao'>Fechar</button></div>";
   $("fichaCaixa").innerHTML = h;
   $("ficha").classList.add("aberto");
   $("fFechar").onclick = () => $("ficha").classList.remove("aberto");
@@ -383,7 +385,16 @@ function trocarAba(a) {
 }
 
 // ---- saude e vigia ----------------------------------------------------------
+// Aba escondida (ou app escondido no portal): nao pede nada; ao voltar, pede na hora.
+// O portal avisa pelos iframes: postMessage({ tab5: "visivel", sim: true|false }).
+let visivelNoPortal = true;
+const escondida = () => document.hidden || !visivelNoPortal;
+
+let saudeOcupada = false, temporizadorSaude = 0;
 async function saude() {
+  if (saudeOcupada || escondida()) return;
+  saudeOcupada = true;
+  clearTimeout(temporizadorSaude);
   try {
     const s = await (await pedir("GET", "api/saude")).json();
     ultimo.saude = s;
@@ -393,22 +404,41 @@ async function saude() {
     if (s.tem_local) p.push("rx " + s.rx + " · tx " + s.tx + (s.ruins ? " · ruins " + s.ruins : ""));
     $("malha").textContent = p.filter(Boolean).join(" · ");
   } catch (e) { /* o vigia mostra */ }
-  setTimeout(saude, 15000);
+  finally { saudeOcupada = false; }
+  if (!escondida()) temporizadorSaude = setTimeout(saude, 15000);
 }
 
+let vigiaOcupado = false, temporizadorVigia = 0;
 async function vigiar() {
+  if (vigiaOcupado || escondida()) return;
+  vigiaOcupado = true;
+  clearTimeout(temporizadorVigia);
   try {
     const e = await (await pedir("GET", "api/estado")).json();
     $("eu").textContent = e.eu_nome || "Mesh";
-    $("ar").className = "ponto" + (e.no_ar ? " ar" : "");
+    $("estado").className = "etiqueta " + (e.no_ar ? "sucesso" : "alerta");
     $("estado").textContent = e.no_ar ? "nó no ar" : "sem o nó (cabo, Bluetooth ou internet)";
     if (e.conv !== ultimo.conv || e.msgs !== ultimo.msgs || e.nao_lidas !== ultimo.nao_lidas) await conversas();
-    if (atual && aba === "conv" && (e.msgs !== ultimo.msgs || e.envios !== ultimo.envios)) await mensagens(false);
+    // As mensagens so quando a conversa ABERTA mudou (a assinatura vem de api/conversas) ou
+    // quando o estado de entrega mudou (envios): mensagem de outra conversa nao custa leitura do cartao.
+    if (atual && aba === "conv" && (ultimo.ass !== ultimo.assLida || e.envios !== ultimo.envios)) {
+      const ass = ultimo.ass;
+      await mensagens(false);
+      ultimo.assLida = ass;
+    }
     Object.assign(ultimo, { conv: e.conv, msgs: e.msgs, envios: e.envios, nao_lidas: e.nao_lidas });
     if ($("msg").textContent.startsWith("o servidor")) aviso("");
-  } catch (err) { aviso(err.message); $("ar").className = "ponto"; }
-  setTimeout(vigiar, 2000);
+  } catch (err) { aviso(err.message); $("estado").className = "etiqueta perigo"; }
+  finally { vigiaOcupado = false; }
+  if (!escondida()) temporizadorVigia = setTimeout(vigiar, 2000);
 }
+
+function aoMudarVisibilidade() { if (!escondida()) { vigiar(); saude(); } }
+document.addEventListener("visibilitychange", aoMudarVisibilidade);
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || ev.source !== parent) return;
+  if (ev.data && ev.data.tab5 === "visivel") { visivelNoPortal = !!ev.data.sim; aoMudarVisibilidade(); }
+});
 
 // ---- nova conversa: um canal escondido ou um no ----------------------------
 let canaisNova = [];
@@ -423,9 +453,10 @@ async function abrirNova() {
 function listarNova() {
   const f = $("busca").value.toLowerCase(), ul = $("opcoes");
   ul.innerHTML = "";
-  const sec = (t) => { const li = document.createElement("li"); li.className = "sec"; li.textContent = t; ul.appendChild(li); };
+  const sec = (t) => { const li = document.createElement("li"); li.className = "item sec"; li.textContent = t; ul.appendChild(li); };
   const item = (ic, dm, nome, sub, fn) => {
     const li = document.createElement("li");
+    li.className = "item";
     li.innerHTML = "<div class='ic" + (dm ? " dm" : "") + "'></div><div class='meio'><b></b><small></small></div>";
     li.querySelector(".ic").textContent = ic; li.querySelector("b").textContent = nome; li.querySelector("small").textContent = sub;
     li.onclick = fn; ul.appendChild(li);

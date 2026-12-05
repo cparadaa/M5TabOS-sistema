@@ -84,7 +84,8 @@ O build gera a lista sozinho (`main/CMakeLists.txt`). Não há tabela para edita
 | `sistema_app_atual()`, `sistema_bloqueado()` | qualquer | quem está na tela; tela de bloqueio na frente |
 
 Avisos existentes: `AVISO_MESH_MSG`, `AVISO_MESH_ENVIO`, `AVISO_MESH_NOS`,
-`AVISO_GPS`, `AVISO_TRILHA`, `AVISO_TRABALHO`, `AVISO_ESPNOW`.
+`AVISO_GPS`, `AVISO_TRILHA`, `AVISO_TRABALHO`, `AVISO_ESPNOW`, `AVISO_MEMORIA`
+(pouca memória: solte caches; vem do supervisor do segundo plano).
 
 > **Exemplo:** todo cartão chama `sistema_pedir_redesenho()` depois de mudar
 > dado; `.avisos` declara `AVISO_TRABALHO | AVISO_ESPNOW | ...`.
@@ -205,10 +206,39 @@ modificadores `TAB5_TECLA_CTRL/SHIFT/ALT`.
 | `sistema_trabalho_cancelado()` | dentro do trabalho: o app fechou, pare | worker |
 | `sistema_trabalho_solto(fn, arg)` | segundos de trabalho que não podem segurar o fechamento (gravar foto); `arg` é dele | qualquer |
 | `sistema_fundo_iniciar/parar/ativo(&def)` (`kernel/fundo.h`) | trabalho que **continua com o app fechado** (gravar trilha, cronômetro) | UI |
+| `sistema_fundo_ligar(&def)` | como o `iniciar`, mas sem vaga ou memória **entra na fila** e devolve `fundo_resultado_t` (`FUNDO_LIGOU`, `FUNDO_NA_FILA`, `FUNDO_SEM_MEMORIA`, `FUNDO_SEM_VAGA`, `FUNDO_RECUSOU`, `FUNDO_JA_RODANDO`) | UI |
+| `sistema_fundo_pedir(&def)`, `sistema_fundo_parar_nome(nome)` | liga / pára **sem esperar**, de qualquer tarefa (console, servidor web); sem vaga ou memória espera na fila | qualquer |
+| `sistema_fundo_listar(out, FUNDO_LISTA_MAX)` | `fundo_info_t`: nome, estado (rodando, na fila, parando, travado), classe, `ha_s`, `sem_atividade_s`, resumo | qualquer |
 | `fundo_esperar(f, ms)`, `fundo_ceder(f)`, `fundo_estado(f, n, txt)` | dentro do laço de fundo | fundo |
+| `fundo_atividade(f)` | dentro do laço: "fiz trabalho útil agora" (zera o relógio do ocioso) | fundo |
+| `tab5_memoria_nivel()`, `tab5_memoria_ao_apertar(fn)` (`services/tab5_memoria.hpp`) | nível de memória (normal/atenção/crítico) · registra, no boot, uma função **rápida** que solta cache quando o nível sobe | qualquer |
 
 Regras do laço (as três): nunca espere com `portMAX_DELAY` (o pedido de parada
 precisa chegar); não desenhe; memória sua, nunca da janela.
+
+**Supervisor do segundo plano** (`kernel/fundo`, desenho em
+`docs/SUPERVISOR_FUNDO.md`). O monitor mede a memória e publica o nível; a
+interface (`fundo_manter`) age:
+
+- **Classes**: `FUNDO_TRABALHO` (padrão, `FUNDO_MAX` = 4 vagas) e `FUNDO_MIDIA`
+  (a Música, 1 vaga própria; só fecha por falta de PSRAM).
+- **Admissão**: antes de ligar o sistema mede (vaga, nível, RAM interna e maior
+  bloco) e mede de novo depois do `ao_iniciar`; piorou demais, desfaz e recusa.
+  Sem vaga ou sem memória, `sistema_fundo_ligar`/`pedir` põem **na fila** (até
+  120 s, na ordem de chegada) e ligam sozinhos quando couber.
+- **`ocioso_s`** (padrão 300 s, `FUNDO_NUNCA` desliga): sem `fundo_atividade()`
+  por esse tempo, o sistema fecha ("sem uso"). **`travado_s`** (padrão 60 s,
+  `FUNDO_NUNCA` desliga): sem sinal de vida, a pastilha diz "não responde"
+  (só aviso; nada mata a tarefa).
+- **`fundo_atividade` x `fundo_estado`**: os dois são sinal de vida, mas só
+  `fundo_atividade` conta como trabalho útil. `fundo_estado` só publica o texto.
+- **Em ATENÇÃO**: trabalho novo vai para a fila; o app da tela recebe
+  `AVISO_MEMORIA` e os ganchos de `tab5_memoria_ao_apertar` soltam cache.
+  **Em CRÍTICO**: além disso, o sistema fecha **um por vez** (a cada 2 s),
+  sem esperar: os ociosos, depois o trabalho mais novo, e a mídia só se falta
+  PSRAM. Por isso o `ao_parar()` tem de aguentar memória baixa.
+- Ver e testar: console `fundo`, `mem nivel`, `fundo teste ...`; app Tarefas;
+  Berry `sistema.fundo_estado()` e `sistema.memoria_nivel()`.
 
 > **Exemplo:** cartões TAREFA (tarefa + fila de 1), TRABALHO (conta arquivos e
 > recebe `AVISO_TRABALHO`) e FUNDO (cronômetro que aparece na barra com o app fechado).
@@ -267,8 +297,17 @@ Estado, não fila: cada fonte tem **um** estado atual, e publicar de novo substi
 int id = notif_registrar("MeuApp");                 // idempotente pelo nome
 notif_associar_app(id, "MeuApp");                   // tocar no aviso abre o app
 notif_publicar(id, 3, NOTIF_ATENCAO, "3 alertas");  // qualquer tarefa
+notif_publicar_prazo(id, 1, NOTIF_INFO, "pronto", 20000);  // some sozinho em 20 s (recado avulso)
 notif_limpar(id);                                   // = publicar 0
+notif_soltar(id);                                   // so quem tem nome que vem e vai (ver abaixo)
 ```
+
+Registro de tamanho fixo (`NOTIF_MAX_FONTES` = 16). Cada `notif_registrar` é
+uma referência; `notif_soltar` devolve uma. A vaga só serve a outro nome quando
+ninguém a segura **e** não há aviso pendente. Serviço fixo (Mesh, Bateria)
+nunca solta; parte de fundo e app Berry soltam ao terminar (o kernel e o
+`sistema.avisar` já fazem isso). Id usado depois de soltar não estraga nada:
+quando a vaga é reaproveitada, ele deixa de valer.
 
 Níveis: `NOTIF_ESTADO` (atividade), `NOTIF_INFO`, `NOTIF_ATENCAO` (endereçado a
 você), `NOTIF_URGENTE`. A barra pinta pela pior fonte ativa.
@@ -285,10 +324,18 @@ você), `NOTIF_URGENTE`. A barra pinta pela pior fonte ativa.
 | `tab5_power_ultima()` | qualquer | bateria: volts, mA, mW, % (cópia, sem I2C) |
 | `sistema_beep(hz, ms)` | UI | bip (precisa de `perfil.alto_falante`) |
 | `sistema_som_fluxo_abrir/livre/tocar/calar/fechar` | qualquer, menos UI | som em blocos (música): a interface liga o codec, a tarefa alimenta; ver abaixo |
+| `tab5_codec_volume(v)`, `tab5_codec_fone()` (`hal/tab5_codec.hpp`) | qualquer | volume 0..255 no DAC do ES8388 (só guarda; a interface aplica) e fone no conector (alto-falante desliga) |
 | `tab5_painel()`, `tab5_painel_nome()` | qualquer | qual das três telas do Tab5 (ILI9881C, ST7123, ST7121) |
 | `tab5_power_cpu_mhz()` | qualquer | clock agora (360 MHz no P4 v1.x, 400 no v3.x) |
 
 > **Exemplo:** cartões ENERGIA, SOM e ACORDADO.
+
+**Pedidos de energia: `kernel/energia.hpp`.** `energia_pedir(tipo, dono, sim, prazo_ms)` é o gerente
+de energia (ADR-004): cada pedido tem tipo (TELA_ACESA, SEM_SONO, RECEPTOR, REDE, CPU_MAX), dono e,
+se quiser, prazo. Quem pede direto é o **sistema**. Os **serviços** seguem declarando o recurso que
+usam com `sistema_recurso` (`kernel/recursos.h`) e a política decide o resto. Os **apps** usam só
+`sistema_manter_acordado(SISTEMA_ACORDADO_APP, b)`: o dono vira `app:<nome>` e o sistema solta ao
+fechar o app. No console, `energia quem` lista os pedidos e por que o aparelho não dormiu.
 
 **O tocador do sistema: `services/tab5_musica.hpp`.** Música é serviço, não
 app: a pasta de música do cartão (`tab5_musica_pasta`), listar
@@ -388,6 +435,7 @@ direta vinda de pilha na PSRAM.
 | `tab5_wifi_ligar()` / `_desligar()` | UI | normalmente é o usuário em Ajustes, não o app |
 | `tab5_wifi_procurar()`, `tab5_wifi_vista(i, &v)` | qualquer | varrer redes em volta |
 | `tab5_wifi_gravar_credenciais(ssid, senha)` | fora da UI | guarda rede (senha cifrada) |
+| `tab5_wifi_dns_esquecer()` | qualquer | não conectou: esquece o cache do DNS (o lwIP guarda 1 endereço por nome) |
 
 Com o WiFi de pé, o resto é o ESP-IDF normal (`esp_http_client`, sockets, MQTT).
 
@@ -400,7 +448,8 @@ Precisa do firmware nosso no C6 (`c6/`, ver [RADIO_C6.md](RADIO_C6.md)).
 | `tab5_espnow_pronto()`, `tab5_espnow_canal()` | qualquer | no ar, e em que canal |
 | `tab5_espnow_enviar(texto)` | qualquer | difusão; não bloqueia |
 | `tab5_espnow_enviar_para(mac, texto)` | qualquer | direto (unicast); não bloqueia |
-| `tab5_espnow_enviar_todos_canais(mac_ou_null, texto)` | qualquer | canais 1-13; o Wi-Fi cai por alguns segundos |
+| `tab5_espnow_enviar_todos_canais(mac_ou_null, texto)` | qualquer | canais 1-13; sem soltar o Wi-Fi se `tab5_espnow_visita_possivel()`, senão ele cai por alguns segundos |
+| `tab5_espnow_ronda()`, `tab5_espnow_visitas(&ok,&falhas)`, `tab5_espnow_par(i,&p)` | qualquer | escuta os outros canais (não bloqueia); contagem de visitas; aparelho ouvido (MAC, canal, rssi) |
 | `tab5_espnow_n()`, `tab5_espnow_msg(i, &m)` | qualquer | histórico em RAM (cópia) |
 | `tab5_espnow_janela(b)` | UI | a janela abriu/fechou: receptor ligado com o app na tela |
 
@@ -430,6 +479,40 @@ automático), `mesh_mqtt_salvar_servidor(i, &s)` (i = 0: novo),
 A escolha é `ajustes_mqtt_servidor()`; trocar pede reiniciar o serviço
 (`sistema_mesh_reiniciar()`). Trocar a via: `sistema_mesh_via(via)` (a via
 Bluetooth liga o Bluetooth junto).
+
+### Análise da rede: `services/tab5_lan.hpp`
+
+Ver [REDE_ANALISE.md](REDE_ANALISE.md). Parte de fundo "Rede". O app "Rede",
+a página `/rede/` e o módulo Berry `lan` são só janelas.
+
+| função | de onde | o que faz |
+|---|---|---|
+| `tab5_lan_analisar()`, `tab5_lan_cancelar()` | qualquer | não bloqueia; só quando o usuário pede |
+| `tab5_lan_estado(&e)`, `tab5_lan_versao()` | qualquer | fase, %, `etapa_id`, `duracao_ms`, n |
+| `tab5_lan_resumo(&r)`, `tab5_lan_aparelhos(dest, max)`, `tab5_lan_vizinhas(dest, max)` | qualquer | cópias do último resultado |
+| `tab5_lan_relatorio(...)`, `tab5_lan_apagar(id)` | qualquer | JSON único (cartão, web, console) |
+
+Também: `tab5_wifi_ap()`, `tab5_wifi_vizinhas()`, `tab5_wifi_procurar_conectado()`
+(HAL) e `tab5_rede_arp_varrer_faixa()`. Console: `lan analisar|parar|resumo|redes|aparelhos|relatorios|apagar`.
+
+### Rádio online: `services/tab5_webradio.hpp`
+
+Ver [RADIO_ONLINE.md](RADIO_ONLINE.md). É um serviço do sistema (parte de fundo
+"Rádio", FUNDO_MIDIA). A Música e a Rádio dividem a vaga de mídia: quem pede
+por último fica com ela. O app "Rádio", a página `/radio/` e o módulo Berry
+`webradio` são só janelas para ele.
+
+| função | de onde | o que faz |
+|---|---|---|
+| `tab5_webradio_tocar(&estacao, app)`, `_tocar_url(url, nome, app)` | qualquer | não bloqueia; http/https, MP3 e AAC/AAC+ |
+| `tab5_webradio_parar()`, `_tocar_pausar()`, `_pular(±1)` | qualquer | pular anda nas favoritas |
+| `tab5_webradio_estado(&e)`, `_versao()`, `_atual(&estacao)` | qualquer | cópia do estado (fase, título ICY, formato, anel, erro) |
+| `tab5_webradio_buscar(tipo, termo)` | qualquer | Radio Browser, assíncrona: NOME, TAG, PAIS, TOP |
+| `tab5_webradio_resultados(dest, max, &fase, erro, n)`, `_catalogo_versao()` | qualquer | até 30 estações |
+| `tab5_webradio_favoritas(dest, max)`, `_favoritar(&e, sim)`, `_e_favorita(id)`, `_favoritas_versao()` | qualquer | até 100, no cartão (`apps/Radio/favoritas.m3u`) |
+| `tab5_webradio_ultima(&e)` | qualquer | a última que tocou (`ultima.m3u`) |
+
+Console: `webradio tocar|parar|pausar|estado|buscar|lista|favoritas|fav|favoritar|desfavoritar|ultima`.
 
 ### Bluetooth: `hal/tab5_ble.hpp`
 
@@ -510,11 +593,20 @@ linhas do shell vêm por `ler_linha` (o console passa `console_ler_linha`).
 A sessão de comandos da tela (o app Terminal). Os comandos **são** os do
 console (`console.cpp`, uma tabela só, com a ajuda junto); o console tem
 sessões (`console_sessao_t`: a pasta atual e o Ctrl+C de quem digita), e o
-Terminal é uma delas. `tab5_terminal_enviar(linha)` roda numa parte de fundo
+Terminal é uma delas. `tab5_terminal_enviar(t, linha)` roda numa parte de fundo
 (continua com o app fechado; a pastilha mostra o comando, o X interrompe);
-`tab5_terminal_linha(i, ...)` lê o que saiu. As linhas (~51 KB) ficam na PSRAM
-e só existem depois da primeira abertura. Comando novo entra no `COMANDOS` do
-console e aparece nos dois lugares.
+`tab5_terminal_linha(t, i, ...)` lê o que saiu. As linhas (~51 KB por console)
+ficam na PSRAM e só existem depois da primeira abertura. Comando novo entra no
+`COMANDOS` do console e aparece nos dois lugares.
+
+São até 3 consoles independentes (`TERM_INST`), cada um com fila, saída,
+histórico, Ctrl+C, pasta atual e parte de fundo ("Terminal", "Terminal 2",
+"Terminal 3"). O índice `t` vai na frente de toda função: 0 é o do aparelho
+(nunca é liberado); `tab5_terminal_reservar()` entrega um extra (1 ou 2; -1 sem
+vaga) e ele volta a ficar livre após 60 s sem ninguém consultar a saída
+(`tab5_terminal_versao`) ou em `tab5_terminal_soltar(t)`. Comando que guarda
+estado próprio (`berry`, testes, medições) é `exclusivo` na tabela: se outra
+sessão já o roda, responde "ocupado no console N".
 
 ---
 

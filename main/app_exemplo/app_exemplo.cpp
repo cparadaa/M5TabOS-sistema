@@ -239,7 +239,7 @@ static void b_espnow(void) { tab5_espnow_enviar("ola do Exemplo"); }
 // enviar: tab5_mesh_enviar(0xFFFFFFFF, canal, texto) ou para um no.
 static void v_mesh(char* o, size_t n)
 {
-  if (!tab5_mesh_servico_ativo()) { snprintf(o, n, tr("servico desligado (Ajustes > Mesh)")); return; }
+  if (!tab5_mesh_servico_ativo()) { snprintf(o, n, tr("servico desligado (Mesh > Configurar)")); return; }
   snprintf(o, n, tr("%s, %d no(s), %d nao lida(s)"), tab5_mesh_no_ar() ? tr("no ar") : tr("mudo"),
            tab5_mesh_num_nos(), tab5_mesh_nao_lidas());
 }
@@ -296,10 +296,9 @@ static void laco_fundo(fundo_t* f)
     snprintf(r, sizeof(r), "%lu s", (unsigned long)s);
     fundo_estado(f, (int)s, r);
     sistema_pedir_redesenho();         // so tem efeito com a janela aberta
+    fundo_atividade(f);                // fez a volta: o relogio do ocioso volta a zero
   }
 }
-
-static bool fundo_sem_som(void) { return false; }
 
 static const fundo_def_t EXEMPLO_FUNDO = {
   .nome  = "Exemplo",
@@ -308,7 +307,7 @@ static const fundo_def_t EXEMPLO_FUNDO = {
   .perfil = { },
   .ao_iniciar = nullptr,
   .ao_parar   = nullptr,
-  .com_som    = fundo_sem_som,
+  .com_som    = fundo_silencioso,
 };
 
 static void v_fundo(char* o, size_t n)

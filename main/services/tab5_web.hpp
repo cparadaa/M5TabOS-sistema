@@ -69,7 +69,9 @@ typedef struct {
   // local, senha, e a ORIGEM igual ao endereco do Tab5 - o WebSocket nao leva
   // o X-Tab5) e 'fn' passa a receber os QUADROS daquela conexao
   // (httpd_ws_recv_frame). 'ws_fechou' (opcional): a conexao caiu ou a parte
-  // fechou. Conexao aberta conta como uso: a parte nao fecha por prazo.
+  // fechou. Conexao aberta e calada NAO conta como uso: so um QUADRO recebido
+  // (a pagina manda um "vivo" a cada 60 s enquanto visivel) renova o prazo da
+  // parte, como qualquer pedido HTTP. Parte que vence derruba as WebSocket dela.
   bool           ws;
   void         (*ws_fechou)(int fd);
 } tab5_web_rota_t;
@@ -84,6 +86,8 @@ bool tab5_web_abrir(const char* dono, const char* prefixo, const tab5_web_rota_t
 
 // FECHA a parte de 'dono'. A ultima a fechar desliga o servidor. De qualquer
 // tarefa, sem bloquear. AVISO_WEB quando mudar.
+// AVISO_WEB so sai quando o que os apps mostram muda: ligou/desligou, parte
+// abriu/fechou, ou o IP do ultimo cliente e outro (nao a cada pedido).
 void tab5_web_fechar(const char* dono);
 
 // DESLIGA tudo (todas as partes). De qualquer tarefa, sem bloquear: os
@@ -116,6 +120,15 @@ void tab5_web_ultimo(char* quem, size_t n, uint32_t* quando_ms);
 // WEBSOCKET: manda um quadro (texto ou binario) para a conexao 'fd', de
 // QUALQUER tarefa - espera o servidor mandar. false = a conexao ja caiu.
 bool tab5_web_ws_enviar(int fd, const void* d, size_t n, bool texto);
+
+// A PAGINA EMBUTIDA (target_add_binary_data ... TEXT) como resposta, com cache:
+// 'inicio' e 'fim' sao os simbolos _binary_..._start e _end do arquivo (o TEXT
+// poe um '\0' no fim, que NAO e enviado). 'tipo' = "text/html; charset=utf-8".
+// Manda ETag (muda a cada build do firmware) e "Cache-Control: no-cache": o
+// navegador pergunta a cada abertura e, se o ETag bate (If-None-Match), recebe
+// 304 sem corpo. Uso: return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM,
+// "text/html; charset=utf-8"). Sem compressao.
+esp_err_t tab5_web_pagina(httpd_req_t* req, const char* inicio, const char* fim, const char* tipo);
 
 // O corpo inteiro em 'buf' (com '\0'). Devolve o tamanho; -1 = maior que
 // tam - 1 (a rota ja respondeu 413) ou a conexao caiu.

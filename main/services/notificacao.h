@@ -39,8 +39,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define NOTIF_MAX_FONTES  12
+// 16: so as fontes fixas do sistema (Mesh, Bateria, USB, Arquivos...) ja
+// chegam a 12; as outras 4 ficam para o que e passageiro (partes de fundo,
+// apps Berry), que soltam a vaga ao terminar (ver notif_soltar).
+#define NOTIF_MAX_FONTES  16
 #define NOTIF_RESUMO      32
+#define NOTIF_NOME        24   // o nome e COPIADO para a vaga (cabe o nome de um app Berry)
 
 // Gravidade. A barra pinta pela PIOR fonte ativa - vermelho ganha de azul,
 // porque uma coisa endereçada a voce nao e a mesma coisa que trafego passando.
@@ -56,23 +60,52 @@ typedef enum {
 // devolve a MESMA vaga, COM O ESTADO QUE ELA TINHA. (Antes a vaga voltava
 // zerada - e o Mesh, que se registra de novo a cada vez que o servico sobe
 // por outra via, apagava o proprio aviso sem ninguem ter lido nada. Quem
-// quer apagar publica 0; o registro nao decide isso por ele.) O Mesh se registra a cada vez que o servico sobe - e
-// ele sobe de novo a cada sondagem do Grove. Antes, cada subida tomava uma
-// vaga nova; na 8a nao havia mais vaga, s_notif virava -1 e toda mensagem
-// dali em diante chegava sem aviso nenhum, ate reiniciar o aparelho.
+// quer apagar publica 0; o registro nao decide isso por ele.) O Mesh se
+// registra a cada vez que o servico sobe - e ele sobe de novo a cada sondagem
+// do Grove. Antes, cada subida tomava uma vaga nova; na 8a nao havia mais
+// vaga, s_notif virava -1 e toda mensagem dali em diante chegava sem aviso
+// nenhum, ate reiniciar o aparelho.
 //
-// 'nome' precisa sobreviver ao registro (literal ou estatico): guardamos o
-// ponteiro, nao uma copia. E o mesmo contrato do app_t.nome.
+// O nome e COPIADO (ate NOTIF_NOME-1 letras): a vaga pode viver mais que quem
+// a registrou (um aviso pendente de um app Berry que ja fechou).
+//
+// Cada registro conta como UMA REFERENCIA a vaga (ver notif_soltar). Quem
+// nunca solta - os servicos fixos, como o Mesh - fica com a vaga para sempre,
+// que e o que eles querem; registrar varias vezes so soma referencias.
 int notif_registrar(const char* nome);
+
+// Devolve UMA referencia tomada por notif_registrar(): "nao guardo mais este
+// id". E o que as partes de fundo e os apps Berry fazem ao terminar - eles
+// tem nomes que vem e vao, e o registro nao pode encher com eles.
+//
+// A vaga NAO some na hora: so fica livre para OUTRO nome quando ninguem mais a
+// segura (todas as referencias soltas) E nao ha aviso pendente (quantidade
+// 0). Ate la ela aparece e se comporta como sempre, e registrar o mesmo nome
+// de novo a recupera com o estado. Por isso o idioma "registrar, publicar,
+// soltar" serve para um aviso avulso: o aviso segura a vaga enquanto existir.
+//
+// Depois de soltar, NAO use mais o id. Se usar, nao estraga nada: quando a
+// vaga for reaproveitada o id antigo deixa de valer (ele leva a "geracao" da
+// vaga) e publicar/silenciar/associar com ele simplesmente nao fazem nada.
+void notif_soltar(int id);
 
 // Publica o estado ATUAL da fonte. quantidade 0 apaga o aviso.
 // 'resumo' pode ser nullptr quando nao houver texto util.
+// O aviso fica ate a fonte publicar de novo (sem prazo).
 void notif_publicar(int id, int quantidade, notif_nivel_t nivel, const char* resumo);
+
+// O mesmo, com PRAZO: o aviso se apaga sozinho depois de 'prazo_ms' (0 = sem
+// prazo, igual a notif_publicar). Serve para recado avulso, que nao pede nada
+// do usuario e nao tem quem o limpe depois ("Musica fechado: sem uso").
+// Publicar de novo recomeca a contagem (com prazo) ou a tira (sem prazo).
+// Quem apaga e a leitura (notif_versao/notif_listar, na interface): nao ha
+// tarefa nem timer so para isso, e quem le e quem precisa ver o aviso sumir.
+void notif_publicar_prazo(int id, int quantidade, notif_nivel_t nivel, const char* resumo, uint32_t prazo_ms);
 
 // QUAL APP ABRE quando o aviso e tocado na central de avisos (kernel/shell).
 // Sem associar, vale o app com o MESMO NOME da fonte - o caso das partes de
-// fundo (fundo.h), cujo nome ja e o do app. 'app_nome' segue o contrato do
-// 'nome': literal ou estatico. nullptr = o aviso nao abre nada.
+// fundo (fundo.h), cujo nome ja e o do app. 'app_nome' e guardado como
+// PONTEIRO: literal ou estatico. nullptr = o aviso nao abre nada.
 void notif_associar_app(int id, const char* app_nome);
 
 // Atalho para "nao tenho mais nada a dizer".
@@ -95,7 +128,7 @@ void notif_silenciar(int id, bool silenciar);
 uint32_t notif_versao(void);
 
 typedef struct {
-  const char*   nome;
+  const char*   nome;         // aponta para a copia guardada na vaga (vale ate a proxima listagem)
   const char*   app;          // nome do app que o aviso abre (nullptr = nenhum)
   int           quantidade;
   notif_nivel_t nivel;

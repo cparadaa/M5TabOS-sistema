@@ -33,6 +33,14 @@ typedef bool (*tab5_unicode_desenha_t)(uint32_t codigo);
 // troca quebras de linha e tabulacao por espaco.
 void tab5_unicode_preparar(const char* in, char* out, size_t out_tam, tab5_unicode_desenha_t desenha);
 
+// Escreve o codigo 'c' em UTF-8 em 'out' (precisa de 4 bytes; NAO poe '\0') e
+// devolve quantos bytes usou (1 a 4). Nao valida: c >= 0x110000 sai como 4 bytes.
+int tab5_utf8_por(uint32_t c, char* out);
+
+// O texto e UTF-8 valido? (ASCII puro tambem e; sequencia curta ou NUL no meio
+// de um caractere, byte solto, "overlong" C0/C1 e F5..FF reprovam.)
+bool tab5_utf8_valido(const char* s);
+
 // ---- POSICOES NUM TEXTO UTF-8 (cursor, corte) -------------------------------
 // Sempre numa fronteira de caractere: um acento (2 bytes) ou emoji (4) nunca e
 // partido ao meio.

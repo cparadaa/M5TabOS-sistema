@@ -230,7 +230,7 @@ struct PainelRastreado : public lgfx::Panel_Sprite
         const uint32_t r = (fr * p + ((r5 << 3) + (r5 >> 2)) * q) >> 8;
         const uint32_t g = (fg * p + ((g6 << 2) + (g6 >> 4)) * q) >> 8;
         const uint32_t b = (fb * p + ((b5 << 3) + (b5 >> 2)) * q) >> 8;
-        img[i] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+        img[i] = lgfx::color565(r, g, b);
       }
     }
     return true;

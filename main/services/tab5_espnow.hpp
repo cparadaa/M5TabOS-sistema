@@ -12,8 +12,9 @@
 // o servico fica esperando, calado - nada quebra.
 //
 // O CANAL: ESP-NOW so chega entre aparelhos no MESMO canal WiFi. Associado a
-// um roteador, o C6 fica no canal DELE - quem conversa com o Tab5 (Cardputer)
-// precisa estar nesse canal. tab5_espnow_canal() diz qual e.
+// um roteador, o C6 fica no canal DELE. tab5_espnow_canal() diz qual e. Com o
+// C6 v4, o servico fala com quem esta em outro canal por VISITA, sem soltar o
+// roteador (ver "OUTROS CANAIS" abaixo).
 //
 // ENERGIA: cochilando entre beacons (modem sleep) o C6 perde frames de
 // ESP-NOW. O servico declara RECURSO_RADIO_ESCUTA (kernel/recursos.h) e o
@@ -40,6 +41,8 @@ typedef struct {
   bool     minha;
   bool     difusao;
   bool     espressif;       // chegou no formato do componente esp-now (Cardputer oficial); false = texto puro
+  uint8_t  canal;           // canal em que chegou (0 = nao sabido: minha, do cartao, ou C6 antigo)
+  int8_t   rssi;            // sinal de quem mandou, em dBm (0 = nao sabido)
   uint8_t  envio;          // espnow_envio_t
   uint32_t quando;         // epoch UTC; 0 = relogio ainda nao acertado
   char     texto[C6_TEXTO_MAX + 1];   // para mostrar: controles viram espaco, corta no '\0'
@@ -82,11 +85,37 @@ bool tab5_espnow_enviar(const char* texto);
 bool tab5_espnow_enviar_para(const uint8_t mac[6], const char* texto);
 
 // Envia em TODOS os canais (1 a 13), um depois do outro, e volta ao canal de
-// antes. ESP-NOW so chega no MESMO canal do outro aparelho, e com o Wi-Fi
-// conectado o radio fica preso no canal do roteador: a varredura solta o
-// roteador (o Wi-Fi CAI por alguns segundos) e religa sozinha no fim.
+// antes. ESP-NOW so chega no MESMO canal do outro aparelho. Conectado ao
+// roteador (C6 v4): 13 visitas, o Wi-Fi NAO cai. Com o C6 antigo, ou com o
+// canal fixo: troca de canal de verdade (com o roteador, o Wi-Fi cai por
+// alguns segundos e religa sozinho no fim).
 // mac_ou_null: nullptr = difusao. Guarda UMA mensagem no historico.
 bool tab5_espnow_enviar_todos_canais(const uint8_t* mac_ou_null, const char* texto);
+
+// OUTROS CANAIS SEM SOLTAR O ROTEADOR (docs/ESPNOW_CANAIS.md). Com o C6 v4,
+// conectado e sem canal fixo, o C6 "visita" outro canal por alguns ms e volta:
+//   - envio DIRETO para um aparelho ouvido em outro canal vai por visita;
+//   - "todos os canais" vira 13 visitas, e o Wi-Fi nao cai;
+//   - com o app aberto e a tela acesa, uma RONDA a cada 30 s escuta os outros
+//     canais (acha quem esta falando naquela hora).
+// visita_possivel = da para fazer isso agora.
+bool tab5_espnow_visita_possivel(void);
+// Escutar os outros canais agora (nao bloqueia).
+bool tab5_espnow_ronda(void);
+// Contagem de visitas deste boot.
+void tab5_espnow_visitas(uint32_t* ok, uint32_t* falhas);
+// Uma visita avulsa, para medir (console): com texto manda (difusao se mac
+// nulo) e espera la; sem texto, so escuta. O resultado sai no log.
+bool tab5_espnow_visitar(uint8_t canal, uint16_t espera_ms, const uint8_t* mac_ou_null, const char* texto_ou_null);
+
+// Aparelho ouvido: em que canal falou por ultimo, e o sinal.
+typedef struct {
+  uint8_t  mac[6];
+  uint8_t  canal;      // 0 = nao sabido
+  int8_t   rssi;
+  uint32_t ms_desde;   // ha quanto tempo
+} espnow_par_t;
+bool tab5_espnow_par(int i, espnow_par_t* out);   // i < tab5_espnow_vistos()
 
 // "AA:BB:CC:DD:EE:01" (ou com '-') para 6 bytes. false = formato invalido.
 bool tab5_espnow_mac_de_texto(const char* txt, uint8_t mac[6]);
@@ -94,6 +123,9 @@ bool tab5_espnow_mac_de_texto(const char* txt, uint8_t mac[6]);
 // O app avisa que a janela abriu/fechou - com ela aberta (e a tela acesa) o
 // receptor fica ligado. Ver ENERGIA acima.
 void tab5_espnow_janela(bool aberta);
+
+// Aviso do gerente de energia: o repouso mudou, acorda o laco para reavaliar. Nao bloqueia.
+void tab5_espnow_cutucar(void);
 
 // Nao lidas (recebidas desde a ultima vez que alguem olhou).
 int  tab5_espnow_nao_lidas(void);

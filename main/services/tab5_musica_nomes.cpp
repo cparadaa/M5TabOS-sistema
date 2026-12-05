@@ -1,6 +1,7 @@
 // TOCADOR DE MUSICA - nomes: UTF-8 e o CP437 das playlists antigas, e o titulo
 // (e o artista) tirado do nome do arquivo. Ver tab5_musica_interno.hpp.
 #include "tab5_musica_interno.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_por, tab5_utf8_valido
 #include <cstdio>
 #include <cstring>
 
@@ -26,39 +27,23 @@ static const uint16_t CP437_ALTO[128] = {
 // Acrescenta um ponto de codigo em UTF-8; false = nao coube.
 bool musica_utf8_por(char* out, size_t tam, size_t* k, uint32_t c)
 {
-  char b[4]; size_t n;
-  if      (c < 0x80)  { b[0] = (char)c; n = 1; }
-  else if (c < 0x800) { b[0] = (char)(0xC0 | (c >> 6)); b[1] = (char)(0x80 | (c & 0x3F)); n = 2; }
-  else                { b[0] = (char)(0xE0 | (c >> 12)); b[1] = (char)(0x80 | ((c >> 6) & 0x3F));
-                        b[2] = (char)(0x80 | (c & 0x3F)); n = 3; }
+  char b[4];
+  const size_t n = (size_t)tab5_utf8_por(c, b);
   if (*k + n >= tam) { return false; }
   memcpy(out + *k, b, n);
   *k += n;
   return true;
 }
 
-// O texto e UTF-8 valido? (ASCII puro tambem e.)
-bool musica_utf8_valido(const char* s)
-{
-  for (const uint8_t* p = (const uint8_t*)s; *p; ) {
-    if (*p < 0x80) { ++p; continue; }
-    int extra = (*p >= 0xF0 && *p < 0xF8) ? 3 : (*p >= 0xE0) ? 2 : (*p >= 0xC2 && *p < 0xE0) ? 1 : -1;
-    if (extra < 0 || (*p >= 0xF8)) { return false; }
-    ++p;
-    while (extra--) { if ((*p & 0xC0) != 0x80) { return false; } ++p; }
-  }
-  return true;
-}
-
 void tab5_musica_nome_utf8(const char* nome, char* out, size_t out_tam)
 {
   if (!out_tam) { return; }
-  if (musica_utf8_valido(nome)) {
+  if (tab5_utf8_valido(nome)) {
     // Corta sem partir uma letra no meio.
     size_t n = strlen(nome);
     if (n >= out_tam) {
       n = out_tam - 1;
-      while (n && ((uint8_t)nome[n] & 0xC0) == 0x80) { --n; }
+      n = (size_t)tab5_utf8_corte(nome, (int)n);
     }
     memcpy(out, nome, n);
     out[n] = '\0';

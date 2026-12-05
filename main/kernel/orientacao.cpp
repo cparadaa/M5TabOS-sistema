@@ -100,32 +100,11 @@ static int rotacao_pedida(tab5_imu_dados_t* m)
   return -1;
 }
 
-// UMA LEITURA EM QUE DA PARA CONFIAR, para a abertura. O cache do IMU e
-// atualizado 1x/s e pode estar velho; e a primeira leitura depois de o chip
-// ficar quieto pode vir zerada (o M5Unified so atualiza os valores quando ha
-// dado novo, e no modo de economia do BMI270 o dado novo demora). Uma leitura
-// zerada caia na zona morta, e a tela abria deitada com o aparelho em pe.
-// Aqui: ate 6 leituras, 10 ms entre elas, ate o modulo da gravidade fazer
-// sentido (0,6 a 1,4 g - parado, so a gravidade). ~60 ms no pior caso, uma vez
-// por abertura de app.
-static bool ler_postura_fresca(tab5_imu_dados_t* m)
-{
-  for (int k = 0; k < 6; ++k) {
-    tab5_imu_medir();
-    if (tab5_imu_ultima(m)) {
-      const float g2 = m->ax * m->ax + m->ay * m->ay + m->az * m->az;
-      if (g2 > 0.36f && g2 < 1.96f) { return true; }
-    }
-    vTaskDelay(pdMS_TO_TICKS(10));
-  }
-  return false;
-}
-
 // A rotacao para ABRIR (ver ABRIR_RAZAO), ou -1 para ficar como a tela esta.
 static int rotacao_para_abrir(tab5_imu_dados_t* m)
 {
   if (tab5_teclado_presente()) { return ROT_DEITADO; }
-  if (!ler_postura_fresca(m)) { return -1; }
+  if (!tab5_imu_ler_fresca(m)) { return -1; }
   const float ax = fabsf(m->ax), ay = fabsf(m->ay);
   if (ax * ax + ay * ay < ABRIR_MIN_G2) { return -1; }
   if (ay > ax * ABRIR_RAZAO) { return ROT_EM_PE; }
@@ -156,7 +135,7 @@ void orientacao_ao_abrir(const app_t* app)
   } else if (s_modo == ORI_DEITADO) {
     rot = ROT_DEITADO;
   } else if (s_modo == ORI_SEGUE_IMU) {
-    // A postura de agora, medida agora (ver ler_postura_fresca). Sem decisao
+    // A postura de agora, medida agora (ver tab5_imu_ler_fresca). Sem decisao
     // clara, abre como a tela ja esta - quem abre um app da home esta olhando
     // para ela em pe. Antes o padrao era deitado, e era o que aparecia sempre
     // que a leitura falhava.

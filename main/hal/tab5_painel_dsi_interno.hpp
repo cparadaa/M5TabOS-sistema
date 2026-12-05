@@ -37,6 +37,63 @@ namespace {
 
     int       largura(void)                    { return _cfg.panel_width; }
     int       altura(void)                     { return _cfg.panel_height; }
+
+    // REMONTAR O PAINEL - a mesma sequencia do Panel_DSI::init(true) do M5GFX
+    // (Panel_DSI.inl:125), com UMA diferenca: o vetor de ponteiros de linha
+    // vai para a PSRAM.
+    //
+    // Por que: o M5GFX aloca esse vetor (altura x 4 B = 5 KB na tela de 1280
+    // linhas) com heap_alloc_dma, ou seja, RAM interna COM DMA. Ninguem faz
+    // DMA nele - e so a CPU que le os ponteiros para desenhar (o tab5_tela ja
+    // usa um vetor proprio na PSRAM). Medido em 2026-11-16: com a RAM
+    // principal cheia, a RAM interna "livre" que sobra e quase toda a LP RAM
+    // (0x5010..., sem DMA) e o maior pedaco com DMA tem ~3 KB; o painel DPI
+    // nascia inteiro e o init caia SO nesses 5 KB, e a tela nao acordava.
+    //
+    // So para a remontagem do repouso (tab5_power). O boot continua no
+    // init() original. Se o M5GFX mudar o Panel_DSI::init, conferir aqui.
+    //
+    // CUIDADO COM CHAMADA VIRTUAL AQUI DENTRO: esta classe nunca e criada (o
+    // objeto real e o painel do M5GFX), e por estar num namespace anonimo o
+    // GCC sabe disso - e trata chamada virtual feita pelo "this" dela como
+    // caminho impossivel. Medido: chamando getResetDelayBeforeDpi() direto,
+    // o compilador "provou" que so o ramo de erro existia e a remontagem
+    // falhava sempre, ate com 173 KB livres. Por isso as virtuais vao pelo
+    // ponteiro do tipo REAL (lgfx::Panel_DSI*); as nao virtuais e os campos
+    // podem ir direto.
+    bool remontar(void)
+    {
+      if (_lines_buffer != nullptr) { return false; }   // mesma guarda do original
+      lgfx::Panel_DSI* real = this;
+
+      // Nao virtual (o init de verdade mora no M5GFX, que despacha certo).
+      if (!real->lgfx::Panel_FrameBufferBase::init(true)) { return false; }
+
+      auto* bus = real->getBusDSI();
+      if (bus == nullptr) { return false; }
+
+      // getResetDelayBeforeDpi() e virtual e protegida: o ponteiro-membro
+      // tomado por esta classe e permitido, e a chamada pelo "real" despacha
+      // para o painel de verdade (ST7102: 120 ms; os demais: 0).
+      size_t (lgfx::Panel_DSI::*atraso_fn)(void) const = &PainelDSIInterno::getResetDelayBeforeDpi;
+      const size_t atraso_reset = (real->*atraso_fn)();
+      if (atraso_reset) {
+        if (!bus->writeParams(CMD_SWRESET, nullptr, 0)) { return false; }
+        vTaskDelay(pdMS_TO_TICKS(atraso_reset));
+      }
+      if (!init_dpi(bus) || !init_panel()) { return false; }
+      esp_lcd_dpi_panel_get_frame_buffer(_disp_panel_handle, 1, &(_config_detail.buffer));
+      auto* ptr = (uint8_t*)_config_detail.buffer;
+      if (ptr == nullptr) { return false; }
+
+      const int altura_px = _cfg.panel_height;
+      auto** linhas = (uint8_t**)heap_caps_malloc(altura_px * sizeof(uint8_t*), MALLOC_CAP_SPIRAM);
+      if (linhas == nullptr) { return false; }
+      const size_t bytes_linha = ((_cfg.panel_width * _write_bits >> 3) + 3) & ~3;
+      for (int y = 0; y < altura_px; ++y) { linhas[y] = ptr; ptr += bytes_linha; }
+      _lines_buffer = linhas;   // liberado pelo tab5_power com heap_caps_free
+      return true;
+    }
   };
 
   // Devolve nullptr se o painel atual nao for um Panel_DSI (repouso em

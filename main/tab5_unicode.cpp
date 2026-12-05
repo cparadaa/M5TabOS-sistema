@@ -24,7 +24,7 @@ static int decodificar(const unsigned char* p, uint32_t* code)
   return n;
 }
 
-static int codificar(uint32_t c, char* b)
+int tab5_utf8_por(uint32_t c, char* b)
 {
   if (c < 0x80)    { b[0] = (char)c; return 1; }
   if (c < 0x800)   { b[0] = (char)(0xC0 | (c >> 6)); b[1] = (char)(0x80 | (c & 0x3F)); return 2; }
@@ -32,6 +32,24 @@ static int codificar(uint32_t c, char* b)
                      b[2] = (char)(0x80 | (c & 0x3F)); return 3; }
   b[0] = (char)(0xF0 | (c >> 18)); b[1] = (char)(0x80 | ((c >> 12) & 0x3F));
   b[2] = (char)(0x80 | ((c >> 6) & 0x3F)); b[3] = (char)(0x80 | (c & 0x3F)); return 4;
+}
+
+bool tab5_utf8_valido(const char* s)
+{
+  const uint8_t* p = (const uint8_t*)s;
+  while (*p) {
+    const uint8_t c = *p;
+    int extra;
+    if (c < 0x80)                    { extra = 0; }
+    else if (c >= 0xC2 && c <= 0xDF) { extra = 1; }
+    else if (c >= 0xE0 && c <= 0xEF) { extra = 2; }
+    else if (c >= 0xF0 && c <= 0xF4) { extra = 3; }
+    else { return false; }
+    // O NUL no meio de um caractere tambem reprova (nao passa de 0x80..0xBF).
+    for (int i = 1; i <= extra; ++i) { if ((p[i] & 0xC0) != 0x80) { return false; } }
+    p += extra + 1;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +277,7 @@ void tab5_unicode_preparar(const char* in, char* out, size_t out_tam, tab5_unico
         const uint32_t pronto = compor(out[ult], c);
         if (pronto && desenha && desenha(pronto)) {
           char b[4];
-          const int k = codificar(pronto, b);
+          const int k = tab5_utf8_por(pronto, b);
           if (ult + (size_t)k < out_tam) { o = ult; ok = por(b, (size_t)k); }
         }
       }

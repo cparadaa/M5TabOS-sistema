@@ -8,6 +8,11 @@
 //       POST api/enviar   (corpo = a linha)         roda / responde a pergunta
 //       POST api/parar                              Ctrl+C
 //       POST api/limpar                             Ctrl+L
+//     Sao ATE 3 CONSOLES independentes: toda rota aceita ?t=N (padrao 0, o do
+//     aparelho). POST api/abrir -> {ok:true,t:N} reserva um console extra
+//     (ou {ok:false,msg:"sem console livre"}); POST api/fechar?t=N o devolve
+//     (adiantamento: quem garante e o prazo de 60 s sem api/console). t
+//     invalido ou ja liberado: 410 {ok:false,msg:"console liberado"}.
 //   - A SESSAO SSH compartilhada (tab5_ssh), que o comando 'ssh usuario@host'
 //     abre. O xterm.js vem da FLASH (services/xterm/*.gz): funciona com o PC
 //     sem internet. Uma conexao WebSocket (ws) leva tudo:

@@ -1,10 +1,12 @@
 #include "tab5_power.hpp"
 #include "esp_rom_sys.h"   // esp_rom_delay_us
-#include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_tempo.hpp"   // tab5_agora_ms
 #include "tab5_marcos.hpp"
 #include "tab5_sensores.hpp"
 #include "tab5_tela.hpp"
 #include "tab5_barramento.hpp"
+#include "tab5_caixa_preta.hpp"   // diagnostico do ADR-004
+#include "tab5_i2c_interno.hpp"   // medidas dos expansores (ADR-003 item 0)
 
 #include "esp_log.h"
 #include <math.h>
@@ -14,8 +16,10 @@
 #include "esp_timer.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_pm.h"
+#include "esp_heap_caps.h"   // RAM interna livre, para o log da remontagem
 #include "esp_private/esp_clk.h"   // esp_clk_cpu_freq()
 #include <stdio.h>
+#include <atomic>
 
 // Necessario para chegar no handle do painel DPI (ver tab5_power_repouso).
 #include "tab5_painel_dsi_interno.hpp"
@@ -48,6 +52,18 @@ static void faixa_segura(int max_mhz, int* min_mhz)
 
 static const char *TAG = "power";
 
+// GUARDA EM EXECUCAO (ADR-004): o PM (esp_pm_configure) so e mexido na tarefa
+// de interface. Antes dela existir (boot) o ponteiro e nulo e tudo passa; depois,
+// quem chamar de outra tarefa e recusado com log - nada quebra calado.
+static TaskHandle_t s_tarefa_pm = nullptr;
+void tab5_power_definir_tarefa_pm(TaskHandle_t t) { s_tarefa_pm = t; }
+static bool na_tarefa_pm(const char* quem)
+{
+  if (!s_tarefa_pm || s_tarefa_pm == xTaskGetCurrentTaskHandle()) { return true; }
+  ESP_LOGE(TAG, "%s fora da tarefa ui - recusado", quem);
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Mapa dos expansores do Tab5 (dois PI4IOE5V6408 no I2C interno).
 // Levantado do proprio M5Unified: Power_Class.cpp, ramo board_M5Tab5.
@@ -67,9 +83,6 @@ static const char *TAG = "power";
 // isso o setExtOutput() do M5Unified inverte o PULL em vez de escrever nivel.
 // E por isso os dois nascem ligados sem ninguem pedir.
 // ---------------------------------------------------------------------------
-static constexpr uint8_t IOE0_CAM_RST     = 6;
-static constexpr uint8_t IOE0_TP_RST      = 5;
-static constexpr uint8_t IOE1_WLAN_PWR_EN = 0;
 
 // BMI270 no barramento interno. O M5Unified tenta 0x69 e 0x68.
 static constexpr uint8_t BMI270_CHIP_ID   = 0x24;
@@ -111,15 +124,13 @@ static void anotar_grove(bool ligar)
 uint32_t tab5_power_grove_toque_ms(void) { return s_grove_toque_ms; }
 uint32_t tab5_power_aplicar_ms(void)     { return s_aplicar_ms; }
 
-void tab5_power_aplicar(const tab5_perfil_t& perfil)
+// Os trilhos do perfil, sem luz nem clock (ver tab5_power.hpp).
+void tab5_power_aplicar_trilhos(const tab5_perfil_t& perfil)
 {
   s_aplicar_ms = tab5_agora_ms() | 1u;
   anotar_grove(perfil.grove_5v);
-  tab5_marco("perfil de energia", perfil.cpu_min_mhz);
-  // --- trilhos de 5V, agora um a um ---------------------------------------
   // Se output_power ligou os dois, aqui desligamos o que nao foi pedido.
-  M5.Power.setExtOutput(perfil.grove_5v, m5::ext_PA);
-  M5.Power.setExtOutput(perfil.usb_a_5v, m5::ext_USB);
+  tab5_trilho(TAB5_TRILHO_GROVE, perfil.grove_5v);
 
   // --- camera -------------------------------------------------------------
   tab5_power_camera(perfil.camera);
@@ -128,12 +139,29 @@ void tab5_power_aplicar(const tab5_perfil_t& perfil)
   // Nao chamamos tab5_power_radio(true) quando ja esta ligado: o trilho ja
   // nasce alto e um pulso desnecessario reiniciaria o C6.
   if (!perfil.radio) { tab5_power_radio(false); }
+}
+
+void tab5_power_aplicar(const tab5_perfil_t& perfil)
+{
+  // EM REPOUSO, SO OS TRILHOS (B2): a luz acenderia a tela apagada, e o
+  // esp_pm_configure tiraria o sono leve sem s_sono_leve saber - reconfigurar o
+  // PM com o sono leve ativo ja travou o aparelho. Pelo kernel (aplicar_perfil)
+  // nem se chega aqui em repouso; isto e a rede de seguranca da camada.
+  if (tab5_power_em_repouso()) {
+    ESP_LOGW(TAG, "perfil em repouso: so os trilhos (luz e clock ficam para o acordar)");
+    tab5_power_aplicar_trilhos(perfil);
+    return;
+  }
+  tab5_marco("perfil de energia", perfil.cpu_min_mhz);
+  // --- trilho de 5V do USB-A (os demais em tab5_power_aplicar_trilhos) -----
+  tab5_trilho(TAB5_TRILHO_USB_A, perfil.usb_a_5v);
+  tab5_power_aplicar_trilhos(perfil);
 
   // --- backlight ----------------------------------------------------------
   M5.Display.setBrightness(perfil.brilho);
 
   // --- gerenciamento de energia da CPU ------------------------------------
-  if (perfil.pm_dinamico)
+  if (perfil.pm_dinamico && na_tarefa_pm("tab5_power_aplicar"))
   {
 #if CONFIG_PM_ENABLE
     // O PISO NUNCA PODE PASSAR DO TETO - esp_pm_configure recusa com
@@ -153,7 +181,9 @@ void tab5_power_aplicar(const tab5_perfil_t& perfil)
       .min_freq_mhz       = piso,
       .light_sleep_enable = perfil.light_sleep_ocioso,
     };
+    tab5_cx_pm(1);   // caixa-preta (ADR-004)
     esp_err_t err = esp_pm_configure(&pm);
+    tab5_cx_pm(0);
     if (err != ESP_OK)
     {
       // ESP_ERR_INVALID_ARG aqui quase sempre e frequencia invalida:
@@ -190,7 +220,7 @@ void tab5_power_aplicar(const tab5_perfil_t& perfil)
 
 void tab5_power_radio(bool ligar)
 {
-  M5.getIOExpander(1).digitalWrite(IOE1_WLAN_PWR_EN, ligar);
+  tab5_trilho(TAB5_TRILHO_RADIO, ligar);   // o gerente escreve, mede e confere
   ESP_LOGI(TAG, "energia do C6 (WiFi/Bluetooth): %s", ligar ? "ligada" : "desligada");
 }
 
@@ -199,7 +229,7 @@ static bool s_grove_ligado = false;
 void tab5_power_grove(bool ligar)
 {
   anotar_grove(ligar);
-  M5.Power.setExtOutput(ligar, m5::ext_PA);
+  tab5_trilho(TAB5_TRILHO_GROVE, ligar);
   s_grove_ligado = ligar;
   ESP_LOGI(TAG, "5V da porta Grove: %s", ligar ? "ligado" : "desligado");
 }
@@ -208,13 +238,13 @@ bool tab5_power_grove_ligado(void) { return s_grove_ligado; }
 
 void tab5_power_usb_a(bool ligar)
 {
-  M5.Power.setExtOutput(ligar, m5::ext_USB);
+  tab5_trilho(TAB5_TRILHO_USB_A, ligar);
   ESP_LOGI(TAG, "5V do USB-A: %s", ligar ? "ligado" : "desligado");
 }
 
 void tab5_power_camera(bool ligar)
 {
-  M5.getIOExpander(0).digitalWrite(IOE0_CAM_RST, ligar);
+  tab5_trilho(TAB5_TRILHO_CAMERA, ligar);
 }
 
 bool tab5_power_imu_giroscopio(bool ligar)
@@ -529,7 +559,10 @@ void tab5_power_soc_debug(float* soc, float* curva, const char** fonte, float* m
 // Anel do historico. Guardamos indice de escrita e contagem em vez de deslocar
 // o vetor: deslocar 60 posicoes a cada ponto seria trabalho a toa, e o ponto
 // chega a cada 30 segundos por anos a fio.
-static tab5_ponto_t s_hist[TAB5_HIST_N];
+// Na PSRAM (R2): o historico so e escrito pela interface (tab5_power_medir) e
+// lido por quem desenha o grafico - nenhuma ISR. O arquivo fica fora do
+// linker.lf por causa do portMUX; por isso o atributo so neste vetor.
+EXT_RAM_BSS_ATTR static tab5_ponto_t s_hist[TAB5_HIST_N];
 static int      s_hist_n = 0, s_hist_i = 0;
 static uint32_t s_hist_ultimo = 0;
 
@@ -663,13 +696,30 @@ namespace {
     return p ? p->pegar_handle() : nullptr;
   }
 
-  bool s_em_repouso = false;
+  // o HARDWARE esta em repouso (painel desmontado ou luz apagada); so este arquivo
+  bool s_hw_repouso = false;
   bool s_desmontado = false; // painel e barramento DSI destruidos (ver desmontar_tela)
   bool s_so_luz = false;     // repouso de tela TDDI: so a luz apagou (ver tab5_painel)
   int  s_cpu_normal = TAB5_CPU_MAX_MHZ;   // teto a restaurar, guardado ao entrar em repouso
+  int  s_cpu_repouso = 90;                 // teto do repouso, para voltar a ele se acordar falhar
+  int  s_falhas_acordar = 0;               // despertares seguidos em que a tela nao remontou
 }
 
-bool tab5_power_em_repouso(void) { return s_em_repouso; }
+// O MODO (tab5_modo.hpp). Escrito so pela ui via kernel/energia; lido por todos.
+static std::atomic<uint8_t> s_modo{TAB5_MODO_ACORDADO};
+tab5_modo_t tab5_power_modo(void) { return (tab5_modo_t)s_modo.load(std::memory_order_acquire); }
+void tab5_power_modo_definir(tab5_modo_t m) { s_modo.store((uint8_t)m, std::memory_order_release); }
+const char* tab5_power_modo_nome(tab5_modo_t m)
+{
+  switch (m) {
+    case TAB5_MODO_ACORDADO: return "ACORDADO";
+    case TAB5_MODO_ENTRANDO: return "ENTRANDO";
+    case TAB5_MODO_REPOUSO:  return "REPOUSO";
+    case TAB5_MODO_SAINDO:   return "SAINDO";
+  }
+  return "?";
+}
+bool tab5_power_em_repouso(void) { return tab5_power_modo() != TAB5_MODO_ACORDADO; }
 
 // ---- qual tela (ver tab5_power.hpp) -----------------------------------------
 // O endereco do toque separa as familias sem ambiguidade: o GT911 responde em
@@ -715,39 +765,6 @@ const char* tab5_painel_nome(void)
 
 bool tab5_painel_toque_gt911(void) { return tab5_painel() == TAB5_PAINEL_ILI9881C; }
 
-// Ver tab5_power.hpp. Sequencia do datasheet do GT911 para o endereco 0x14:
-// INT em ALTO, RST em baixo (>100 us), RST em alto com o INT ainda alto
-// (>5 ms), espera o firmware dele subir (~50 ms) e devolve o INT como
-// entrada. So gpio_set_direction/level: o gpio_config apagaria o tipo de
-// interrupcao que o kernel armou no pino (a ISR do toque).
-static constexpr gpio_num_t TOQUE_INT = GPIO_NUM_23;   // INT do GT911 (e endereco no reset)
-
-bool tab5_toque_reiniciar(void)
-{
-  if (!tab5_painel_toque_gt911()) { return false; }
-  auto& expansor = M5.getIOExpander(0);
-  gpio_set_level(TOQUE_INT, 1);
-  gpio_set_direction(TOQUE_INT, GPIO_MODE_INPUT_OUTPUT);   // dirige o INT e ainda le
-  const bool ok = expansor.digitalWrite(IOE0_TP_RST, false);
-  vTaskDelay(pdMS_TO_TICKS(10));
-  expansor.digitalWrite(IOE0_TP_RST, true);
-  vTaskDelay(pdMS_TO_TICKS(10));                             // INT alto: endereco 0x14
-  // SINCRONIA DO INT (o wakeup() do driver, que o boot faz logo depois do
-  // reset): INT em BAIXO ~58 ms, alto 2 ms, e so entao entrada. Sem este
-  // passo o GT911 volta respondendo no I2C mas NAO reporta toque nenhum -
-  // foi o que a primeira versao deste reinicio fez (14/11/2026): a tela em
-  // repouso parou de acordar com o dedo ate o aparelho reiniciar.
-  gpio_set_level(TOQUE_INT, 0);
-  vTaskDelay(pdMS_TO_TICKS(58));
-  gpio_set_level(TOQUE_INT, 1);
-  vTaskDelay(pdMS_TO_TICKS(2));
-  gpio_set_direction(TOQUE_INT, GPIO_MODE_INPUT);            // o GT911 volta a dirigir o INT
-  gpio_set_pull_mode(TOQUE_INT, GPIO_PULLUP_ONLY);           // como o driver deixa
-  vTaskDelay(pdMS_TO_TICKS(50));                             // o firmware dele sobe
-  ESP_LOGW(TAG, "toque: GT911 reiniciado pelo pino de reset%s", ok ? "" : " (expansor NAO respondeu)");
-  return ok;
-}
-
 // O repouso fundo (SLPIN + desmontar o DSI) so onde o toque sobrevive a ele.
 static bool repouso_fundo(void) { return tab5_painel_toque_gt911(); }
 
@@ -780,6 +797,7 @@ static int frequencia_valida(int mhz)
 
 static bool ajustar_teto(int mhz)
 {
+  if (!na_tarefa_pm("ajustar_teto")) { return false; }
 #if CONFIG_PM_ENABLE
   mhz = frequencia_valida(mhz);
   int piso = (mhz < 40) ? mhz : 40;
@@ -789,7 +807,9 @@ static bool ajustar_teto(int mhz)
   s_sono_leve = false;
   s_teto_mhz = mhz;
   esp_pm_config_t pm = { .max_freq_mhz = mhz, .min_freq_mhz = piso, .light_sleep_enable = false };
+  tab5_cx_pm(1);   // caixa-preta (ADR-004)
   esp_err_t err = esp_pm_configure(&pm);
+  tab5_cx_pm(0);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "esp_pm_configure(max=%d) falhou: %s", mhz, esp_err_to_name(err));
     return false;
@@ -804,16 +824,19 @@ static bool ajustar_teto(int mhz)
 
 bool tab5_power_sono_leve(bool ligar)
 {
+  if (!na_tarefa_pm("tab5_power_sono_leve")) { return false; }
 #if CONFIG_PM_ENABLE && CONFIG_FREERTOS_USE_TICKLESS_IDLE
   // So com a tela DESMONTADA: com o DSI de pe a trava dele impede o sono de
   // qualquer jeito, e no repouso so de luz (TDDI) o painel segue no ar.
-  if (ligar && (!s_em_repouso || !s_desmontado || s_teto_mhz <= 0)) { return false; }
+  if (ligar && (!s_hw_repouso || !s_desmontado || s_teto_mhz <= 0)) { return false; }
   if (ligar == s_sono_leve) { return true; }
   const int mhz  = s_teto_mhz > 0 ? s_teto_mhz : 40;
   int piso = (mhz < 40) ? mhz : 40;
   faixa_segura(mhz, &piso);
   esp_pm_config_t pm = { .max_freq_mhz = mhz, .min_freq_mhz = piso, .light_sleep_enable = ligar };
+  tab5_cx_pm(1);   // caixa-preta (ADR-004)
   const esp_err_t err = esp_pm_configure(&pm);
+  tab5_cx_pm(0);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "sono leve %s: esp_pm_configure %s", ligar ? "ligar" : "desligar", esp_err_to_name(err));
     return false;
@@ -841,6 +864,34 @@ bool tab5_power_teto_cpu(int mhz)
   ESP_LOGI(TAG, "teto do CPU (tela acordada): %d MHz -> %s",
            antes, ok ? "aceito" : "RECUSADO (log de erro acima)");
   return ok;
+}
+
+// Reaplica o PM com os MESMOS valores (teste 'piscada pm': o esp_pm_configure
+// sozinho piscava a tela?). Recusa com o sono leve ligado: reconfigurar o PM
+// nesse estado ja travou o aparelho.
+bool tab5_power_pm_reaplicar(void)
+{
+#if CONFIG_PM_ENABLE
+  if (!na_tarefa_pm("tab5_power_pm_reaplicar")) { return false; }
+  if (s_sono_leve) {
+    ESP_LOGW(TAG, "pm_reaplicar: recusado com o sono leve ligado");
+    return false;
+  }
+  esp_pm_config_t pm = { };
+  if (esp_pm_get_configuration(&pm) != ESP_OK) { return false; }
+  tab5_cx_pm(1);   // caixa-preta (ADR-004)
+  const esp_err_t err = esp_pm_configure(&pm);
+  tab5_cx_pm(0);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "pm_reaplicar: esp_pm_configure(%d..%d) falhou: %s",
+             pm.min_freq_mhz, pm.max_freq_mhz, esp_err_to_name(err));
+    return false;
+  }
+  ESP_LOGI(TAG, "pm reaplicado: %d..%d MHz", pm.min_freq_mhz, pm.max_freq_mhz);
+  return true;
+#else
+  return false;
+#endif
 }
 
 // Varia o brilho suavemente entre dois valores.
@@ -917,16 +968,20 @@ static void desfazer_repouso(void)
 // isso se sustenta porque so a tarefa de interface desenha, e e ela quem chama
 // repouso()/retomar(); o loop dela em repouso nao toca no display.
 
-static bool desmontar_tela(void)
+// Solta o painel DPI, o vetor de linhas e o barramento - o que existir.
+// Usada em dois lugares:
+//   - desmontar_tela(), no repouso;
+//   - montar_tela(), quando a montagem falha NO MEIO.
+// O segundo caso e o que importa aqui: o Panel_DSI::init() cria o painel DPI
+// (que pega a interrupcao DSI_BRIDGE, a trava de PM, o DMA e os framebuffers)
+// e SO DEPOIS faz a inicializacao do painel e aloca o vetor de linhas na RAM
+// interna. Se um desses passos falha, ele devolve false e deixa o painel DPI
+// vivo, com tudo isso preso. Sem esta limpeza, a tentativa seguinte morria em
+// "No free interrupt inputs for DSI_BRIDGE" (medido com ~25 KB livres).
+// Devolve false so se o esp_lcd_panel_del() falhar.
+static bool soltar_painel_e_barramento(PainelDSIInterno* p, lgfx::Bus_DSI* bus)
 {
-  auto* p = tab5_painel_dsi_interno();
-  if (p == nullptr) { return false; }
-  auto* bus = p->getBusDSI();
-  if (bus == nullptr) { return false; }
-
-  // o double buffer morre PRIMEIRO: o vetor de linhas dela aponta para dentro
-  // do framebuffer que o esp_lcd_panel_del() esta prestes a liberar.
-  tab5_tela_encerrar();
+  bool ok = true;
 
   // Ordem: painel antes do barramento. O painel DPI foi criado A PARTIR do
   // barramento; apagar o barramento primeiro deixaria o painel com referencia
@@ -934,12 +989,13 @@ static bool desmontar_tela(void)
   esp_lcd_panel_handle_t dpi = p->pegar_handle();
   if (dpi != nullptr)
   {
-    esp_err_t err = esp_lcd_panel_del(dpi);   // solta dsi_dpi, libera o framebuffer
+    esp_err_t err = esp_lcd_panel_del(dpi);   // solta dsi_dpi, a interrupcao e o framebuffer
     if (err != ESP_OK) {
-      ESP_LOGE(TAG, "desmontar: esp_lcd_panel_del falhou: %s", esp_err_to_name(err));
-      return false;
+      ESP_LOGE(TAG, "soltar: esp_lcd_panel_del falhou: %s", esp_err_to_name(err));
+      ok = false;
+    } else {
+      p->zerar_handle();
     }
-    p->zerar_handle();
   }
 
   // O lineArray e alocado pelo Panel_DSI::init com heap_alloc_dma e nunca
@@ -955,9 +1011,35 @@ static bool desmontar_tela(void)
 
   // release() do M5GFX apaga o IO DBI, apaga o barramento DSI (soltando
   // dsi_phy) e devolve o canal do LDO que alimenta a PHY. Teardown completo,
-  // e feito pela propria biblioteca - nao precisamos imitar nada.
+  // e feito pela propria biblioteca - nao precisamos imitar nada. Seguro com
+  // o barramento ja solto (cada parte confere o proprio ponteiro).
   bus->release();
-  return true;
+  return ok;
+}
+
+static bool desmontar_tela(void)
+{
+  auto* p = tab5_painel_dsi_interno();
+  if (p == nullptr) { return false; }
+  auto* bus = p->getBusDSI();
+  if (bus == nullptr) { return false; }
+
+  // o double buffer morre PRIMEIRO: o vetor de linhas dela aponta para dentro
+  // do framebuffer que o esp_lcd_panel_del() esta prestes a liberar.
+  tab5_tela_encerrar();
+
+  return soltar_painel_e_barramento(p, bus);
+}
+
+// RAM interna COM DMA livre e maior bloco, em KB - so para os logs da
+// remontagem. Com DMA de proposito: a LP RAM (0x5010..., ~31 KB) conta como
+// "interna" mas nao serve ao driver da tela, e somada engana (medido:
+// "41 KB livres" com so ~8 KB uteis).
+static void ram_interna(unsigned* livre_kb, unsigned* bloco_kb)
+{
+  const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA;
+  *livre_kb = (unsigned)(heap_caps_get_free_size(caps) / 1024);
+  *bloco_kb = (unsigned)(heap_caps_get_largest_free_block(caps) / 1024);
 }
 
 static bool montar_tela(void)
@@ -1002,24 +1084,38 @@ static bool montar_tela(void)
   {
     ESP_LOGE(TAG, "montar: Bus_DSI::init falhou");
     esp_log_level_set("ledc", ESP_LOG_WARN);
+    bus->release();   // o init ja solta o que criou; aqui por garantia
     return false;
   }
-  // use_reset=true: manda SWRESET e reexecuta a lista de inicializacao do
-  // painel. Como o barramento acabou de nascer, o painel tem que ser
-  // reprogramado do zero - nao da para presumir estado nenhum.
-  const bool ok = p->init(true);
+  // remontar() = Panel_DSI::init(true) (SWRESET e a lista de inicializacao
+  // do painel de novo: o barramento acabou de nascer, nao da para presumir
+  // estado nenhum), mas com o vetor de linhas na PSRAM em vez de RAM interna
+  // com DMA - ver tab5_painel_dsi_interno.hpp.
+  unsigned livre0, bloco0;
+  ram_interna(&livre0, &bloco0);
+  const bool ok = p->remontar();
   esp_log_level_set("ledc", ESP_LOG_WARN);
   if (!ok)
   {
-    ESP_LOGE(TAG, "montar: Panel_DSI::init falhou");
+    // Falhou no meio: devolve TUDO que o init deixou preso (interrupcao,
+    // DMA, framebuffers, barramento), para a proxima tentativa partir do zero.
+    ESP_LOGE(TAG, "montar: Panel_DSI::init falhou (RAM interna com DMA antes: %u KB livres, "
+             "maior bloco %u KB) - soltando o que ficou preso", livre0, bloco0);
+    soltar_painel_e_barramento(p, bus);
     return false;
   }
+  // Quanto a montagem gastou de RAM interna (para docs/SUPERVISOR_FUNDO.md).
+  unsigned livre1, bloco1;
+  ram_interna(&livre1, &bloco1);
+  ESP_LOGI(TAG, "montar: RAM interna com DMA %u -> %u KB livres (gastou %d KB), maior bloco %u -> %u KB",
+           livre0, livre1, (int)livre0 - (int)livre1, bloco0, bloco1);
   return true;
 }
 
 bool tab5_power_repouso(int cpu_mhz)
 {
-  if (s_em_repouso) { return true; }
+  if (!na_tarefa_pm("tab5_power_repouso")) { return false; }
+  if (s_hw_repouso) { return true; }
 
   if (painel_dpi() == nullptr) {
     ESP_LOGE(TAG, "repouso: nao achei o handle do painel DPI");
@@ -1036,7 +1132,7 @@ bool tab5_power_repouso(int cpu_mhz)
   // e o preco de nao arriscar um aparelho que nao acorda mais. Ver tab5_painel().
   if (!repouso_fundo()) {
     s_so_luz = true;
-    s_em_repouso = true;
+    s_hw_repouso = true;
     ESP_LOGI(TAG, "repouso: luz apagada (tela %s: painel segue acordado para o toque)",
              tab5_painel_nome());
     return true;
@@ -1048,7 +1144,10 @@ bool tab5_power_repouso(int cpu_mhz)
   M5.Display.waitDisplay();         // espera o BARRAMENTO, nao o painel
   vTaskDelay(pdMS_TO_TICKS(200));   // SLPIN leva ate ~120ms para valer
 
-  s_cpu_normal = tab5_power_cpu_mhz();
+  // O teto CONFIGURADO de quando a tela esta acesa, nao o medido agora (B6):
+  // um 'energia teto' ou um DFS no meio faria o acordar subir ao valor errado.
+  s_cpu_normal = TAB5_CPU_MAX_MHZ;
+  s_cpu_repouso = cpu_mhz;
 
   // 3. Desmonta painel e barramento. E o que solta as travas de PM - ver o
   //    bloco grande acima. Depois daqui NAO EXISTE FRAMEBUFFER: ninguem pode
@@ -1071,7 +1170,7 @@ bool tab5_power_repouso(int cpu_mhz)
     return false;
   }
 
-  s_em_repouso = true;
+  s_hw_repouso = true;
   ESP_LOGI(TAG, "repouso: DSI desmontado, clock %d -> %d MHz", s_cpu_normal, tab5_power_cpu_mhz());
   // A PROVA. Se a desmontagem fez o que promete, dsi_dpi e dsi_phy somem da
   // lista de travas - e ai o clock cair de verdade deixa de ser esperanca.
@@ -1083,13 +1182,14 @@ bool tab5_power_repouso(int cpu_mhz)
 
 bool tab5_power_retomar(void)
 {
-  if (!s_em_repouso) { return true; }
+  if (!na_tarefa_pm("tab5_power_retomar")) { return false; }
+  if (!s_hw_repouso) { return true; }
 
   // Repouso de tela TDDI: nada foi desligado alem da luz, e a luz quem acende
   // e o tab5_power_acender(), depois do redesenho.
   if (s_so_luz) {
     s_so_luz = false;
-    s_em_repouso = false;
+    s_hw_repouso = false;
     ESP_LOGI(TAG, "retomar: painel ja estava no ar (repouso so de luz)");
     return true;
   }
@@ -1108,6 +1208,7 @@ bool tab5_power_retomar(void)
     // Falha segura: nao acende. Melhor escuro que rasgando.
     ESP_LOGE(TAG, "retomar: clock ficou em %d MHz (esperado %d) - tela segue apagada",
              mhz, s_cpu_normal);
+    ajustar_teto(s_cpu_repouso);   // volta ao clock do repouso; o kernel rearma o sono leve
     return false;
   }
 
@@ -1125,12 +1226,29 @@ bool tab5_power_retomar(void)
     ok = montar_tela();
   }
   if (!ok) {
-    // Sem painel o aparelho e um tijolo escuro e nao existe caminho de codigo
-    // que o traga de volta. Reiniciar e a menos ruim: os ajustes estao na NVS.
-    ESP_LOGE(TAG, "retomar: remontagem falhou DUAS vezes - reiniciando");
+    // Cada tentativa que falha ja devolveu tudo (ver soltar_painel_e_barramento),
+    // entao o aparelho esta no MESMO estado de antes de acordar: tela
+    // desmontada, toque armado. A causa comum e falta de RAM interna (o log do
+    // montar mostra quanto havia) - e o supervisor de memoria solta coisas em
+    // segundos. Por isso: fica em repouso e tenta de novo no proximo toque.
+    ++s_falhas_acordar;
+    unsigned livre, bloco;
+    ram_interna(&livre, &bloco);
+    if (s_falhas_acordar < 3) {
+      ESP_LOGE(TAG, "retomar: tela NAO remontou (RAM interna com DMA %u KB livres, maior bloco %u KB) - "
+               "segue em repouso; tente acordar de novo (falha %d de 3)",
+               livre, bloco, s_falhas_acordar);
+      ajustar_teto(s_cpu_repouso);   // volta ao clock baixo do repouso
+      return false;
+    }
+    // Tres despertares seguidos sem tela: o que esta preso nao vai soltar
+    // sozinho. Reiniciar e o que sobra - os ajustes estao na NVS.
+    ESP_LOGE(TAG, "retomar: tela nao remontou em %d despertares seguidos "
+             "(RAM interna com DMA %u KB, bloco %u KB) - reiniciando", s_falhas_acordar, livre, bloco);
     vTaskDelay(pdMS_TO_TICKS(200));   // deixa a UART esvaziar antes do reset
     esp_restart();
   }
+  s_falhas_acordar = 0;
   s_desmontado = false;
 
   // A PRIORIDADE NO AXI, REAFIRMADA. Os registradores do ICM nao pertencem ao
@@ -1140,7 +1258,7 @@ bool tab5_power_retomar(void)
   // exatamente a condicao da piscada azul.
   tab5_barramento_priorizar_tela(tab5_barramento_priorizado());
 
-  s_em_repouso = false;
+  s_hw_repouso = false;
   ESP_LOGI(TAG, "retomar: DSI remontado em %lu ms, clock em %d MHz",
            (unsigned long)(tab5_agora_ms() - t0), mhz);
   return true;
@@ -1256,7 +1374,7 @@ bool tab5_power_relogio_dpi(int mhz)
   // dormindo. A saida: recusar aqui, tela por tela, e devolver o controle para
   // quem chamou - a mesma politica de kernel/core.cpp para so acordar remexer no
   // painel.
-  if (s_em_repouso) {
+  if (s_hw_repouso) {
     ESP_LOGE(TAG, "relogio do painel: a tela esta em repouso (painel desmontado) - "
                   "acorde primeiro e tente de novo");
     return false;
@@ -1339,7 +1457,7 @@ bool tab5_power_link_dsi(int mbps)
 {
   if (mbps < 500)  { mbps = 500; }
   if (mbps > 1500) { mbps = 1500; }
-  if (s_em_repouso) {
+  if (s_hw_repouso) {
     ESP_LOGE(TAG, "link do painel: a tela esta em repouso - acorde primeiro");
     return false;
   }

@@ -145,13 +145,6 @@ void tab5_pendrive_resultado_visto(void);
 // 1 ms); carregador de parede nao manda SOF - nao conta.
 bool tab5_pendrive_pc_presente(void);
 
-// O CONSOLE SE REANUNCIA: solta o pull-up do D+ por um instante e religa - para
-// o computador e tirar e por o cabo. Para quando o cabo chegou com o chip em
-// sono leve: o USB nao respondeu a enumeracao e o Mac desistiu da porta. Nao
-// faz nada com o pendrive ligado ou com o computador ja vendo o console.
-// Bloqueia ~150 ms. Da tarefa de interface (services/tab5_bateria chama).
-void tab5_pendrive_console_reanunciar(void);
-
 // Boot, depois do sistema: registra o aviso e liga a vigia do cabo (que liga
 // o pendrive sozinho quando o ajuste pede - ajustes_pendrive()).
 void tab5_pendrive_servico_iniciar(void);

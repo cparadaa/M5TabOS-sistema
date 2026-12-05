@@ -295,6 +295,13 @@ void tab5_duracao(uint32_t s, char* out, size_t n)
   else              { snprintf(out, n, tr("%lu s"), (unsigned long)s); }
 }
 
+void tab5_tempo_txt(char* out, size_t n, uint32_t ms)
+{
+  const uint32_t s = ms / 1000;
+  if (s >= 3600) { snprintf(out, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60)); }
+  else           { snprintf(out, n, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60)); }
+}
+
 void tab5_escrever(lgfx::LovyanGFX& d, const char* t, int x, int y, int px, bool negrito,
                    uint16_t cor, uint16_t fundo, uint8_t datum, int max_l)
 {

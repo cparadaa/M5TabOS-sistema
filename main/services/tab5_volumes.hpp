@@ -24,12 +24,15 @@
 //
 // Tudo aqui e seguro de qualquer tarefa, mas montar o cartao bloqueia
 // (~100 ms): fora da tarefa de interface.
+// A TABELA DE DRIVES DO FATFS (quem pega 0:, 1:...) e de hal/tab5_fat
+// (tab5_fat_drives_travar): o cartao (HAL) e o pendrive montam por la.
 #pragma once
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include "tab5_fat.hpp"   // tab5_fat_entrada_t
 
 #define TAB5_VOL_CARTAO_RAIZ    "/sdcard"   // = TAB5_SD_RAIZ
 #define TAB5_VOL_PENDRIVE_RAIZ  "/usb"      // = TAB5_USB_RAIZ
@@ -75,6 +78,13 @@ void  tab5_volume_fechar(FILE* f, const char* caminho);   // fecha e solta o dis
 // buffer (liberar com heap_caps_free) e o tamanho em *n; NULL = falhou.
 uint8_t* tab5_volume_ler_tudo(const char* caminho, size_t max, size_t* n);
 
+// A CAUDA de um arquivo de texto: no maximo os ultimos 'max' bytes, na PSRAM,
+// terminada em '\0' (liberar com heap_caps_free); *n = bytes lidos, sem o '\0'.
+// Se o arquivo e maior que 'max', a primeira linha (provavelmente cortada no
+// meio) e descartada: o texto sempre comeca numa linha inteira.
+// NULL = nao abriu, esta vazio, nao ha linha inteira na cauda ou faltou memoria.
+char* tab5_volume_ler_cauda(const char* caminho, size_t max, size_t* n);
+
 // LEITOR RAPIDO - para arquivo GRANDE lido aos poucos (imagem, GIF).
 //
 // POR QUE NAO FREAD. fread no cartao rende 52-572 KB/s: cada chamada pede um
@@ -104,6 +114,11 @@ bool           tab5_leitor_ir(tab5_leitor_t* r, uint64_t pos);
 uint64_t       tab5_leitor_pos(const tab5_leitor_t* r);       // onde a proxima leitura comeca
 uint64_t       tab5_leitor_tamanho(const tab5_leitor_t* r);
 void           tab5_leitor_fechar(tab5_leitor_t* r);          // fecha e solta o disco
+
+// Lista a pasta 'pasta' (caminho absoluto, de qualquer disco) pelo FatFs, sem stat()
+// por arquivo (ver hal/tab5_fat.hpp). O disco tem que estar seguro (tab5_volume_montar).
+// -1 = nao e de disco nenhum, disco sem drive, ou a pasta nao abriu.
+int tab5_volume_listar_pasta(const char* pasta, tab5_fat_entrada_t cb, void* ctx);
 
 // Tamanho e espaco livre do disco de 'caminho', em bytes. Pode demorar (o
 // FAT conta os livres na primeira vez): fora da interface.

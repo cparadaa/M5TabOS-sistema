@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tab5 · Câmera</title>
+<!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
 <!-- A CAMERA DO TAB5 AO VIVO (services/tab5_camera_web). Quadro a quadro: a
      pagina pede o proximo JPEG assim que o anterior chega - o servidor do
      Tab5 tem uma tarefa so, e entre um quadro e outro os outros apps
@@ -11,40 +13,35 @@
      do ultimo (pausar ou fechar a aba). O quadro chega DEITADO, como o sensor
      ve (girar no Tab5 custava ~117 ms por quadro): o canvas o desenha
      transposto - girado 90 graus e espelhado, o mesmo que a tela do Tab5. -->
+<link rel="stylesheet" href="/tema.css">
 <style>
-:root { --fundo:#0f1115; --painel:#171a21; --linha:#2a2e38; --texto:#dfe3ea; --apagado:#8a91a0;
-        --verde:#a6e22e; --laranja:#ff9f43; --erro:#ff6b6b; }
-* { box-sizing:border-box; }
-html, body { height:100%; margin:0; background:var(--fundo); color:var(--texto);
-             font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 #tudo { display:flex; flex-direction:column; height:100%; }
-#barra { display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--painel);
-         border-bottom:1px solid var(--linha); min-height:46px; flex-wrap:wrap; }
-#barra b { font-size:15px; display:flex; align-items:center; }
-#estado { color:var(--apagado); flex:1; min-width:140px; font-variant-numeric:tabular-nums; }
-.ponto { display:inline-block; width:9px; height:9px; border-radius:50%; background:#555; margin-right:8px; }
-.ponto.on { background:var(--verde); } .ponto.meio { background:var(--laranja); }
-button { font:inherit; border:0; border-radius:8px; padding:6px 12px; cursor:pointer; background:#3a3f4c; color:#fff; }
-button:hover { filter:brightness(1.15); }
-button.ativo { background:#2c6fb0; }
-#palco { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:12px; position:relative; }
-#video { max-width:100%; max-height:100%; border-radius:10px; background:#000; box-shadow:0 4px 24px rgba(0,0,0,.4); }
-#aviso { position:absolute; color:var(--apagado); text-align:center; padding:24px; }
-#aviso.erro { color:var(--erro); }
+.barra { flex-wrap:wrap; padding-top:var(--esp-2); padding-bottom:var(--esp-2); }
+.marca { width:14px; height:14px; border-radius:4px; background:var(--app-laranja); }
+.barra .titulo { flex:none; display:flex; align-items:center; gap:var(--esp-2); }
+#estado { flex:1; min-width:140px; color:var(--texto-2); font-variant-numeric:tabular-nums; }
+.botao.ativo { background:var(--destaque-suave); border-color:var(--destaque); }
+#palco { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:var(--esp-3); position:relative; }
+#video { max-width:100%; max-height:100%; border-radius:var(--raio-m); background:#000; }
+#aviso { position:absolute; padding:var(--esp-5); }
+#aviso.erro { color:var(--perigo); }
 </style>
 </head>
 <body>
 <div id="tudo">
-  <div id="barra">
-    <b><span class="ponto" id="ponto"></span>Câmera</b>
+  <div class="barra">
+    <span class="titulo"><span class="marca"></span>Câmera</span>
     <span id="estado">ligando a câmera...</span>
-    <button id="tamBt" title="480×640 ou 720×960">Normal</button>
-    <button id="pausaBt">Pausar</button>
-    <button id="fotoBt" title="Baixa o quadro inteiro do sensor, 1200×1600">Foto</button>
+    <span id="ponto" class="etiqueta">Ligando</span>
+    <div class="acoes">
+      <button class="botao" id="tamBt" title="480×640 ou 720×960">Normal</button>
+      <button class="botao" id="pausaBt">Pausar</button>
+      <button class="botao primario" id="fotoBt" title="Baixa o quadro inteiro do sensor, 1200×1600">Foto</button>
+    </div>
   </div>
   <div id="palco">
     <canvas id="video" hidden></canvas>
-    <div id="aviso">ligando a câmera do Tab5...</div>
+    <div id="aviso" class="vazio">ligando a câmera do Tab5...</div>
   </div>
 </div>
 <script>
@@ -63,43 +60,63 @@ function desenhar(bmp) {
   bmp.close();
 }
 
+// Etiqueta de estado da barra (classe do tema + texto).
+function estadoPonto(tipo, texto) {
+  $("ponto").className = "etiqueta " + tipo;
+  $("ponto").textContent = texto;
+}
+
 function mostrarAviso(txt, erro) {
   $("aviso").textContent = txt;
-  $("aviso").className = erro ? "erro" : "";
+  $("aviso").className = "vazio" + (erro ? " erro" : "");
   $("aviso").hidden = !txt;
 }
 
+// Aba escondida (ou app escondido no portal): nao pede nada; ao voltar, pede na hora.
+// O portal avisa pelos iframes: postMessage({ tab5: "visivel", sim: true|false }).
+let visivelNoPortal = true;
+const escondida = () => document.hidden || !visivelNoPortal;
+
 // O LACO: um quadro de cada vez, o proximo assim que este chega. Com a aba
-// escondida ou pausada, para - e a camera do Tab5 desliga sozinha.
+// escondida ou pausada, para - e a camera do Tab5 desliga sozinha. So ha um
+// laco: 'lacoRodando' impede um segundo (ao continuar ou voltar a ficar visivel
+// enquanto o quadro anterior ainda chega).
+let lacoRodando = false;
 async function proximo() {
-  if (!rodando || document.hidden) return;
+  if (lacoRodando) return;
+  lacoRodando = true;
   try {
-    const r = await fetch("quadro.jpg" + (alta ? "?alta=1" : ""), { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status === 503 ? "a câmera não entregou o quadro" : "erro " + r.status);
-    const b = await r.blob();
-    desenhar(await createImageBitmap(b));
-    tela.hidden = false;
-    mostrarAviso("");
-    falhas = 0;
-    ++quadros; bytes += b.size;
-  } catch (e) {
-    ++falhas;
-    $("ponto").className = "ponto meio";
-    mostrarAviso(falhas > 3 ? "Sem quadro do Tab5 (" + e.message + ") - tentando de novo..." : "", falhas > 3);
-    await new Promise((ok) => setTimeout(ok, Math.min(500 * falhas, 3000)));
+    while (rodando && !escondida()) {
+      try {
+        const r = await fetch("quadro.jpg" + (alta ? "?alta=1" : ""), { cache: "no-store" });
+        if (!r.ok) throw new Error(r.status === 503 ? "a câmera não entregou o quadro" : "erro " + r.status);
+        const b = await r.blob();
+        desenhar(await createImageBitmap(b));
+        tela.hidden = false;
+        mostrarAviso("");
+        falhas = 0;
+        ++quadros; bytes += b.size;
+      } catch (e) {
+        ++falhas;
+        estadoPonto("alerta", "Sem quadro");
+        mostrarAviso(falhas > 3 ? "Sem quadro do Tab5 (" + e.message + ") - tentando de novo..." : "", falhas > 3);
+        await new Promise((ok) => setTimeout(ok, Math.min(500 * falhas, 3000)));
+      }
+    }
+  } finally {
+    lacoRodando = false;
   }
-  proximo();
 }
 
 // A cada segundo: quadros por segundo e o tamanho medio.
 setInterval(() => {
   const s = (performance.now() - desde) / 1000;
-  if (rodando && !document.hidden && quadros) {
-    $("ponto").className = "ponto on";
+  if (rodando && !escondida() && quadros) {
+    estadoPonto("sucesso", "Ao vivo");
     $("estado").textContent = (quadros / s).toFixed(1) + " quadros/s · " + Math.round(bytes / quadros / 1024) + " KB cada · " +
                               tela.width + "×" + tela.height;
   } else if (!rodando) {
-    $("ponto").className = "ponto";
+    estadoPonto("", "Pausado");
     $("estado").textContent = "pausado - a câmera do Tab5 desliga em 5 s";
   }
   quadros = 0; bytes = 0; desde = performance.now();
@@ -108,20 +125,25 @@ setInterval(() => {
 $("pausaBt").onclick = () => {
   rodando = !rodando;
   $("pausaBt").textContent = rodando ? "Pausar" : "Continuar";
-  $("pausaBt").className = rodando ? "" : "ativo";
+  $("pausaBt").className = "botao" + (rodando ? "" : " ativo");
   if (rodando) proximo();
 };
 $("tamBt").onclick = () => {
   alta = !alta;
   $("tamBt").textContent = alta ? "Alta" : "Normal";
-  $("tamBt").className = alta ? "ativo" : "";
+  $("tamBt").className = "botao" + (alta ? " ativo" : "");
 };
 $("fotoBt").onclick = () => {
   const a = document.createElement("a");
   a.href = "foto.jpg?t=" + Date.now();   // o nome vem do Tab5 (data e hora)
   a.click();
 };
-document.addEventListener("visibilitychange", () => { if (!document.hidden) proximo(); });
+function aoMudarVisibilidade() { if (!escondida()) proximo(); }
+document.addEventListener("visibilitychange", aoMudarVisibilidade);
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || ev.source !== parent) return;
+  if (ev.data && ev.data.tab5 === "visivel") { visivelNoPortal = !!ev.data.sim; aoMudarVisibilidade(); }
+});
 proximo();
 </script>
 </body>

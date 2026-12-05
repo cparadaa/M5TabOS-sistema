@@ -26,9 +26,12 @@ static const char* TAG = "musica";
 // ---------------------------------------------------------------------------
 // A CAPA (ver tab5_musica.hpp)
 // ---------------------------------------------------------------------------
-// Numa tarefa propria (pilha na PSRAM, nasce no primeiro pedido e fica
-// esperando o proximo): a busca pela internet leva segundos e nao pode
-// segurar nem o som nem a interface. O laco do som so deixa o pedido.
+// Numa tarefa propria (pilha na PSRAM, nasce no pedido e espera o proximo; sem
+// pedido por CAPA_OCIOSO_MS ela se apaga e a pilha volta): a busca pela
+// internet leva segundos e nao pode segurar nem o som nem a interface. O laco
+// do som so deixa o pedido. A imagem decodificada nao mora aqui: e do app
+// Musica (que a solta pelo gancho de memoria); este modulo so guarda o NOME do
+// arquivo da capa, no cartao.
 static capa_ped_t          s_capa_ped = { };     // o ultimo pedido (= a musica que toca)
 static bool                s_capa_novo = false;  // ha pedido que a tarefa ainda nao pegou
 static tab5_musica_capa_t  s_capa_estado = TAB5_MUSICA_CAPA_NENHUMA;
@@ -37,6 +40,7 @@ static uint32_t            s_capa_versao = 0;
 static TaskHandle_t        s_capa_tarefa = nullptr;
 
 #define CAPA_PILHA       12288                // TLS + HTTP
+#define CAPA_OCIOSO_MS   (60 * 1000)          // sem pedido por tanto tempo, a tarefa se apaga
 
 tab5_musica_capa_t tab5_musica_capa(char* arquivo, size_t tam, uint32_t* versao)
 {
@@ -80,11 +84,8 @@ static bool capa_gravar(const char* base, const uint8_t* img, size_t n, char* ou
   const bool png = e_png(img, n);
   if (!png && !jpeg_baseline(img, n)) { return false; }
   snprintf(out, tam, "%s.%s", base, png ? "png" : "jpg");
-  FILE* f = fopen(out, "wb");
-  if (!f) { return false; }
-  const bool ok = fwrite(img, 1, n, f) == n;
-  if (fclose(f) != 0 || !ok) { unlink(out); return false; }
-  return true;
+  // Troca atomica pela porta do cartao (cria a pasta .capas se faltar).
+  return tab5_sd_substituir_caminho(out, img, n);
 }
 
 // A imagem dentro da etiqueta ID3v2 (quadro APIC; a capa da frente se houver
@@ -185,8 +186,6 @@ static tab5_musica_capa_t capa_resolver(const capa_ped_t* p, char* out, size_t t
   bool sem = false;
   bool ok = false;
   if (sd) {
-    snprintf(base, sizeof(base), "%s/.capas", raiz);
-    mkdir(base, 0775);
     snprintf(base, sizeof(base), "%s/.capas/%08lx", raiz, (unsigned long)chave);
     for (const char* ext : { ".jpg", ".png" }) {
       snprintf(out, tam, "%s%s", base, ext);
@@ -220,18 +219,28 @@ static tab5_musica_capa_t capa_resolver(const capa_ped_t* p, char* out, size_t t
     // de novo a cada vez que esta musica tocar. Apagar .capas/ refaz a busca.
     char marca[220];
     snprintf(marca, sizeof(marca), "%s.sem", base);
-    FILE* f = fopen(marca, "w");
-    if (f) { fclose(f); }
+    tab5_sd_substituir_caminho(marca, nullptr, 0);   // arquivo vazio
   }
   tab5_sd_desmontar();
   heap_caps_free(img);
   return ok ? TAB5_MUSICA_CAPA_PRONTA : TAB5_MUSICA_CAPA_NENHUMA;
 }
 
+// SAIR OCIOSA sem corrida: a decisao e tomada com a mesma trava em que
+// musica_capa_pedir deixa o pedido (s_capa_novo) e le s_capa_tarefa. Ou o
+// pedido chegou antes (a tarefa nao sai) ou depois (s_capa_tarefa ja e nulo e
+// ele cria uma tarefa nova).
 static void capa_tarefa(void*)
 {
   for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(CAPA_OCIOSO_MS)) == 0) {
+      g_musica_trava.travar();
+      const bool sair = !s_capa_novo;
+      if (sair) { s_capa_tarefa = nullptr; }
+      g_musica_trava.destravar();
+      if (sair) { vTaskDeleteWithCaps(nullptr); }   // pilha em caps: o IDF libera por uma tarefa auxiliar
+      continue;   // chegou um pedido na hora: o aviso ja esta a caminho
+    }
     for (;;) {
       capa_ped_t p;
       g_musica_trava.travar();
@@ -280,7 +289,9 @@ void musica_capa_pedir(const char* caminho, const char* titulo, const char* arti
       g_musica_trava.destravar();
       return;
     }
+    g_musica_trava.travar();
     s_capa_tarefa = t;
+    g_musica_trava.destravar();
   }
   xTaskNotifyGive(t);
 }

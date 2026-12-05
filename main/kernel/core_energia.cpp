@@ -13,55 +13,72 @@
 #include "freertos/semphr.h"
 #include "esp_pm.h"
 #include "core_interno.hpp"
+#include "energia.hpp"
+#include "tab5_mutex.hpp"
 
-// TELA ACESA POR PEDIDO (app.h): um bit por motivo, de qualquer tarefa. A
-// interface ve a mascara a cada volta; quando ela zera, o prazo de repouso
-// conta DAQUELE instante - soltar depois de uma hora acesa nao pode apagar a
-// tela na hora.
-std::atomic<uint32_t> s_acordado{0};
+// TELA ACESA POR PEDIDO (app.h) e CONTRATO DE ECONOMIA: o estado mora no
+// gerente de energia (kernel/energia). A interface ve a conta a cada volta;
+// quando ela zera, o prazo de repouso conta DAQUELE instante - soltar depois de
+// uma hora acesa nao pode apagar a tela na hora.
 volatile bool s_pedir_acordar = false;
-void sistema_manter_acordado(uint32_t motivo, bool sim)
-{
-  if (sim) {
-    // Pedido novo com a tela ja apagada: impedir o PROXIMO repouso nao basta -
-    // o atual segue com o clock no piso e a pessoa sem ver nada. Acorda.
-    const uint32_t antes = s_acordado.fetch_or(motivo);
-    if (!(antes & motivo) && tab5_power_em_repouso()) { s_pedir_acordar = true; sistema_acordar_interface(); }
-  } else {
-    s_acordado.fetch_and(~motivo);
-  }
-}
-// ---- CONTRATO DE ECONOMIA (app.h) -------------------------------------------
-economia_t sistema_economia(void) { return tab5_power_em_repouso() ? ECONOMIA_REPOUSO : ECONOMIA_ACORDADO; }
 
-static uint32_t s_seguros = 0;
-static esp_pm_lock_handle_t s_trava_sono = nullptr;
+// CASCAS (ADR-004 fase 2): os bits antigos viram pedidos com dono no gerente.
+// Migracao gradual - quem chama nao muda.
+static const char* dono_economia(uint32_t bit)
+{
+  return bit == ECONOMIA_SEGURA_WIFI ? ENERGIA_DONO_COCHILO
+       : bit == ECONOMIA_SEGURA_TESTE ? ENERGIA_DONO_TESTE : ENERGIA_DONO_RECURSOS;
+}
+static const char* dono_acordado(uint32_t bit)
+{
+  return bit == SISTEMA_ACORDADO_NAVEGADOR ? ENERGIA_DONO_NAVEGADOR : ENERGIA_DONO_RECURSOS;
+}
+// O bit APP tem dono por app: "app:<nome do app na frente>". Todos os chamadores
+// rodam na ui com o app certo na frente; sem app (nao deveria), "app:?".
+static void dono_do_app(char* d, size_t tam)
+{
+  const char* nome = sistema_app_atual();
+  snprintf(d, tam, ENERGIA_DONO_APP "%s", nome ? nome : "?");
+}
+
+economia_t sistema_economia(void) { return tab5_power_em_repouso() ? ECONOMIA_REPOUSO : ECONOMIA_ACORDADO; }
 
 void sistema_economia_segurar(uint32_t quem, bool sim)
 {
-#if CONFIG_PM_ENABLE
-  // A trava nasce na primeira vez (de qualquer tarefa: esp_pm_lock_create e
-  // seguro); o par OR/AND atomico decide quem a pega e quem a solta.
-  static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-  if (!s_trava_sono) {
-    esp_pm_lock_handle_t h = nullptr;
-    if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "economia", &h) != ESP_OK) { return; }
-    taskENTER_CRITICAL(&mux);
-    if (!s_trava_sono) { s_trava_sono = h; h = nullptr; }
-    taskEXIT_CRITICAL(&mux);
-    if (h) { esp_pm_lock_delete(h); }
+  for (uint32_t b = 1; b && b <= quem; b <<= 1) {
+    if (quem & b) { energia_pedir(ENERGIA_SEM_SONO, dono_economia(b), sim, 0); }
   }
-  const uint32_t antes = sim ? __atomic_fetch_or(&s_seguros, quem, __ATOMIC_ACQ_REL)
-                             : __atomic_fetch_and(&s_seguros, ~quem, __ATOMIC_ACQ_REL);
-  const uint32_t depois = sim ? (antes | quem) : (antes & ~quem);
-  if (!antes && depois)      { esp_pm_lock_acquire(s_trava_sono); }
-  else if (antes && !depois) { esp_pm_lock_release(s_trava_sono); }
-#else
-  (void)quem; (void)sim;
-#endif
+}
+uint32_t sistema_economia_seguros(void)
+{
+  uint32_t r = 0;
+  if (energia_tem(ENERGIA_SEM_SONO, ENERGIA_DONO_COCHILO))  { r |= ECONOMIA_SEGURA_WIFI; }
+  if (energia_tem(ENERGIA_SEM_SONO, ENERGIA_DONO_TESTE))    { r |= ECONOMIA_SEGURA_TESTE; }
+  if (energia_tem(ENERGIA_SEM_SONO, ENERGIA_DONO_RECURSOS)) { r |= ECONOMIA_SEGURA_RECURSOS; }
+  return r;
+}
+void sistema_manter_acordado(uint32_t motivo, bool sim)
+{
+  for (uint32_t b = 1; b && b <= motivo; b <<= 1) {
+    if (!(motivo & b)) { continue; }
+    if (b == SISTEMA_ACORDADO_APP) {
+      char dono[ENERGIA_DONO_MAX];
+      dono_do_app(dono, sizeof(dono));
+      energia_pedir(ENERGIA_TELA_ACESA, dono, sim, 0);
+    } else {
+      energia_pedir(ENERGIA_TELA_ACESA, dono_acordado(b), sim, 0);
+    }
+  }
+}
+uint32_t sistema_acordado_bits(void)
+{
+  uint32_t r = 0;
+  if (energia_tem_prefixo(ENERGIA_TELA_ACESA, ENERGIA_DONO_APP)) { r |= SISTEMA_ACORDADO_APP; }
+  if (energia_tem(ENERGIA_TELA_ACESA, ENERGIA_DONO_RECURSOS))  { r |= SISTEMA_ACORDADO_RECURSOS; }
+  if (energia_tem(ENERGIA_TELA_ACESA, ENERGIA_DONO_NAVEGADOR)) { r |= SISTEMA_ACORDADO_NAVEGADOR; }
+  return r;
 }
 
-uint32_t sistema_economia_seguros(void) { return __atomic_load_n(&s_seguros, __ATOMIC_ACQUIRE); }
 // TROCA DO RELOGIO DO PAINEL SO NA TAREFA DE INTERFACE. Trocar o relogio
 // destroi e recria o painel - e as paginas junto. No modo direto a interface
 // escreve NAS PAGINAS durante toda a passada de desenho: destruir o painel de
@@ -99,8 +116,46 @@ bool sistema_trocar_link_painel(int mbps)
   return s_relogio_resposta.load() == 1;
 }
 
+// O mesmo para o teto do CPU ('energia teto') e para reaplicar o PM ('piscada
+// pm'): o esp_pm so e mexido na tarefa de interface. 0 = sem pedido.
+static std::atomic<int> s_teto_pedido{0};
+static std::atomic<bool> s_pm_pedido{false};
+
+bool sistema_trocar_teto_cpu(int mhz)
+{
+  if (sistema_na_interface() || !s_tarefa_interface) { return tab5_power_teto_cpu(mhz); }
+  if (!s_relogio_feito || mhz <= 0) { return false; }
+  xSemaphoreTake(s_relogio_feito, 0);
+  s_relogio_resposta.store(0);
+  s_teto_pedido.store(mhz);
+  sistema_acordar_interface();
+  if (xSemaphoreTake(s_relogio_feito, pdMS_TO_TICKS(5000)) != pdTRUE) { return false; }
+  return s_relogio_resposta.load() == 1;
+}
+
+bool sistema_reaplicar_pm(void)
+{
+  if (sistema_na_interface() || !s_tarefa_interface) { return tab5_power_pm_reaplicar(); }
+  if (!s_relogio_feito) { return false; }
+  xSemaphoreTake(s_relogio_feito, 0);
+  s_relogio_resposta.store(0);
+  s_pm_pedido.store(true);
+  sistema_acordar_interface();
+  if (xSemaphoreTake(s_relogio_feito, pdMS_TO_TICKS(5000)) != pdTRUE) { return false; }
+  return s_relogio_resposta.load() == 1;
+}
+
 void atender_pedido_de_relogio(void)
 {
+  const int teto = s_teto_pedido.exchange(0);
+  if (teto != 0) {
+    s_relogio_resposta.store(tab5_power_teto_cpu(teto) ? 1 : -1);
+    xSemaphoreGive(s_relogio_feito);
+  }
+  if (s_pm_pedido.exchange(false)) {
+    s_relogio_resposta.store(tab5_power_pm_reaplicar() ? 1 : -1);
+    xSemaphoreGive(s_relogio_feito);
+  }
   const int mbps = s_link_pedido.exchange(0);
   if (mbps != 0) {
     s_relogio_resposta.store(tab5_power_link_dsi(mbps) ? 1 : -1);
@@ -199,9 +254,24 @@ bool sistema_grove_redetectar(void)
 
 bool sistema_grove_sondando(void) { return grove_sondando(); }
 
+// APLICAR O PERFIL PELO KERNEL (B2). Luz e clock so na tarefa ui e com a tela
+// acesa. Em repouso, ou vindo de outra tarefa (console), os trilhos valem ja -
+// o Mesh precisa do 5V do Grove no escuro - e o resto fica pendente: o
+// fundo.cpp reaplica na ui assim que a tela estiver acesa.
+void aplicar_perfil(const tab5_perfil_t& p)
+{
+  const bool na_ui = sistema_na_interface() || !s_tarefa_interface;   // antes da ui: boot
+  if (!na_ui || tab5_power_em_repouso()) {
+    tab5_power_aplicar_trilhos(p);
+    sistema_perfil_mudou();
+    return;
+  }
+  tab5_power_aplicar(p);
+}
+
 void sistema_reaplicar_perfil(void)
 {
   tab5_perfil_t p = app_vivo() ? s_app->perfil : tab5_perfil_t();
   sistema_impor_preferencias(p);
-  tab5_power_aplicar(p);
+  aplicar_perfil(p);
 }

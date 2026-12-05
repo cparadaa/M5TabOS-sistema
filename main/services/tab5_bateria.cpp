@@ -1,13 +1,13 @@
 #include "tab5_bateria.hpp"
 #include "tab5_hora.hpp"   // tab5_passou_s
 #include "tab5_power.hpp"
+#include "tab5_usb_phy.hpp"
 #include "tab5_sd.hpp"
 #include "tab5_log.hpp"
 #include "notificacao.h"
 #include "ajustes.h"
 #include "trabalho.hpp"
 #include "app.h"
-#include "tab5_pendrive.hpp"
 
 #include <M5Unified.h>
 #include <atomic>
@@ -132,18 +132,7 @@ void tab5_bateria_vigiar(void)
   // em repouso: o pior caso e o Mac tentar de novo uma vez.
   const bool cabo = m.mA > CABO_MA;
   sistema_recurso(RECURSO_ENERGIA_EXTERNA, "cabo", cabo);
-  // O cabo CHEGOU enquanto o chip dormia: o Mac pode ter desistido da porta.
-  // Um segundo acordado (SOF chegando, se for computador) e o console se
-  // reanuncia se ninguem o enxergou.
-  static bool    s_cabo_antes = true;      // boot com cabo: ja enumerou acordado
-  static bool    s_dormia = false;
-  static int64_t s_cabo_us = 0;
-  if (cabo && !s_cabo_antes) { s_cabo_us = esp_timer_get_time(); s_dormia = tab5_power_sono_leve_ligado() || tab5_power_em_repouso(); }
-  if (cabo && s_dormia && s_cabo_us && esp_timer_get_time() - s_cabo_us > 1000000) {
-    s_cabo_us = 0; s_dormia = false;
-    tab5_pendrive_console_reanunciar();
-  }
-  s_cabo_antes = cabo;
+  tab5_usb_console_cabo(cabo);
 
   if (!s_semeou) { decidir_boot(m); }
   guardar_soc(false);

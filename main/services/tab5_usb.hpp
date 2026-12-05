@@ -65,6 +65,9 @@ tab5_usb_ejetar_t tab5_usb_ejetar(uint32_t espera_ms);
 // ser); "" sem pendrive.
 void tab5_usb_nome(char* out, size_t tam);
 
+// O drive do FatFs do pendrive montado (para hal/tab5_fat), ou -1.
+int tab5_usb_drive(void);
+
 // Espaco do pendrive, em bytes. Pode demorar (o FAT conta os livres na
 // primeira vez): fora da interface.
 bool tab5_usb_espaco(uint64_t* total, uint64_t* livre);
@@ -78,6 +81,9 @@ bool tab5_usb_espaco(uint64_t* total, uint64_t* livre);
 // o pendrive desmonta, o aparelho some e o sono leve, que ele segurava, volta.
 // Ao acender a tela os 5V voltam e o pendrive monta de novo sozinho (~1 s).
 // Espetar algo com a tela apagada so e visto quando ela acender.
+// O corte e feito pela tarefa "usb" (um evento por vez, nunca no meio de
+// reconhecer/instalar um aparelho): fica adiado enquanto a porta esta
+// reconhecendo e e refeito quando ela solta (ou o aparelho/disco sai).
 void tab5_usb_repouso(bool repouso);
 // Os 5V estao cortados por tab5_usb_repouso (o perfil nao os religa).
 bool tab5_usb_cortado(void);
@@ -99,3 +105,36 @@ typedef struct {
   char     erro[64];        // o ultimo problema ("" = nenhum)
 } tab5_usb_estado_t;
 void tab5_usb_estado(tab5_usb_estado_t* out);
+
+// MEDIDAS (ADR-002 fase 2) - so diagnostico: por que um pendrive "as vezes nao
+// e reconhecido". Cada etapa, do 5V ao /usb montado, tem o seu contador; console
+// 'usb medidas [zerar]'. Os campos de F2/F3 ficam 0 ate esses commits entrarem.
+typedef struct {
+  uint32_t janela_ms;              // desde o boot ou o ultimo zerar
+  uint32_t ligou_5v;               // vezes que os 5V voltaram (boot, ligar, acordar)
+  uint32_t descritor;              // enumeracoes que chegaram ao descritor (filtro do IDF)
+  uint32_t enum_com_sono;          // ... com o sono leve liberado naquele instante
+  uint32_t aparelhos;              // NEW_DEV recebidos
+  uint32_t aparelho_ocupado;       // NEW_DEV ignorado: ainda havia um aparelho aberto
+  uint32_t abrir_falhou;           // usb_host_device_open falhou
+  uint32_t discos;                 // MSC_DEVICE_CONNECTED recebidos
+  uint32_t disco_ocupado;          // ... ignorado: ainda havia um disco instalado
+  uint32_t instalar_falhou;        // msc_host_install_device falhou
+  int32_t  instalar_erro;          // o ultimo esp_err_t dessa falha
+  uint32_t montou;                 // /usb montado
+  uint32_t montar_falhou;          // msc_host_vfs_register falhou
+  int32_t  montar_erro;            // o ultimo esp_err_t dessa falha
+  uint32_t sem_vaga_drive;         // F3: todos os drives do FatFs ocupados
+  uint32_t saidas;                 // DEV_GONE recebidos
+  uint32_t fila_cheia;             // eventos perdidos (a fila da tarefa "usb" estava cheia)
+  int32_t  ate_aparelho_ms;        // 5V -> NEW_DEV, o ultimo (-1 = nenhum desde os 5V)
+  int32_t  ate_aparelho_maior_ms;
+  int32_t  ate_montar_ms;          // 5V -> /usb montado, o ultimo (-1 = nenhum)
+  int32_t  ate_montar_maior_ms;
+  uint32_t espetados_quentes;      // chegaram mais de 10 s depois dos 5V (espetados com a porta ligada)
+  uint32_t porta_segurou;          // F2: vezes que a porta segurou o sono leve
+  uint32_t porta_sem_aparelho;     // F2: ... e o prazo venceu sem aparelho chegar
+  uint32_t corte_adiado;           // F5: corte dos 5V no repouso adiado porque a porta estava reconhecendo
+} tab5_usb_medidas_t;
+void tab5_usb_medidas(tab5_usb_medidas_t* out);
+void tab5_usb_medidas_zerar(void);

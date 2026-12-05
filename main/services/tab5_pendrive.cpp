@@ -3,7 +3,7 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "esp_pm.h"
+#include "energia.hpp"      // energia_pedir: a trava de clock mora no gerente
 #include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -11,21 +11,17 @@
 #include "esp_heap_caps.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_private/usb_phy.h"
-#include "esp_private/periph_ctrl.h"
-#include "hal/usb_wrap_ll.h"
-#include "hal/usb_serial_jtag_ll.h"
-#include "soc/lp_system_struct.h"
-#include "soc/usb_serial_jtag_struct.h"
-#include "soc/usb_wrap_struct.h"
 #include "tusb.h"
 #include "tab5_donos.hpp"
 #include "tab5_sd.hpp"
 #include "tab5_power.hpp"
+#include "tab5_usb_phy.hpp"
 #include "app.h"            // sistema_app_exige_sd, sistema_manter_acordado, sistema_app_atual...
 #include "ajustes.h"
 #include "notificacao.h"
 #include "tab5_log.hpp"
 #include "pool_tarefas.h"
+#include "tab5_batida.hpp"   // os prazos do repouso acordam juntos (T1)
 #include <atomic>
 
 static const char* TAG = "pendrive";
@@ -41,7 +37,6 @@ static volatile bool      s_parar   = false;
 static volatile bool      s_ligado  = false;
 static volatile bool      s_ejetado = false;
 static volatile bool      s_suspenso = false;
-static esp_pm_lock_handle_t s_pm = nullptr;
 
 // DIAGNOSTICO POR ETAPA - onde o computador parou (ver tab5_pendrive_usb_t):
 // reconheceu o aparelho? perguntou o que ele e? o tamanho? leu?
@@ -89,81 +84,6 @@ static std::atomic<uint32_t> s_n_descargas = 0;      // escritas ao cartao (cada
 static std::atomic<uint32_t> s_kb_descargas = 0;     // KB gravados por elas
 static std::atomic<uint32_t> s_n_cache_ok = 0;       // pedacos de leitura servidos do cache
 static std::atomic<uint32_t> s_n_cache_falta = 0;    // leituras do cartao (cache vazio ou outra faixa)
-
-// ---------------------------------------------------------------------------
-// O PHY: do console para o OTG, e de volta
-// ---------------------------------------------------------------------------
-// LP_SYS.usb_ctrl.sw_usb_phy_sel (hal/usb_wrap_ll.h):
-//   falso - JTAG no PHY 0 (o USB-C), OTG no PHY 1 (o padrao do chip)
-//   verdadeiro - OTG no PHY 0, JTAG no PHY 1
-// O JTAG NAO e desligado nem reiniciado: o driver do console continua
-// instalado, com as interrupcoes como estavam, e so deixa de ver o
-// computador (para ele e um cabo puxado - o log que nao sai e descartado,
-// como com o aparelho na bateria). Por isso o console volta sozinho.
-static void phy_para_o_otg(void)
-{
-  usb_serial_jtag_ll_phy_enable_pad(false);   // solta os resistores do JTAG no PHY 0
-  usb_wrap_ll_phy_select(&USB_WRAP, 0);       // OTG -> PHY 0 (USB-C), JTAG -> PHY 1
-}
-
-// O estado dos registradores que decidem se o computador ve o console - no
-// LOG DO CARTAO, porque e justamente quando o console nao volta que o cabo
-// nao mostra nada.
-static void registro_usb(const char* quando)
-{
-  ESP_LOGI(TAG, "usb %s: seletor sw=%u phy=%u | jtag conf0=%08lx (pad %u, override %u, pullup %u) "
-                "int_ena=%08lx, computador ve: %s",
-           quando, (unsigned)LP_SYS.usb_ctrl.sw_hw_usb_phy_sel, (unsigned)LP_SYS.usb_ctrl.sw_usb_phy_sel,
-           (unsigned long)USB_SERIAL_JTAG.conf0.val, (unsigned)USB_SERIAL_JTAG.conf0.usb_pad_enable,
-           (unsigned)USB_SERIAL_JTAG.conf0.pad_pull_override, (unsigned)USB_SERIAL_JTAG.conf0.dp_pullup,
-           (unsigned long)USB_SERIAL_JTAG.int_ena.val, usb_serial_jtag_is_connected() ? "sim" : "nao");
-}
-
-// O pad do OTG ja tem que estar desligado (antes do usb_del_phy, que corta
-// o clock do USB_WRAP - registrador de periferico sem clock nao se escreve).
-//
-// DE VOLTA AO ESTADO DO BOOT, nao so "o JTAG no PHY 0". Depois do pendrive o
-// Mac nao via mais a serial - nem tirando e pondo o cabo; so reiniciando.
-// Duas coisas ficavam diferentes do boot:
-//   - o seletor continuava em modo SOFTWARE (sw_hw_usb_phy_sel = 1); no boot
-//     ele esta no mapeamento de fabrica;
-//   - o controlador do console passou a sessao inteira ligado no outro PHY
-//     (os pinos do alto-falante), sem computador, e nunca era reiniciado.
-// Agora ele e reiniciado (cabo novo para ele), com as interrupcoes que o
-// driver do console armou devolvidas - o driver continua o mesmo.
-static void phy_para_o_console(void)
-{
-  registro_usb("antes de voltar");
-  usb_serial_jtag_ll_phy_select(0);           // JTAG -> PHY 0 de novo
-  LP_SYS.usb_ctrl.sw_hw_usb_phy_sel = 0;      // e o seletor no mapeamento de fabrica, como no boot
-  const uint32_t ints = USB_SERIAL_JTAG.int_ena.val;
-  PERIPH_RCC_ATOMIC() { usb_serial_jtag_ll_reset_register(); }
-  usb_serial_jtag_ll_phy_set_defaults();      // PHY interno, pad ligado
-  USB_SERIAL_JTAG.conf0.pad_pull_override = 0;   // o pull-up do D+ e do controlador
-  usb_serial_jtag_ll_phy_enable_pad(true);
-  USB_SERIAL_JTAG.int_ena.val = ints;
-  registro_usb("console de volta");
-}
-
-// SENTINELA DO PAD. O ESP-IDF supoe que o PHY dos GPIO 26/27 e sempre do OTG
-// (hal/esp32p4/.../gpio_ll.h): configurar qualquer um desses pinos - o I2S do
-// alto-falante usa os dois - escreve usb_pad_enable = 0 e tira o pull-up do
-// D+ no registrador DO OTG, que agora esta no USB-C. Para o computador, o cabo
-// saiu (sem reset nenhum), e o Tab5 seguia esperando o proximo comando. O
-// alto-falante e calado antes de o USB subir (sistema_som_ceder_pinos); isto
-// pega qualquer outro que ainda mexer nesses pinos: religa e conta.
-static std::atomic<uint32_t> s_n_pad_religado = 0;
-static bool pad_conferir(void)
-{
-  usb_wrap_otg_conf_reg_t c;
-  c.val = USB_WRAP.otg_conf.val;
-  if (c.usb_pad_enable && !c.pad_pull_override) { return false; }
-  c.usb_pad_enable = 1;
-  c.pad_pull_override = 0;   // o pull-up volta a ser do controlador
-  USB_WRAP.otg_conf.val = c.val;
-  ++s_n_pad_religado;
-  return true;
-}
 
 // ---------------------------------------------------------------------------
 // Descritores
@@ -633,9 +553,7 @@ static bool s_clock_max = false;
 static void clock_maximo(bool sim)
 {
   if (sim == s_clock_max) { return; }
-  if (!s_pm && esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "pendrive", &s_pm) != ESP_OK) { s_pm = nullptr; }
-  if (!s_pm) { return; }
-  if (sim) { esp_pm_lock_acquire(s_pm); } else { esp_pm_lock_release(s_pm); }
+  energia_pedir(ENERGIA_CPU_MAX, "pendrive", sim, 0);   // o gerente segura a trava
   s_clock_max = sim;
 }
 
@@ -662,7 +580,6 @@ static bool usb_ligar(void)
   s_erro_setor = 0; s_erro_cod = 0;
   s_n_cmd_leitura = 0; s_lendo = false; s_no_cartao = false;
   s_cmd_setor = 0; s_ultimo_setor = 0; s_evento_us = 0;
-  s_n_pad_religado = 0;
   s_gravando = false; s_escrita_max_us = 0; s_n_escritas_lentas = 0;
   uint8_t mac[6] = { };
   esp_read_mac(mac, ESP_MAC_BASE);
@@ -672,7 +589,7 @@ static bool usb_ligar(void)
   ESP_LOGI(TAG, "ligando: o console sai do USB-C ate o pendrive acabar");
   vTaskDelay(pdMS_TO_TICKS(50));   // deixa a linha acima chegar ao computador
 
-  phy_para_o_otg();
+  tab5_usb_phy_para_o_otg();
   static const usb_phy_otg_io_conf_t io = USB_PHY_SELF_POWERED_DEVICE(-1);
   usb_phy_config_t cfg = { };
   cfg.controller  = USB_PHY_CTRL_OTG;
@@ -683,7 +600,7 @@ static bool usb_ligar(void)
   if (usb_new_phy(&cfg, &s_phy) != ESP_OK) {
     ESP_LOGE(TAG, "PHY do OTG recusado");
     s_phy = nullptr;
-    phy_para_o_console();
+    tab5_usb_phy_para_o_console();
     s_tem_cartao = false; buffers_soltar();
     return false;
   }
@@ -696,9 +613,9 @@ static bool usb_ligar(void)
   xSemaphoreTake(s_iniciou, 0);   // sem sobra de uma vez anterior
   xTaskCreatePinnedToCore(vTaskPendrive, "pendrive", 4096, nullptr, configMAX_PRIORITIES - 2, &s_tarefa, PENDRIVE_NUCLEO);
   if (!s_tarefa) {
-    usb_wrap_ll_phy_enable_pad(&USB_WRAP, false);
+    tab5_usb_phy_otg_pad_desligar();
     usb_del_phy(s_phy); s_phy = nullptr;
-    phy_para_o_console();
+    tab5_usb_phy_para_o_console();
     s_tem_cartao = false; buffers_soltar();
     return false;
   }
@@ -707,9 +624,9 @@ static bool usb_ligar(void)
     ESP_LOGE(TAG, "TinyUSB nao iniciou");
     xSemaphoreTake(s_parou, portMAX_DELAY);   // a tarefa ja esta saindo
     s_tarefa = nullptr;
-    usb_wrap_ll_phy_enable_pad(&USB_WRAP, false);
+    tab5_usb_phy_otg_pad_desligar();
     usb_del_phy(s_phy); s_phy = nullptr;
-    phy_para_o_console();
+    tab5_usb_phy_para_o_console();
     s_tem_cartao = false; buffers_soltar();
     return false;
   }
@@ -742,9 +659,9 @@ static void usb_desligar(void)
              s_no_cartao ? (s_gravando ? "escrita no cartao" : "leitura no cartao") : "USB");
   }
   s_tarefa = nullptr;
-  usb_wrap_ll_phy_enable_pad(&USB_WRAP, false);   // ainda com o clock do USB_WRAP
+  tab5_usb_phy_otg_pad_desligar();   // ainda com o clock do USB_WRAP
   if (s_phy) { usb_del_phy(s_phy); s_phy = nullptr; }
-  phy_para_o_console();
+  tab5_usb_phy_para_o_console();
   s_tem_cartao = false;
   buffers_soltar();
   s_ligado = false;
@@ -794,16 +711,6 @@ bool tab5_pendrive_pc_presente(void)
   // Com o pendrive ligado o JTAG nao ve nada - quem responde e o OTG.
   if (s_ligado) { return tud_connected() && !s_suspenso; }
   return usb_serial_jtag_is_connected();
-}
-
-void tab5_pendrive_console_reanunciar(void)
-{
-  if (s_ligado || usb_serial_jtag_is_connected()) { return; }
-  const usb_serial_jtag_pull_override_vals_t solto = { .dp_pu = false, .dm_pu = false, .dp_pd = false, .dm_pd = false };
-  usb_serial_jtag_ll_phy_enable_pull_override(&solto);   // D+ sem pull-up: "cabo fora"
-  vTaskDelay(pdMS_TO_TICKS(150));
-  usb_serial_jtag_ll_phy_disable_pull_override();        // o controlador religa: "cabo de volta"
-  ESP_LOGI(TAG, "console reanunciado ao computador (o cabo chegou com o chip dormindo)");
 }
 
 // ===========================================================================
@@ -923,7 +830,7 @@ static void registrar_eventos(passos_t* d, const tab5_pendrive_usb_t* u)
   if (u->n_soltou > d->soltou) { ESP_LOGI(TAG, "computador soltou o disco"); d->soltou = u->n_soltou; }
   if (u->suspenso != d->suspenso) {
     // Sem SOF do computador por 3 ms: cabo fora, computador dormindo - ou o
-    // computador deixou de ver o Tab5 (ver pad_conferir).
+    // computador deixou de ver o Tab5 (ver tab5_usb_phy_pad_conferir).
     ESP_LOGI(TAG, "barramento %s", u->suspenso ? "parado (suspenso)" : "de volta");
     d->suspenso = u->suspenso;
   }
@@ -1017,7 +924,7 @@ static void vTaskSessao(void*)
     default:                        recusou(PENDRIVE_RECUSA_SEM_CARTAO); return;
   }
   // 2. O USB. Antes, o alto-falante sai dos pinos que o ESP-IDF confunde com
-  //    os do OTG (ver pad_conferir) - desligado agora, ANTES do USB subir, e
+  //    os do OTG (ver tab5_usb_phy_pad_conferir) - desligado agora, ANTES do USB subir, e
   //    mudo ate o fim. Falhou: o cartao volta na hora, nada mudou para ninguem.
   if (!sistema_som_ceder_pinos(3000)) {
     ESP_LOGW(TAG, "a interface nao calou o alto-falante em 3 s - seguindo (a sentinela do pad cobre)");
@@ -1046,9 +953,9 @@ static void vTaskSessao(void*)
   const int64_t inicio_us = esp_timer_get_time();
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(200));
-    if (pad_conferir()) {
+    if (tab5_usb_phy_pad_conferir()) {
       ESP_LOGE(TAG, "o pad USB do OTG foi desligado por fora (pinos 26/27) - religado (%lu vez(es))",
-               (unsigned long)s_n_pad_religado);
+               (unsigned long)tab5_usb_phy_pad_religados());
     }
     tab5_pendrive_usb_t u;
     tab5_pendrive_usb(&u);
@@ -1149,7 +1056,7 @@ static void vTaskSessao(void*)
   sistema_apps_de_fora_reler();
   // O computador ja deve ter visto o console de novo (vai para o log do cartao).
   vTaskDelay(pdMS_TO_TICKS(3000));
-  registro_usb("3 s depois");
+  tab5_usb_phy_registro("3 s depois");
   tab5_log_descarregar_logo();
 }
 
@@ -1279,7 +1186,12 @@ static void vigiar(void*)
   const bool cabo = sistema_recurso_em_uso(RECURSO_ENERGIA_EXTERNA);
   const uint64_t periodo = !cabo && !s_oferta ? VIGIA_SEM_CABO_US
                          : (ajustes_pendrive() || s_oferta) ? VIGIA_US : VIGIA_LENTA_US;
-  if (periodo != s_vigia_periodo) {
+  if (periodo == VIGIA_SEM_CABO_US) {
+    // Sem cabo, na batida comum (hal/tab5_batida.hpp): rearma a cada volta
+    // para o proximo instante em que os outros prazos lentos acordam.
+    s_vigia_periodo = periodo;
+    esp_timer_restart(s_vigia, (uint64_t)tab5_batida_falta_ms(VIGIA_SEM_CABO_US / 1000) * 1000u);
+  } else if (periodo != s_vigia_periodo) {
     s_vigia_periodo = periodo;
     esp_timer_restart(s_vigia, periodo);
   }

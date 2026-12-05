@@ -1,20 +1,33 @@
 #include "tab5_sd.hpp"
-#include "idioma.h"
+#include "tab5_traduzivel.h"
 #include "tab5_marcos.hpp"
 #include "tab5_reserva.hpp"
 #include "tab5_power.hpp"   // tab5_power_em_repouso (o ritmo da tarefa "cartao")
+#include "tab5_batida.hpp"   // os prazos do repouso acordam juntos (T1)
+#include "tab5_sdmmc.hpp"    // o gerente do controlador SDMMC (RCA do cartao, reinicio)
+#include "tab5_fat.hpp"      // a tabela de drives do FatFs (ADR-002 U3)
 #include <errno.h>
 
 #include "esp_vfs_fat.h"
 #include "diskio_sdmmc.h"   // ff_diskio_get_pdrv_card - o drive do FatFs, para o rotulo
 #include "sdmmc_cmd.h"
 #include "driver/sdmmc_host.h"
+#include "hal/sdmmc_ll.h"      // sdmmc_ll_init_dma: o DMA interno, que o reset do CTRL nao alcanca
+#include "soc/sdmmc_struct.h"  // SDMMC: os registradores do controlador
+// sdmmc_host_wait_for_event: a fila de eventos (interno do IDF; ver
+// main/CMakeLists.txt). O cabecalho e C puro, sem o extern "C" dele.
+extern "C" {
+#include "sdmmc_internal.h"
+}
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "driver/gpio.h"
+#include <atomic>
 
 #include <string.h>
 #include <stdlib.h>
@@ -67,17 +80,12 @@ static void destrava(void)
   if (s_mutex) { xSemaphoreGive(s_mutex); }
 }
 
-// A TRAVA DO CONTROLADOR SDMMC (ver tab5_sd.hpp). Criada junto com a s_mutex,
-// em tab5_sd_iniciar, antes de qualquer tarefa (inclusive a subida do Wi-Fi).
-static SemaphoreHandle_t s_controlador = nullptr;
-void tab5_sd_controlador_travar(void)
-{
-  if (s_controlador) { xSemaphoreTake(s_controlador, portMAX_DELAY); }
-}
-void tab5_sd_controlador_soltar(void)
-{
-  if (s_controlador) { xSemaphoreGive(s_controlador); }
-}
+// MEDIDAS (ADR-002, passo 0). Mexidas sob este spinlock: quem escreve e a tarefa
+// que monta o cartao e quem le e o console. Secoes curtas: so contas e uma copia.
+static portMUX_TYPE      s_med_mux = portMUX_INITIALIZER_UNLOCKED;
+static tab5_sd_medidas_t s_med = { };
+static int64_t           s_med_desde_us = 0;   // inicio da janela (0 = boot)
+
 // ---------------------------------------------------------------------------
 // O ESTADO DO CARTAO SAO QUATRO COISAS, NAO DUAS
 // ---------------------------------------------------------------------------
@@ -104,12 +112,14 @@ static void arrumar_sistema(void);
 static bool s_anunciou = false;   // a primeira montagem do boot ja foi para o log
 
 // DESMONTAGEM ADIADA. Quando o ultimo usuario devolve o cartao,
-// ele fica montado mais SD_OCIOSO_MS: o log, o monitor, o registro de energia
+// ele fica montado mais
+// tab5_sd_ocioso_s() segundos (ajustavel, padrao 30): o log, o monitor, o registro de energia
 // e a trilha gravam em momentos proximos, e cada montagem liga o regulador e
 // reinicializa o cartao. Com a folga, gravacoes vizinhas dividem UMA montagem;
 // sem ninguem pedir de novo, desmonta e o regulador desliga. E o mesmo padrao
 // de "timeout de ociosidade" do alto-falante (docs/ARQUITETURA.md, 1.1).
-static const uint64_t   SD_OCIOSO_US = 10ULL * 1000 * 1000;
+static std::atomic<uint32_t> s_ocioso_s{TAB5_SD_OCIOSO_PADRAO_S};   // tab5_sd_ocioso_definir
+static uint64_t ocioso_us(void) { return (uint64_t)s_ocioso_s.load() * 1000 * 1000; }
 static esp_timer_handle_t s_ocioso = nullptr;
 static void desmontar_de_verdade(void);
 
@@ -125,7 +135,7 @@ void tab5_sd_ultimas_transicoes(int64_t* montou_us, int64_t* desmontou_us)
 static void ao_ocioso(void*);
 static bool s_ultima_falhou  = false;   // a ultima tentativa falhou
 // SEM CARTAO, ESPERA CRESCENTE. Cada tentativa num slot vazio leva ~1 s de
-// timeout com a trava presa, e todo mundo que grava (log, WiFi, notificacoes)
+// timeout com a s_mutex presa, e todo mundo que grava (log, WiFi, notificacoes)
 // pede montagem: sem freio eram 5 linhas de erro por segundo e um segundo de
 // fila para cada um. Depois de uma falha, a proxima tentativa de verdade so
 // sai depois de SD_ESPERA_MIN_MS, dobrando a cada nova falha ate SD_ESPERA_MAX_MS;
@@ -135,6 +145,40 @@ static bool s_ultima_falhou  = false;   // a ultima tentativa falhou
 #define SD_ESPERA_MAX_MS 10000
 static int64_t  s_proxima_us = 0;
 static uint32_t s_espera_ms  = 0;
+
+// A VELOCIDADE DO CARTAO. O padrao do IDF (SDMMC_HOST_DEFAULT) e 20 MHz; todo
+// cartao SD desde o 1.1 aceita 40 MHz ("high speed"), o dobro do teto de
+// leitura. Os pinos do cartao no Tab5 (G39-G44) sao os do IOMUX do slot 0,
+// feitos para essa velocidade. Cartao que nao tem o modo o proprio IDF deixa
+// em 20 MHz sozinho (sdmmc_init_host_frequency).
+//
+// O que sobra e o cartao (ou o contato) que DIZ aceitar 40 MHz e falha nela.
+// As regras, em montar_de_verdade:
+//   - tenta em s_sd_khz (comeca em 40 MHz);
+//   - FALHA PASSAGEIRA: se a montagem falhou logo depois de o controlador ser
+//     mexido por outro caminho (uma recuperacao, ou o C6 subindo/descendo), nao
+//     e "sem cartao" nem "cartao lento": nada muda (nem espera crescente, nem
+//     velocidade, nem "ausente"). No maximo SD_PASSAGEIRAS_MAX seguidas; depois
+//     a falha conta como as outras (algo esta preso de verdade);
+//   - 20 MHZ SO COM PROVA: duas falhas SEGUIDAS em 40 MHz com o cartao
+//     respondendo (erro que nao e prazo nem "sem FAT"), ou um prazo em 40 MHz
+//     seguido de montagem boa em 20 MHz, que conta como uma delas. Ai fica em
+//     20 MHz ate o proximo boot (o log diz). Montou em 40 MHz: a conta zera;
+//   - falhou por prazo (o mais provavel e nao haver cartao): a PROXIMA tentativa
+//     e em 20 MHz - assim um cartao que so responde em 20 MHz monta. Essa
+//     montagem em 20 MHz que NAO fecha as 2 falhas vale so ate a proxima
+//     desmontagem.
+// Limite conhecido: um cartao inserido com o aparelho ligado pode cair justo na
+// vez dos 20 MHz - so a velocidade, nada se perde.
+static int  s_sd_khz         = SDMMC_FREQ_HIGHSPEED;
+static bool s_proxima_lenta  = false;   // a proxima tentativa vai em 20 MHz (ver acima)
+#define SD_PERTURBACAO_MS      2000
+#define SD_PASSAGEIRAS_MAX     3
+#define SD_FALHAS_PARA_20MHZ   2
+static int  s_falhas_40          = 0;
+static int  s_passageiras        = 0;
+static bool s_falha_passageira   = false;   // a ultima montar_de_verdade falhou passageira
+static std::atomic<bool> s_cartao_suspeito{false};   // recuperado sem o cartao responder: remontar
 static char s_desc[64]       = "nao verificado";
 
 static void gravador_iniciar(void);
@@ -153,11 +197,19 @@ static tab5_sd_resumo_t s_resumo = { };   // o diario deste emprestimo (tab5_sd_
 static SemaphoreHandle_t s_cru_mutex = nullptr;
 static volatile uint32_t s_cru_recuperacoes = 0, s_cru_falhas = 0, s_cru_max_ms = 0;
 
+// O gerente do SDMMC recuperou o controlador num comando do cartao. Se o cartao
+// nem respondeu ao CMD13, a proxima montagem refaz o card_init (tab5_sd_montar).
+// Pode rodar com s_mutex na mao (dentro de um comando nosso): so marca.
+static void ao_recuperar_cartao(int, bool respondeu)
+{
+  if (!respondeu) { s_cartao_suspeito.store(true); }
+}
+
 void tab5_sd_iniciar(void)
 {
   if (!s_mutex) { s_mutex = xSemaphoreCreateMutex(); }
-  if (!s_controlador) { s_controlador = xSemaphoreCreateMutex(); }
   if (!s_cru_mutex) { s_cru_mutex = xSemaphoreCreateMutex(); }
+  tab5_sdmmc_ouvir(TAB5_SDMMC_SLOT_CARTAO, ao_recuperar_cartao);
   // O diario ANTES do gravador: o que ficou de um pendrive interrompido por
   // um reinicio tem que estar visivel quando a primeira gravacao chegar.
   tab5_reserva_iniciar();
@@ -237,10 +289,12 @@ const char* tab5_sd_descricao(void)
 
 // Host SDMMC e slot do cartao, com o LDO (s_ldo) ja ligado amarrado no host.
 // Usado pela montagem normal e pelo acesso cru do pendrive - os dois TEM que
-// falar com o cartao do mesmo jeito (slot 0, ver o aviso abaixo).
-static void configurar_host(sdmmc_host_t* host, sdmmc_slot_config_t* slot)
+// falar com o cartao do mesmo jeito (slot 0, ver o aviso abaixo). 'khz' e o
+// teto do clock (ver A VELOCIDADE DO CARTAO, la em cima).
+static void configurar_host(sdmmc_host_t* host, sdmmc_slot_config_t* slot, int khz)
 {
   *host = SDMMC_HOST_DEFAULT();
+  host->max_freq_khz = khz;
 
   // SLOT 0, E ISTO NAO E DETALHE.
   //
@@ -275,7 +329,19 @@ static void configurar_host(sdmmc_host_t* host, sdmmc_slot_config_t* slot)
   slot->flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 }
 
-static bool montar_de_verdade(void)
+// Monta o FAT do cartao com a tabela de drives do FatFs travada (ADR-002 U3):
+// o esp_vfs_fat_sdmmc_mount escolhe o drive no comeco e so o registra depois
+// do card_init - sem a trava, o pendrive podia pegar o mesmo numero.
+static esp_err_t montar_fat(const sdmmc_host_t* host, const sdmmc_slot_config_t* slot,
+                            const esp_vfs_fat_sdmmc_mount_config_t* mnt)
+{
+  tab5_fat_drives_travar("cartao");
+  const esp_err_t err = esp_vfs_fat_sdmmc_mount(TAB5_SD_RAIZ, host, slot, mnt, &s_card);
+  tab5_fat_drives_soltar();
+  return err;
+}
+
+static bool montar_de_verdade_passos(void)
 {
   // 1. Liga o LDO que alimenta a IO do cartao.
   sd_pwr_ctrl_ldo_config_t ldo_cfg = { };
@@ -287,9 +353,13 @@ static bool montar_de_verdade(void)
   }
 
   // 2. Host SDMMC e slot - a mesma configuracao do acesso cru (pendrive).
+  // A velocidade segue a regra de A VELOCIDADE DO CARTAO (la em cima).
+  const int khz = s_proxima_lenta ? SDMMC_FREQ_DEFAULT : s_sd_khz;
+  s_proxima_lenta = false;
+  s_falha_passageira = false;
   sdmmc_host_t host;
   sdmmc_slot_config_t slot;
-  configurar_host(&host, &slot);
+  configurar_host(&host, &slot, khz);
 
   esp_vfs_fat_sdmmc_mount_config_t mnt = { };
   // NUNCA formatar sozinho. Um cartao que nao monta pode estar apenas com o
@@ -300,13 +370,42 @@ static bool montar_de_verdade(void)
   mnt.allocation_unit_size   = 16 * 1024;
 
   tab5_marco("sd: montando", 0);
-  tab5_sd_controlador_travar();   // host/slot 0 subindo: o slot 1 (C6) nao pode mexer junto
-  err = esp_vfs_fat_sdmmc_mount(TAB5_SD_RAIZ, &host, &slot, &mnt, &s_card);
-  tab5_sd_controlador_soltar();
+  err = montar_fat(&host, &slot, &mnt);
+  bool lenta = (khz == SDMMC_FREQ_DEFAULT);
+  if (err != ESP_OK && s_passageiras < SD_PASSAGEIRAS_MAX &&
+      tab5_sdmmc_ms_desde_perturbacao(TAB5_SDMMC_SLOT_CARTAO) < SD_PERTURBACAO_MS) {
+    s_falha_passageira = true;   // o controlador acabou de ser mexido: nada muda
+    ++s_passageiras;
+  } else if (err != ESP_OK && !lenta) {
+    // ESP_FAIL e "sem FAT legivel": a velocidade nao tem culpa.
+    const bool respondeu = (err != ESP_FAIL && err != ESP_ERR_TIMEOUT && err != ESP_ERR_NOT_FOUND);
+    if (respondeu && ++s_falhas_40 >= SD_FALHAS_PARA_20MHZ) {
+      configurar_host(&host, &slot, SDMMC_FREQ_DEFAULT);   // a segunda seguida: tenta 20 MHz ja
+      err = montar_fat(&host, &slot, &mnt);
+      lenta = true;
+    } else if (err == ESP_ERR_TIMEOUT) {
+      s_proxima_lenta = true;   // talvez sem cartao, talvez so em 20 MHz: a proxima vai em 20
+    }
+  }
+  if (err == ESP_OK) {
+    s_passageiras = 0;
+    if (!lenta) {
+      s_falhas_40 = 0;
+    } else if (khz == SDMMC_FREQ_DEFAULT && s_sd_khz != SDMMC_FREQ_DEFAULT) {
+      ++s_falhas_40;   // prazo em 40 MHz e montou em 20: o cartao existe e falhou em 40
+    }
+    if (lenta && s_sd_khz != SDMMC_FREQ_DEFAULT && s_falhas_40 >= SD_FALHAS_PARA_20MHZ) {
+      s_sd_khz = SDMMC_FREQ_DEFAULT;
+      ESP_LOGW(TAG, "o cartao falhou %d vezes seguidas em 40 MHz e montou em 20 MHz - fica em 20 MHz ate reiniciar",
+               s_falhas_40);
+    }
+  }
   if (err != ESP_OK) {
     // So a PRIMEIRA falha de uma sequencia vai ao log; as repeticoes do
     // mesmo estado sao depuracao.
-    if (!s_ultima_falhou) {
+    if (s_falha_passageira) {
+      ESP_LOGD(TAG, "montagem falhou logo apos o controlador ser mexido (%s) - passageira", esp_err_to_name(err));
+    } else if (!s_ultima_falhou) {
       if (err == ESP_FAIL) {
         ESP_LOGE(TAG, "cartao presente mas sem sistema de arquivos FAT legivel");
       } else {
@@ -319,12 +418,14 @@ static bool montar_de_verdade(void)
     sd_pwr_ctrl_del_on_chip_ldo(s_ldo);
     s_ldo  = nullptr;
     s_card = nullptr;
-    s_ultima_falhou = true;
+    if (!s_falha_passageira) { s_ultima_falhou = true; }
     return false;
   }
 
   if (s_ultima_falhou) { ESP_LOGI(TAG, "cartao achado"); }
   s_ultima_falhou = false;
+  s_cartao_suspeito = false;   // montagem nova que deu certo: o card_init e novo
+  tab5_sdmmc_cartao(s_card->rca);   // o gerente precisa do RCA para o CMD13/CMD12
   s_ja_montou     = true;
   snprintf(s_ident, sizeof(s_ident), "%s %.1fGB",
            s_card->is_sdio ? "SDIO" : (s_card->is_mmc ? "MMC" : "SD"),
@@ -349,6 +450,22 @@ static bool montar_de_verdade(void)
   else             { ESP_LOGD(TAG, "montado"); }
   s_montou_us = esp_timer_get_time();
   return true;
+}
+
+// A montagem de verdade, medida (quantas, quanto tempo cada uma).
+static bool montar_de_verdade(void)
+{
+  const int64_t t0 = esp_timer_get_time();
+  const bool ok = montar_de_verdade_passos();
+  const uint32_t ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
+  portENTER_CRITICAL(&s_med_mux);
+  ++s_med.montagens;
+  if (!ok) { ++s_med.montagens_falhas; }
+  if (s_falha_passageira) { ++s_med.montagens_passageiras; }
+  s_med.montagem_total_ms += ms;
+  if (ms > s_med.montagem_maior_ms) { s_med.montagem_maior_ms = ms; }
+  portEXIT_CRITICAL(&s_med_mux);
+  return ok;
 }
 
 // A PASTA SISTEMA EM SUBPASTAS. Os logs do dia e os arquivos de
@@ -413,7 +530,7 @@ bool tab5_sd_montar(void)
     // O computador esta com o cartao: recusa calado, sem a espera crescente
     // de "sem cartao" - ele volta inteiro quando o pendrive acabar.
     ok = false;
-  } else if (s_card) {
+  } else if (s_card && !(s_refs == 0 && s_cartao_suspeito.load())) {
     // Ja montado - talvez so esperando o prazo de ociosidade: cancela o prazo
     // e conta. E aqui que a montagem e reaproveitada.
     if (s_refs == 0 && s_ocioso) { esp_timer_stop(s_ocioso); }
@@ -421,15 +538,22 @@ bool tab5_sd_montar(void)
     ok = true;
   } else if (s_ultima_falhou && esp_timer_get_time() < s_proxima_us) {
     ok = false;                               // em espera depois de falhar: nem tenta
-  } else if (montar_de_verdade()) {
-    s_refs = 1;
-    s_espera_ms = 0;
-    ok = true;
   } else {
-    ok = false;                               // falhou: NAO incrementa
-    s_espera_ms = s_espera_ms ? s_espera_ms * 2 : SD_ESPERA_MIN_MS;
-    if (s_espera_ms > SD_ESPERA_MAX_MS) { s_espera_ms = SD_ESPERA_MAX_MS; }
-    s_proxima_us = esp_timer_get_time() + (int64_t)s_espera_ms * 1000;
+    // Montado ocioso, mas o controlador foi recuperado sem o cartao responder:
+    // remonta do zero (card_init novo) antes de entregar.
+    if (s_card) { s_cartao_suspeito = false; if (s_ocioso) { esp_timer_stop(s_ocioso); } desmontar_de_verdade(); }
+    if (montar_de_verdade()) {
+      s_refs = 1;
+      s_espera_ms = 0;
+      ok = true;
+    } else if (s_falha_passageira) {
+      ok = false;                             // passageira: sem espera crescente
+    } else {
+      ok = false;                             // falhou: NAO incrementa
+      s_espera_ms = s_espera_ms ? s_espera_ms * 2 : SD_ESPERA_MIN_MS;
+      if (s_espera_ms > SD_ESPERA_MAX_MS) { s_espera_ms = SD_ESPERA_MAX_MS; }
+      s_proxima_us = esp_timer_get_time() + (int64_t)s_espera_ms * 1000;
+    }
   }
   destrava();
   return ok;
@@ -439,10 +563,10 @@ bool tab5_sd_montar(void)
 static void desmontar_de_verdade(void)
 {
   tab5_marco("sd: desmontando", 0);
-  tab5_sd_controlador_travar();   // deinit do slot 0 (ou do host inteiro, se for o ultimo)
-  esp_vfs_fat_sdcard_unmount(TAB5_SD_RAIZ, s_card);
-  tab5_sd_controlador_soltar();
-  s_card = nullptr;
+  tab5_fat_drives_travar("cartao");
+  esp_vfs_fat_sdcard_unmount(TAB5_SD_RAIZ, s_card);   // tira o drive da tabela
+  tab5_fat_drives_soltar();
+  s_card = nullptr;               // s_card so muda sob s_mutex
   if (s_ldo) { sd_pwr_ctrl_del_on_chip_ldo(s_ldo); s_ldo = nullptr; }
   // A identidade NAO e apagada: o cartao continua encaixado, so nao esta
   // montado. Apagar aqui era o que fazia o `servicos` anunciar "sem cartao"
@@ -470,7 +594,7 @@ void tab5_sd_desmontar(void)
   // O ultimo devolveu: nao desmonta ja - arma o prazo (ou o reinicia).
   if (s_ocioso) {
     esp_timer_stop(s_ocioso);
-    esp_timer_start_once(s_ocioso, SD_OCIOSO_US);
+    esp_timer_start_once(s_ocioso, ocioso_us());
   } else {
     desmontar_de_verdade();
   }
@@ -556,12 +680,11 @@ static void cru_soltar(void)
   if (!s_cru) { return; }
   // O mesmo desfazer do esp_vfs_fat_sdcard_unmount: so o SLOT 0 (o slot 1 e
   // o SDIO do C6, e um deinit do host inteiro o derrubaria).
-  tab5_sd_controlador_travar();
   if (s_cru->host.flags & SDMMC_HOST_FLAG_DEINIT_ARG) { s_cru->host.deinit_p(s_cru->host.slot); }
   else                                                { s_cru->host.deinit(); }
-  tab5_sd_controlador_soltar();
-  free(s_cru);
-  s_cru = nullptr;
+  sdmmc_card_t* const velho = s_cru;
+  s_cru = nullptr;                // s_cru so muda sob s_mutex
+  free(velho);
   if (s_ldo) { sd_pwr_ctrl_del_on_chip_ldo(s_ldo); s_ldo = nullptr; }
 }
 
@@ -575,14 +698,12 @@ static bool cru_preparar(void)
 
   sdmmc_host_t host;
   sdmmc_slot_config_t slot;
-  configurar_host(&host, &slot);
+  configurar_host(&host, &slot, s_sd_khz);   // a velocidade que a montagem ja provou
 
   s_cru = (sdmmc_card_t*)calloc(1, sizeof(sdmmc_card_t));
   if (!s_cru) { sd_pwr_ctrl_del_on_chip_ldo(s_ldo); s_ldo = nullptr; return false; }
-  tab5_sd_controlador_travar();   // host, slot 0 e card_init: ver tab5_sd.hpp
   esp_err_t err = host.init();
   if (err != ESP_OK) {
-    tab5_sd_controlador_soltar();
     ESP_LOGE(TAG, "cartao para o pendrive: host %s", esp_err_to_name(err));
     free(s_cru); s_cru = nullptr;
     sd_pwr_ctrl_del_on_chip_ldo(s_ldo); s_ldo = nullptr;
@@ -590,13 +711,13 @@ static bool cru_preparar(void)
   }
   err = sdmmc_host_init_slot(host.slot, &slot);
   if (err == ESP_OK) { err = sdmmc_card_init(&host, s_cru); }
-  tab5_sd_controlador_soltar();   // antes do cru_soltar, que trava de novo (nao e recursiva)
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "cartao para o pendrive: %s", esp_err_to_name(err));
     s_cru->host = host;   // o host foi iniciado: o cru_soltar o desfaz
     cru_soltar();
     return false;
   }
+  tab5_sdmmc_cartao(s_cru->rca);   // o gerente precisa do RCA para o CMD13/CMD12
   s_cru_recuperacoes = 0; s_cru_falhas = 0; s_cru_max_ms = 0;
   return true;
 }
@@ -643,7 +764,7 @@ tab5_sd_emprestimo_t tab5_sd_emprestar(uint32_t espera_ms)
       s_emprestado = false;
       foto_soltar();
       // A montagem da foto nao tem dono: volta ao prazo de ociosidade.
-      if (s_refs == 0 && s_card && s_ocioso) { esp_timer_start_once(s_ocioso, SD_OCIOSO_US); }
+      if (s_refs == 0 && s_card && s_ocioso) { esp_timer_start_once(s_ocioso, ocioso_us()); }
       destrava();
       gravacao_travar(false);
       tarefa_cartao_acordar();   // o que caiu no diario na espera vai para o cartao
@@ -672,28 +793,6 @@ tab5_sd_emprestimo_t tab5_sd_emprestar(uint32_t espera_ms)
 // ---------------------------------------------------------------------------
 // SETORES DO CARTAO EMPRESTADO, COM RECUPERACAO
 // ---------------------------------------------------------------------------
-// A funcao do IDF que reinicia o controlador SDMMC. E privada (so esta em
-// sdmmc_internal.h, que nao e publico), mas o simbolo e exportado.
-//
-// POR QUE USAR: quando um comando de dados estoura o prazo (cartao lento
-// demais), o driver do IDF so desiste de esperar - NAO aborta a transferencia
-// no controlador. Ele fica com o comando anterior preso (HLE, "hardware locked
-// error": "handle_idle_state_events unhandled: 00001000") e dai em diante todo
-// comando falha com 0x107, para sempre. Como o MESMO controlador serve o slot 1
-// (o SDIO do ESP32-C6, o Wi-Fi), o Wi-Fi cai junto. Ja aconteceu: o pendrive
-// gravando um arquivo grande derrubou cartao e Wi-Fi ate reiniciar.
-//
-// O QUE ELE ZERA: so os bits de reset do registrador CTRL - maquina de estados
-// do controlador, DMA interno e FIFO (e limpa o start_cmd preso). NAO mexe no
-// divisor de clock, nos pinos nem na configuracao dos slots: o proprio
-// sdmmc_host_init chama o reset DEPOIS de ajustar o divisor e ANTES de
-// configurar slot e pinos, e cada transferencia religa o DMA e reescreve o
-// tamanho/descritores (sdmmc_host_dma_prepare). Por isso e seguro para o slot 1.
-// Limite conhecido: ele nao toma a trava interna do driver, entao uma
-// transferencia do Wi-Fi exatamente no mesmo instante sofreria o reset (o
-// protocolo do SDIO repete o comando); so roda depois de uma falha, que e raro.
-extern "C" esp_err_t sdmmc_host_reset(void);
-
 // Quantas vezes uma operacao se recupera antes de desistir, e quanto espera o
 // cartao sair de "ocupado" (programando a escrita) depois do reset.
 #define CRU_RECUPERACOES   2
@@ -704,30 +803,23 @@ extern "C" esp_err_t sdmmc_host_reset(void);
 // cartao fora de ocupado e, se ele nem responde, inicializado de novo.
 // Com a trava do cru presa. SEM LOG: roda dentro dos retornos do USB.
 //
-// A TRAVA DO CONTROLADOR E POR OPERACAO, nao pelo laco todo: o controlador e
-// dividido com o SDIO do C6 (Wi-Fi/BLE, ver tab5_sd.hpp), e esperar o cartao
-// sair de ocupado leva ate CRU_OCUPADO_MAX_MS. Segurar a trava nesse tempo
-// travava o C6 por ate 10 s. Entre as voltas (no vTaskDelay) ela fica solta.
+// Cada comando passa pela trava curta do gerente; esperar o cartao sair de
+// ocupado nao segura nada.
 static void cru_recuperar(void)
 {
-  // O reset e o card_init mexem no controlador inteiro (ver tab5_sd.hpp).
-  tab5_sd_controlador_travar();
-  sdmmc_host_reset();
-  tab5_sd_controlador_soltar();
+  // O reset e o card_init mexem no controlador inteiro (ver hal/tab5_sdmmc.hpp).
+  tab5_sdmmc_recuperar(TAB5_SDMMC_SLOT_CARTAO, "cru");   // reset completo (ver SETORES ... COM RECUPERACAO)
 
   const int64_t limite_us = esp_timer_get_time() + (int64_t)CRU_OCUPADO_MAX_MS * 1000;
   for (;;) {
-    tab5_sd_controlador_travar();
     const esp_err_t st = sdmmc_get_status(s_cru);
-    tab5_sd_controlador_soltar();
     if (st == ESP_OK) { break; }
 
     if (esp_timer_get_time() >= limite_us) {
       // Nao respondeu: o cartao e reiniciado (mesmo host, ja iniciado).
       const sdmmc_host_t host = s_cru->host;
-      tab5_sd_controlador_travar();
       sdmmc_card_init(&host, s_cru);
-      tab5_sd_controlador_soltar();
+      tab5_sdmmc_cartao(s_cru->rca);   // o card_init pode dar RCA novo
       break;
     }
     vTaskDelay(pdMS_TO_TICKS(CRU_OCUPADO_PASSO));
@@ -1328,6 +1420,122 @@ bool tab5_sd_apagar(const char* app, const char* arquivo)
   return ok;
 }
 
+long tab5_sd_tamanho_de(const char* app, const char* arquivo)
+{
+  if (!s_gravando || !app || !arquivo) { return -1; }
+  xSemaphoreTake(s_gravando, portMAX_DELAY);
+  esvaziar_buffer();
+  long n = -1;
+  if (!para_o_diario() && tab5_sd_montar()) {
+    char caminho[160];
+    caminho_de(app, arquivo, caminho, sizeof(caminho));
+    struct stat st;
+    if (stat(caminho, &st) == 0) { n = (long)st.st_size; }
+    tab5_sd_desmontar();
+  }
+  xSemaphoreGive(s_gravando);
+  return n;
+}
+
+int tab5_sd_listar(const char* app, void (*fn)(const char* nome, void* ctx), void* ctx)
+{
+  if (!s_gravando || !app || !fn) { return -1; }
+  xSemaphoreTake(s_gravando, portMAX_DELAY);
+  esvaziar_buffer();
+  int total = -1;
+  if (!para_o_diario() && tab5_sd_montar()) {
+    char caminho[160];
+    DIR* d = tab5_sd_pasta_caminho(app, caminho, sizeof(caminho)) ? opendir(caminho) : nullptr;   // sem criar a pasta
+    if (d) {
+      total = 0;
+      while (struct dirent* e = readdir(d)) {
+        if (e->d_name[0] == '.') { continue; }   // "." e ".."
+        fn(e->d_name, ctx);
+        ++total;
+      }
+      closedir(d);
+    }
+    tab5_sd_desmontar();
+  }
+  xSemaphoreGive(s_gravando);
+  return total;
+}
+
+// ---- Arquivos FORA de apps/ (a Musica) ----
+
+// Caminho aceito: absoluto na raiz do cartao, sem ".." e fora de apps/.
+// O tamanho deixa espaco para o ".tmp" de substituir_no_cartao (buffer de 200).
+static bool caminho_raiz_ok(const char* c)
+{
+  if (!c || strncmp(c, TAB5_SD_RAIZ "/", strlen(TAB5_SD_RAIZ) + 1) != 0) { return false; }
+  if (strstr(c, "/..") != nullptr) { return false; }
+  if (strcmp(c, TAB5_SD_APPS) == 0 || strncmp(c, TAB5_SD_APPS "/", strlen(TAB5_SD_APPS) + 1) == 0) { return false; }
+  return strlen(c) + 5 < 200;
+}
+
+// Cria cada pasta-pai que falte entre a raiz do cartao e o arquivo.
+static bool criar_pastas_de(const char* caminho)
+{
+  char b[200];
+  if (snprintf(b, sizeof(b), "%s", caminho) >= (int)sizeof(b)) { return false; }
+  char* ultimo = strrchr(b, '/');
+  if (!ultimo) { return false; }
+  // Cada '/' depois da raiz vira '\0' por um instante: o que sobra e uma pasta-pai.
+  for (char* p = b + strlen(TAB5_SD_RAIZ) + 1; p <= ultimo; ++p) {
+    if (*p != '/') { continue; }
+    *p = '\0';
+    struct stat st;
+    if (stat(b, &st) == 0) {
+      if (!S_ISDIR(st.st_mode)) { return false; }
+    } else if (mkdir(b, 0777) != 0 && errno != EEXIST) {
+      return false;
+    }
+    *p = '/';
+  }
+  return true;
+}
+
+bool tab5_sd_substituir_caminho(const char* caminho, const void* dados, size_t n, uint8_t flags)
+{
+  if (!s_gravando || !caminho_raiz_ok(caminho) || (!dados && n)) { return false; }
+  xSemaphoreTake(s_gravando, portMAX_DELAY);
+  // O que foi entregue para ACRESCENTAR antes desta troca vai antes dela.
+  esvaziar_buffer();
+  bool ok = false;
+  if (!para_o_diario() && tab5_sd_montar()) {
+    ok = criar_pastas_de(caminho) && substituir_no_cartao(caminho, dados, n, flags);
+    tab5_sd_desmontar();
+  }
+  xSemaphoreGive(s_gravando);
+  return ok;
+}
+
+bool tab5_sd_apagar_caminho(const char* caminho)
+{
+  if (!s_gravando || !caminho_raiz_ok(caminho)) { return false; }
+  xSemaphoreTake(s_gravando, portMAX_DELAY);
+  esvaziar_buffer();
+  bool ok = false;
+  if (!para_o_diario() && tab5_sd_montar()) {
+    ok = remove(caminho) == 0;
+    tab5_sd_desmontar();
+  }
+  xSemaphoreGive(s_gravando);
+  return ok;
+}
+
+FILE* tab5_sd_abrir_caminho(const char* caminho, const char* modo)
+{
+  if (!caminho_raiz_ok(caminho) || !s_card) { return nullptr; }
+  completar_troca(caminho);
+  return fopen(caminho, modo);
+}
+
+int tab5_sd_drive(void)
+{
+  return s_card ? (int)ff_diskio_get_pdrv_card(s_card) : -1;
+}
+
 void tab5_sd_resumo(tab5_sd_resumo_t* r)
 {
   *r = s_resumo;
@@ -1368,8 +1576,11 @@ static void vTaskCartao(void*)
     // o resto ja esperava ate ANEXO_PRAZO_MS. No repouso cada volta tira o P4
     // do sono leve, e as caronas (log a cada 60 s, Mesh, registro) nao
     // precisam de mais que isto.
-    const uint32_t volta_ms = tab5_power_em_repouso() ? 5000 : 1000;
-    const bool pedido = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(volta_ms)) > 0;
+    // Em repouso, na batida comum (hal/tab5_batida.hpp): acorda junto com os
+    // outros prazos lentos, e nao num instante so dela.
+    const TickType_t volta = tab5_power_em_repouso() ? tab5_batida_falta_ticks(TAB5_BATIDA_MS)
+                                                     : pdMS_TO_TICKS(1000);
+    const bool pedido = ulTaskNotifyTake(pdTRUE, volta) > 0;
     xSemaphoreTake(s_anexo, portMAX_DELAY);
     const bool ha = (s_usado > 0);
     const bool venceu = ha && (esp_timer_get_time() - s_desde_us) >= (int64_t)ANEXO_PRAZO_MS * 1000;
@@ -1424,3 +1635,39 @@ static void gravador_iniciar(void)
   tab5_dono_registrar(s_tarefa, DONO_SERVICO, "Cartao");
   s_anexo = anexo;   // por ultimo: tab5_sd_anexar so aceita com tudo pronto
 }
+
+void tab5_sd_medidas(tab5_sd_medidas_t* out)
+{
+  if (!out) { return; }
+  trava();   // s_sd_khz e s_card mudam sob ela
+  const int khz = s_sd_khz;
+  const int f40 = s_falhas_40;
+  const int real = s_card ? s_card->real_freq_khz : 0;
+  destrava();
+  portENTER_CRITICAL(&s_med_mux);
+  *out = s_med;
+  const int64_t desde = s_med_desde_us;
+  portEXIT_CRITICAL(&s_med_mux);
+  out->janela_ms = (uint32_t)((esp_timer_get_time() - desde) / 1000);
+  out->sd_khz = khz;
+  out->real_khz = real;
+  out->falhas_40 = f40;
+}
+
+void tab5_sd_medidas_zerar(void)
+{
+  const int64_t agora = esp_timer_get_time();
+  portENTER_CRITICAL(&s_med_mux);
+  s_med = { };
+  s_med_desde_us = agora;
+  portEXIT_CRITICAL(&s_med_mux);
+}
+
+void tab5_sd_ocioso_definir(uint32_t segundos)
+{
+  if (segundos < TAB5_SD_OCIOSO_MIN_S) { segundos = TAB5_SD_OCIOSO_MIN_S; }
+  if (segundos > TAB5_SD_OCIOSO_MAX_S) { segundos = TAB5_SD_OCIOSO_MAX_S; }
+  s_ocioso_s = segundos;
+}
+
+uint32_t tab5_sd_ocioso_s(void) { return s_ocioso_s.load(); }

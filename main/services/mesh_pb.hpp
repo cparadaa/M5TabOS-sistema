@@ -324,3 +324,39 @@ static inline size_t mesh_pb_to_radio(const mesh_pb_envelope_t* e, uint8_t* out,
   pb_w_sub(&w, 1, &pkt);
   return pb_tamanho(&w);
 }
+
+// O CAMINHO DE VOLTA DO mesh_pb_to_radio: o enlace da internet (MQTT) recebe o
+// ToRadio que o servico mandaria ao radio e precisa ler de novo para onde vai,
+// em que canal e com qual id. Antes era um leitor a mao dentro de
+// tab5_mesh_mqtt.cpp; aqui fica ao lado do escritor, e o teste de host
+// (testes/teste_mesh_pb.cpp) confere que um le exatamente o que o outro escreve.
+// ToRadio{ 1: packet MeshPacket{ 2: to, 3: channel, 4: decoded, 6: id,
+// 9: hop_limit }, 3: want_config_id }.
+typedef struct {
+  bool           quer_config;   // want_config_id: o servico pedindo o "dump"
+  uint32_t       para, id;      // id 0 = o ToRadio nao trouxe (quem le escolhe um)
+  uint64_t       canal, saltos; // saltos 3 quando nao veio (o padrao do Meshtastic)
+  const uint8_t* data;          // Data ja serializado (nullptr = sem pacote)
+  size_t         n_data;
+} mesh_pb_to_radio_lido_t;
+
+static inline void mesh_pb_ler_to_radio(const uint8_t* b, size_t n, mesh_pb_to_radio_lido_t* t)
+{
+  *t = { false, MESH_PB_DIFUSAO, 0, 0, 3, nullptr, 0 };
+  pb_leitor_t l = pb_leitor(b, n);
+  pb_campo_t c;
+  const uint8_t* mp = nullptr; size_t n_mp = 0;
+  while (pb_campo(&l, &c)) {
+    if      (c.num == 1 && c.tipo == PB_LEN)    { mp = c.val; n_mp = c.n_val; }
+    else if (c.num == 3 && c.tipo == PB_VARINT) { t->quer_config = true; }
+  }
+  if (!mp) { return; }
+  l = pb_leitor(mp, n_mp);
+  while (pb_campo(&l, &c)) {
+    if      (c.num == 2 && c.tipo == PB_FIXO32) { t->para = (uint32_t)c.v; }
+    else if (c.num == 3 && c.tipo == PB_VARINT) { t->canal = c.v; }
+    else if (c.num == 4 && c.tipo == PB_LEN)    { t->data = c.val; t->n_data = c.n_val; }
+    else if (c.num == 6 && c.tipo == PB_FIXO32) { t->id = (uint32_t)c.v; }
+    else if (c.num == 9 && c.tipo == PB_VARINT) { t->saltos = c.v; }
+  }
+}

@@ -8,6 +8,7 @@
 #include "tab5_imu.hpp"
 #include "tab5_tela.hpp"
 #include "console/console_interno.hpp"
+#include <atomic>
 
 // ---------------------------------------------------------------------------
 // SEGUNDO CONSUMIDOR DE MENTIRA (com um app so nao da para testar).
@@ -100,8 +101,13 @@ void cmd_concorrencia(int argc, char** argv)
 //              haveria risco de deadlock se um dia alguem invertesse a
 //              ordem em outro consumidor).
 static bool     s_sim_ativa = false;
-static bool     s_sim_parar = false;
+static volatile bool s_sim_parar = false;
 static uint32_t s_sim_leituras[3] = { 0, 0, 0 };
+// Quantas das 3 tarefas ainda estao vivas. O 'parar' so PEDE (o app-log dorme
+// 1 s entre voltas): um 'iniciar' logo depois zerava o pedido antes de as
+// velhas o verem, e elas seguiam rodando junto com as novas. Agora o
+// 'iniciar' espera esta conta chegar a zero.
+static std::atomic<int> s_sim_vivas{0};
 
 static void vTaskSimMapa(void*)
 {
@@ -118,6 +124,7 @@ static void vTaskSimMapa(void*)
     }
     vTaskDelay(pdMS_TO_TICKS(200));   // cadencia de uma tela de posicao
   }
+  --s_sim_vivas;
   vTaskDelete(nullptr);
 }
 
@@ -137,6 +144,7 @@ static void vTaskSimNivel(void*)
     }
     vTaskDelay(1);   // o mais rapido possivel, como um nivel-bolha precisa
   }
+  --s_sim_vivas;
   vTaskDelete(nullptr);
 }
 
@@ -153,6 +161,7 @@ static void vTaskSimLog(void*)
            (unsigned long)s_sim_leituras[2], (int)pos.valida, (int)hora.valida, (int)imu.valida, imu.az);
     vTaskDelay(pdMS_TO_TICKS(1000));   // cadencia de um logger periodico
   }
+  --s_sim_vivas;
   vTaskDelete(nullptr);
 }
 
@@ -160,12 +169,18 @@ void cmd_simulacao(int argc, char** argv)
 {
   if (argc >= 2 && strcmp(argv[1], "iniciar") == 0) {
     if (s_sim_ativa) { printf("%s", tr("ja esta rodando\n")); return; }
+    if (s_sim_vivas.load() > 0) { printf("%s", tr("os 3 anteriores ainda estao parando - tente de novo em 1 s\n")); return; }
     s_sim_ativa = true;
     s_sim_parar = false;
     s_sim_leituras[0] = s_sim_leituras[1] = s_sim_leituras[2] = 0;
-    xTaskCreatePinnedToCore(vTaskSimMapa,  "sim_mapa",  4096, nullptr, 2, nullptr, tskNO_AFFINITY);
-    xTaskCreatePinnedToCore(vTaskSimNivel, "sim_nivel", 4096, nullptr, 2, nullptr, tskNO_AFFINITY);
-    xTaskCreatePinnedToCore(vTaskSimLog,   "sim_log",   4096, nullptr, 2, nullptr, tskNO_AFFINITY);
+    // Conta ANTES de criar (a tarefa nova ja pode descontar ao sair) e
+    // desconta se a criacao falhou.
+    TaskFunction_t corpo[3] = { vTaskSimMapa, vTaskSimNivel, vTaskSimLog };
+    const char*    nome[3]  = { "sim_mapa", "sim_nivel", "sim_log" };
+    for (int i = 0; i < 3; ++i) {
+      ++s_sim_vivas;
+      if (xTaskCreatePinnedToCore(corpo[i], nome[i], 4096, nullptr, 2, nullptr, tskNO_AFFINITY) != pdPASS) { --s_sim_vivas; }
+    }
     printf("%s", tr("3 apps de mentira no ar: app-mapa (GPS/200ms), app-nivel (IMU/o mais rapido\n"
            "possivel), app-log (GPS+IMU/1s). Abra apps de verdade agora e compare.\n"
            "'simulacao parar' quando terminar.\n"));

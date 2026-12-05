@@ -1,0 +1,31 @@
+O COMPONENTE M5Unified DA M5STACK, COM A PILHA DA spk_task MAIOR.
+
+origem: registro de componentes da Espressif, m5stack/m5unified 0.2.21
+(commit 3eaaf828adfd0923c71ccc2e233a0199d9958faa), a mesma versao que o
+M5tabOS ja usava travada. Copiado sem examples/ e docs/. Licenca MIT (LICENSE).
+
+POR QUE AQUI: a tarefa interna do alto-falante (spk_task) nasce com pilha
+de 1280 + dma_buf_len*4 bytes, e o laco dela faz alloca(dma_buf_len*4).
+Sobram so os 1280 B de base para todo o resto - medido: 528 B livres com
+musica, abaixo do alerta de 512 B do app Tarefas por pouco. Nao ha opcao no
+speaker_config_t para isso; mudar o DMA nao adianta (a pilha cresce junto).
+A pilha NAO pode ir para a PSRAM: a spk_task (prioridade 6) roda durante
+gravacoes na flash, com o cache desligado.
+
+MUDANCAS (as duas marcadas "M5tabOS"):
+1. src/utility/Speaker_Class.cpp, base da pilha 1280 -> 3072. Custa +1,8 KB de RAM interna so enquanto o
+alto-falante esta ligado (o vigia de core_som.cpp desliga em 4 s ocioso).
+2. src/utility/Speaker_Class.hpp, setCallback() de protected para public:
+   o codec do Tab5 (ES8388, fone, volume no DAC) e ligado pelo nosso
+   callback em main/hal/tab5_codec.cpp, posto em kernel/core_som.cpp.
+
+COMO E USADO: o m5stack/m5unified SAIU de main/idf_component.yml; esta
+pasta entra no build sozinha (components/ e lido automaticamente), e o
+idf_component.yml daqui pede o m5gfx, travado em main/idf_component.yml.
+(override_path foi tentado e descartado: grava o caminho absoluto da
+maquina no dependencies.lock.)
+
+AO ATUALIZAR: a 0.2.25 TRAVA o boot compilada limpa (ver o comentario em
+main/idf_component.yml). Se um dia atualizar: copiar a versao nova para
+ca (sem examples/docs), reaplicar as linhas marcadas "M5tabOS" e fazer build
+LIMPO de todas as variantes (idf.py fullclean) - objeto velho engana.

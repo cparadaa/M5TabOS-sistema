@@ -78,10 +78,46 @@ static bool recortar_na_tela(tab5_ret_t& r)
 // poupa varrer a lista inteira, que agora e longa.
 static int s_ult_contem = 0;
 
+// QUEM SUJOU (ver comp_origens): uma linha por etapa do loop. A ultima linha
+// usada e olhada primeiro - os glifos de um texto caem todos na mesma etapa.
+static volatile const char* const* s_origem_etapa = nullptr;
+static comp_origem_t s_origens[COMP_ORIGENS];
+static int s_n_origens  = 0;
+static int s_ult_origem = 0;
+
+void comp_origem_vigiar(volatile const char* const* etapa) { s_origem_etapa = etapa; }
+
+static void contar_origem(const tab5_ret_t& r)
+{
+  if (!s_origem_etapa) { return; }
+  const char* e = (const char*)*s_origem_etapa;
+  int i = s_ult_origem;
+  if (i >= s_n_origens || s_origens[i].etapa != e) {
+    for (i = 0; i < s_n_origens && s_origens[i].etapa != e; ++i) {}
+    if (i == s_n_origens) {
+      if (s_n_origens >= COMP_ORIGENS) { return; }   // tabela cheia: nao conta
+      s_origens[s_n_origens++] = { e, 0, 0 };
+    }
+    s_ult_origem = i;
+  }
+  ++s_origens[i].vezes;
+  s_origens[i].px += (uint32_t)r.l * (uint32_t)r.a;
+}
+
+// Leitura de outra tarefa sem trava, como o comp_estat: e diagnostico.
+int comp_origens(comp_origem_t* out, int max)
+{
+  if (!out) { return 0; }
+  const int n = s_n_origens < max ? s_n_origens : max;
+  for (int i = 0; i < n; ++i) { out[i] = s_origens[i]; }
+  return n;
+}
+
 void comp_invalidar(const tab5_ret_t& entrada)
 {
   tab5_ret_t r = entrada;
   if (!recortar_na_tela(r)) { return; }
+  contar_origem(r);
   if (s_ult_contem < s_sujas.n && contem(s_sujas.r[s_ult_contem], r)) { return; }
 
   for (;;) {
@@ -162,10 +198,11 @@ static bool intersecta(const tab5_ret_t& a, const tab5_ret_t& b)
 }
 
 // Toda copia do compositor passa por aqui: e onde o tempo de DMA e contado.
-static bool copiar(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy)
+// origem_limpa: true so quando a origem e a pagina da frente (ver tab5_quadro.cpp).
+static bool copiar(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy, bool origem_limpa)
 {
   const int64_t t0 = esp_timer_get_time();
-  const bool ok = tab5_quadro_copiar_de(destino, r, origem, ox, oy);
+  const bool ok = tab5_quadro_copiar_de(destino, r, origem, ox, oy, origem_limpa);
   const uint64_t dt = (uint64_t)(esp_timer_get_time() - t0);
   s_est.us_copia += dt;
   s_us_dentro += dt;
@@ -205,6 +242,14 @@ static void descartar(void)
 // tocado trazia a janela junto - 1,6 MB que a rolagem sobrescreve em seguida.
 // Agora so a INTERSECAO vem (ou e descartada), e o resto da pendente continua
 // pendente, em ate 4 pedacos.
+//
+// EXCECAO, a pendente PEQUENA: cada copia custa duas sincronizacoes de cache e
+// uma espera de semaforo, o mesmo para 100 pixels ou para 10 mil. Texto
+// suavizado toca muitas pendentes pequenas no mesmo quadro; recortar cada uma
+// gerava dezenas de copias minusculas e enchia a lista. Abaixo do limite abaixo
+// vale mais trazer a pendente inteira de uma vez e tira-la da lista. O resultado
+// na tela e o mesmo: a pagina da frente tem o conteudo certo em toda a pendente.
+static const int PENDENTE_PEQUENA_BYTES = 64 * 1024;
 static tab5_ret_t intersecao(const tab5_ret_t& a, const tab5_ret_t& b)
 {
   const int x0 = a.x > b.x ? a.x : b.x;
@@ -235,7 +280,7 @@ static bool recortar_pendente(int i, const tab5_ret_t& r)
 
 static void copiar_pendente(const tab5_ret_t& a)
 {
-  copiar(s_tras, a, s_frente_pg, a.x, a.y);
+  copiar(s_tras, a, s_frente_pg, a.x, a.y, true);
   s_est.px_sinc += (uint32_t)area(a);
 }
 
@@ -255,7 +300,9 @@ void comp_preparar(const tab5_ret_t& r)
   if (!s_aberto || s_pend.n == 0) { return; }
   for (int i = s_pend.n - 1; i >= 0; --i) {
     if (i >= s_pend.n || !intersecta(s_pend.r[i], r)) { continue; }
-    const tab5_ret_t c = intersecao(s_pend.r[i], r);
+    const tab5_ret_t p = s_pend.r[i];
+    if (area(p) * 2 < PENDENTE_PEQUENA_BYTES) { sincronizar(i); continue; }   // pequena: inteira
+    const tab5_ret_t c = intersecao(p, r);
     if (recortar_pendente(i, r)) { copiar_pendente(c); }
     else                         { sincronizar(i); }
   }
@@ -325,7 +372,7 @@ bool comp_copiar_da_frente(const tab5_ret_t& r, int ox, int oy)
   void* tras = comp_abrir();
   if (!tras) { return false; }
   if (!s_frente_pg || s_frente_pg == tras) { return false; }
-  if (!copiar(tras, r, s_frente_pg, ox, oy)) { return false; }
+  if (!copiar(tras, r, s_frente_pg, ox, oy, true)) { return false; }
   comp_cobrir(r);   // so DEPOIS de dar certo: falhou, as pendentes continuam
   s_est.px_rolar_dma += (uint32_t)area(r);
   return true;
@@ -335,7 +382,7 @@ bool comp_copiar_imagem(const void* imagem, const tab5_ret_t& r)
 {
   void* tras = comp_abrir();
   if (!tras || !imagem) { return false; }
-  if (!copiar(tras, r, imagem, r.x, r.y)) { return false; }
+  if (!copiar(tras, r, imagem, r.x, r.y, false)) { return false; }
   comp_cobrir(r);
   comp_invalidar(r);
   return true;
@@ -347,7 +394,7 @@ bool comp_copiar_faixa(const void* faixa, int y0, int alt)
   if (!tras || !faixa || y0 < 0 || alt <= 0 || y0 + alt > (int)FB_A) { return false; }
   const tab5_ret_t r = { 0, (int16_t)y0, (int16_t)FB_L, (int16_t)alt };
   // A faixa e uma imagem de FB_L de largura comecando na sua propria linha 0.
-  if (!copiar(tras, r, faixa, 0, 0)) { return false; }
+  if (!copiar(tras, r, faixa, 0, 0, false)) { return false; }
   comp_cobrir(r);
   comp_invalidar(r);
   return true;

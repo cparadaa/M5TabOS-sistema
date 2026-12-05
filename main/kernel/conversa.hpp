@@ -47,7 +47,19 @@ typedef enum {
   CONVERSA_ENVIO_FALHOU,
   CONVERSA_ENVIO_SEM_RESPOSTA,   // o prazo acabou sem o radio dizer nada (Mesh)
   CONVERSA_ENVIO_OUVIDO,         // a rede ouviu, o destino nao confirmou (visto cinza)
+  CONVERSA_ENVIO_SEM_ECO,        // difusao no ar, ninguem ecoou ainda (Mesh)
 } conversa_envio_t;
+
+// O ESTILO da conversa. O padrao (CLASSICO) e o do ESP-NOW e nao muda; o
+// RODAPE e o do Mesh e liga, juntos: hora e marca de envio DENTRO do balao
+// (no rodape, com a linha pequena 'meta' antes da hora), canto pequeno do lado
+// de quem fala, divisor de dia sem pilula ("Hoje"), campo de escrita em pilula
+// e, se o app der conversa_t.reenviar, o "falhou - reenviar" nas mensagens que
+// falharam. Escolhido pelo app depois do conversa_abrir.
+typedef enum {
+  CONVERSA_ESTILO_CLASSICO = 0,
+  CONVERSA_ESTILO_RODAPE,
+} conversa_estilo_t;
 
 typedef struct {
   char     texto[CONVERSA_TEXTO];
@@ -58,11 +70,19 @@ typedef struct {
   char     meta[24];            // linha pequena embaixo ("" = sem)
   uint16_t cor_meta;
   uint8_t  envio;               // conversa_envio_t
+  // So no estilo RODAPE. 'id' e o que o app quiser (0 = nenhum): volta no
+  // pedido de reenviar. 'reenviar' = mensagem MINHA que falhou e pode ser
+  // reenviada agora: borda de erro e "falhou - reenviar" no rodape.
+  uint32_t id;
+  bool     reenviar;
 } conversa_msg_t;
 
 typedef int  (*conversa_contar_t)(void* ctx);
 typedef bool (*conversa_ler_t)(int i, conversa_msg_t* out, void* ctx);
 typedef bool (*conversa_enviar_t)(const char* texto, void* ctx);
+// O toque em "reenviar" de uma mensagem (o 'id' que conversa_msg_t trouxe). O
+// app decide e cuida do toque duplo: o componente chama a cada toque.
+typedef void (*conversa_reenviar_t)(uint32_t id, void* ctx);
 
 struct conversa_balao_s;
 
@@ -83,6 +103,11 @@ typedef struct {
   // nome e linha pequena crescem juntos; a barra de escrita fica como esta.
   // Depois do conversa_abrir, por conversa_escala (re-mede tudo).
   float             escala;
+  // ESTILO (padrao CLASSICO) e REENVIAR (so vale no estilo RODAPE; nullptr =
+  // sem "reenviar"). Depois do conversa_abrir, como limite e cor_enviar; o
+  // estilo muda a medida dos baloes: escolha-o antes do primeiro desenho.
+  conversa_estilo_t   estilo;
+  conversa_reenviar_t reenviar;
 
   // Estado interno - o app nao mexe.
   lista_t   lista;
@@ -138,6 +163,10 @@ void conversa_area_teclado(conversa_t* c, const area_t& ka);
 // ao fim da lista e re-mede. O rascunho fica - e do usuario, nao da conversa.
 void conversa_trocar(conversa_t* c);
 void conversa_fechar_teclado(conversa_t* c);
+
+// A hora de uma mensagem para LISTA de conversas: "HH:MM" se for de hoje,
+// "ontem" ou "dd/mm". Vazio quando o relogio nao estava acertado (epoch sem data).
+void conversa_quando_curto(uint32_t epoch, char* out, size_t tam);
 
 // Quebra texto em linhas que cabem em 'largura_px' (por palavra; por caractere
 // so quando uma palavra sozinha nao cabe). Publica para quem desenha texto

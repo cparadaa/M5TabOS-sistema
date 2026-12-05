@@ -5,7 +5,11 @@
 // servico por tab5_mesh.hpp.
 //
 // O servico foi partido por assunto (so mudou de arquivo, nada de logica):
-//   tab5_mesh.cpp             estado, envios em voo e desfecho, tarefa, envio, fila de envio, API do servico
+//   tab5_mesh.cpp             estado, tarefa, envio, fila de envio, API do servico
+//   mesh/tab5_mesh_enlace.hpp     a interface unica de enlace (Grove, internet, Bluetooth)
+//   mesh/tab5_mesh_enlace_serial.cpp  o enlace do cabo Grove (UART, quadros 0x94 0xC3)
+//   mesh/tab5_mesh_enlace_rede.cpp    os enlaces da internet e do Bluetooth
+//   mesh/tab5_mesh_envios.cpp     envios em voo, prazos e desfecho no cartao
 //   mesh/tab5_mesh_hora.cpp       carimbo corrigido, que horas sao, hora ao vivo
 //   mesh/tab5_mesh_nos.cpp        tabela de nos, favoritos, busca, cache de nomes, NodeDB no cartao
 //   mesh/tab5_mesh_conversas.cpp  conversas e historico no cartao, apagadas, gravacao, ordem da coluna
@@ -80,14 +84,41 @@ extern uint32_t s_nodedb_ver_salva;
 // ---------------------------------------------------------------------------
 // Funcoes internas que cruzam arquivos (cada uma definida no arquivo indicado)
 // ---------------------------------------------------------------------------
-// tab5_mesh.cpp:
+// tab5_mesh_envios.cpp (a tabela de envios tem protecao propria: qualquer
+// tarefa chama estas funcoes, com ou sem a trava do servico):
+// Registra o pacote em ENVIANDO. saiu = false: ainda na fila do Tab5; true:
+// ja entregue ao enlace. Devolve false se a tabela esta cheia (tudo ainda
+// ENVIANDO) ou id == 0. Id que ja existe nao duplica e devolve true.
+bool envios_registrar(uint32_t id, uint32_t para, bool saiu);
+// Atalho de envios_registrar(id, para, true): o eco de mensagem que saiu pelo celular.
 void anotar_envio(uint32_t id, uint32_t para);
+// Apaga a vaga (a fila recusou logo depois de registrar).
+void envios_cancelar(uint32_t id);
+// true se ainda esta ENVIANDO e nao saiu (pode ir ao enlace).
+bool envios_na_fila(uint32_t id);
+// Entregue ao enlace: o prazo do ACK passa a contar daqui.
+void envios_saiu(uint32_t id);
+// PUBACK do MQTT (enlace da internet): o msg_id do publish QoS 1 fica na vaga
+// do envio; quando o servidor confirma, devolve o id do envio (0 = nenhum).
+void     envios_mqtt_publicado(uint32_t id, int msg_id);
+uint32_t envios_mqtt_confirmado(int msg_id);
+// O que um Routing (ACK/NAK) quer dizer para o pacote; ver o comentario no .cpp.
 void marcar_envio(uint32_t id, int erro, uint32_t de, bool so_mqtt = false);
+// Aplica os prazos: sem ACK em 60 s -> sem resposta; 10 min na fila -> falhou.
+void envios_vencer(void);
+// Ao parar o servico: nada fica "enviando" (sem resposta / falhou).
+void envios_resolver_todos(void);
+
+// tab5_mesh.cpp:
 void travar(void);
 void destravar(void);
 void lembrar_meu_numero(uint32_t num);
 uint32_t recordar_meu_numero(void);
 bool enlace_enviar(const uint8_t* corpo, size_t n);
+void entregar_quadro(const uint8_t* q, size_t n);   // um FromRadio inteiro, de qualquer enlace
+
+// tab5_mesh_enlace_serial.cpp:
+void mesh_serial_acordar(void);   // a rajada de 0x94 que acorda o radio (so via Grove)
 
 // tab5_mesh_hora.cpp:
 void lembrar_carimbo(uint32_t id, uint32_t quando);
@@ -114,6 +145,9 @@ void salvar_nodedb(void);
 void carregar_nodedb(void);
 
 // tab5_mesh_conversas.cpp:
+// Anota em s_conv[ci] a previa da ultima mensagem (ver mesh_conversa_t.ultima_texto).
+// COM A TRAVA tomada.
+void anotar_ultima(int ci, const mesh_msg_t* m);
 void guardar_nao_lidas(void);
 bool ha_nao_lidas_guardadas(void);
 bool esta_apagada(bool canal, uint32_t chave);

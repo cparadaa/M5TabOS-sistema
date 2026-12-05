@@ -4,6 +4,8 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_log.h"
+#include "tab5_codec.hpp"   // tab5_codec_volume
+#include "tab5_sd.hpp"      // TAB5_SD_OCIOSO_* (faixa e padrao)
 #include "tab5_wifi.hpp"   // tab5_wifi_cifrar_texto (senhas dos servidores MQTT)
 #include "esp_attr.h"       // EXT_RAM_BSS_ATTR
 #include "esp_heap_caps.h"
@@ -23,6 +25,7 @@ static bool    s_wifi   = false;
 static bool    s_grove   = false;
 static bool    s_usb_a   = true;    // o pendrive no USB-A funciona sem configurar nada
 static uint8_t s_tela_s  = 30;   // padrao antigo do sistema, em segundos
+static uint8_t s_sd_ocioso_s = TAB5_SD_OCIOSO_PADRAO_S;   // cartao montado sem uso (ADR-002)
 static uint8_t s_relogio_painel = 80;  // padrao do M5GFX p/ o ILI9881C; 60 real deu underrun
 static bool    s_pronto = false;
 
@@ -41,7 +44,11 @@ static bool s_beep_mesh   = true;   // idem, par do Mesh
 static uint8_t  s_espnow_canal = 0;
 static uint8_t  s_espnow_letra = 0;
 static uint8_t  s_bateria_soc = AJUSTES_SOC_NENHUM;
-static bool     s_c6_sono  = false;       // o C6 dorme associado no repouso (hal/tab5_c6_sono)
+// O C6 dorme associado no repouso (hal/tab5_c6_sono). LIGADO DE FABRICA desde
+// 19/11/2026 (pedido do usuario): desligado, o repouso ia de 21 para 58 mA, e
+// o ajuste sumia sempre que os ajustes voltavam ao padrao. Com o C6 de
+// fabrica (sem o firmware nosso) o sono nem e tentado (tab5_c6_sono.cpp).
+static bool     s_c6_sono  = true;
 static bool     s_capa_net = true;        // capa da musica buscada na internet (titulo/artista vao ao iTunes)
 static bool     s_wifi_cochilo = false;   // de fabrica conectado: o cochilo e a economia MAXIMA, opcional
 static bool     s_sono_leve = true;
@@ -97,6 +104,7 @@ static const ajuste_t AJUSTES[] = {
   BOOL_("grove", s_grove),
   BOOL_("usb_a", s_usb_a),
   U8_("tela_s", s_tela_s, AJUSTES_TELA_MIN_S, AJUSTES_TELA_MAX_S),   // nunca uma tela que nao apaga
+  U8_("sd_ocioso", s_sd_ocioso_s, TAB5_SD_OCIOSO_MIN_S, TAB5_SD_OCIOSO_MAX_S),
   U8_("relogio_p", s_relogio_painel, AJUSTES_RELOGIO_MIN, AJUSTES_RELOGIO_MAX),
   { "casa_lat", &s_casa_lat_ue6, AJ_I32, INT32_MIN, INT32_MAX },
   { "casa_lon", &s_casa_lon_ue6, AJ_I32, INT32_MIN, INT32_MAX },
@@ -113,7 +121,10 @@ static const ajuste_t AJUSTES[] = {
   U8_("bat_soc", s_bateria_soc, 0, 100),
   BOOL_("wifi_coch", s_wifi_cochilo),
   BOOL_("capa_net", s_capa_net),
-  BOOL_("c6_sono", s_c6_sono),
+  // Chave "c6_sono2" (era "c6_sono") desde 20/11/2026: aparelhos antigos
+  // tinham "desligado" gravado por uma falha antiga, e valor gravado vence o
+  // padrao. Com a chave nova, o LIGADO de fabrica vale uma vez em todos.
+  BOOL_("c6_sono2", s_c6_sono),
   BOOL_("sono_lv", s_sono_leve),
   U8_("mesh_via", s_mesh_via, 0, AJUSTES_MESH_INTERNET),
   U8_("mesh_pos", s_mesh_pos_min, 0, 255),
@@ -330,12 +341,12 @@ void ajustes_definir_volume(uint8_t volume)
   if (volume > AJUSTES_VOLUME_MAX) { volume = AJUSTES_VOLUME_MAX; }
   s_volume = volume;
 
-  // Sem custo de I2C aqui - setVolume() so grava o numero no objeto Speaker,
-  // nao liga o ES8388 (ver o aviso grande em ajustes.h). Por isso e seguro
+  // Sem custo de I2C aqui - tab5_codec_volume() so grava o numero (a interface
+  // aplica no DAC), nao liga o ES8388 (ver o aviso grande em ajustes.h). Por isso e seguro
   // chamar de QUALQUER tarefa, ao contrario de tab5_camera_iniciar() e
   // companhia - a regra "so a tarefa de interface fala I2C" nao se aplica
   // aqui.
-  M5.Speaker.setVolume(s_volume);
+  tab5_codec_volume(s_volume);
 
   marcar(&s_volume);   // gravada 1 s depois do ultimo valor
 }
@@ -357,6 +368,15 @@ void ajustes_definir_tela_s(uint8_t segundos)
   s_tela_s = (segundos < AJUSTES_TELA_MIN_S) ? AJUSTES_TELA_MIN_S
            : (segundos > AJUSTES_TELA_MAX_S) ? AJUSTES_TELA_MAX_S : segundos;
   marcar(&s_tela_s);
+}
+
+uint8_t ajustes_sd_ocioso_s(void) { return s_sd_ocioso_s; }
+
+void ajustes_definir_sd_ocioso_s(uint8_t segundos)
+{
+  s_sd_ocioso_s = (segundos < TAB5_SD_OCIOSO_MIN_S) ? TAB5_SD_OCIOSO_MIN_S
+                : (segundos > TAB5_SD_OCIOSO_MAX_S) ? TAB5_SD_OCIOSO_MAX_S : segundos;
+  marcar(&s_sd_ocioso_s);
 }
 
 void ajustes_definir_grove(bool ligado)

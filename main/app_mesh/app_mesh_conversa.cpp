@@ -6,6 +6,8 @@
 #include "idioma.h"
 #include "tab5_tela.hpp"
 #include "tab5_ui.hpp"
+#include "tab5_hora.hpp"    // tab5_agora_ms: a confirmacao de apagar vale 4 s
+#include "tab5_emoji.hpp"   // tab5_emoji_preparar: o nome da conversa pode ter emoji
 #include "ajustes.h"
 #include "tab5_gps.hpp"
 #include <stdio.h>
@@ -42,7 +44,7 @@ static void nome_do_no(uint32_t num, char* out, size_t out_tam)
 // cai na mesma cor NESTA sessao, e isso basta para o olho aprender a
 // distinguir quem escreveu o que numa janela cheia de gente. Nao precisa
 // sobreviver a reinicio, e so identificacao visual, nao dado gravado.
-static uint16_t cor_do_no(uint32_t num)
+uint16_t cor_do_no(uint32_t num)
 {
   static const uint16_t PALETA[] = {
     TEMA_APP_AZUL, TEMA_APP_LARANJA, TEMA_APP_ROSA, TEMA_APP_AMARELO,
@@ -141,6 +143,28 @@ void atualizar_eh_canal(void)
   s_eh_canal = s_ab.ok && s_ab.canal;
 }
 
+// REENVIAR - os ids das mensagens que ja foram reenviadas nesta sessao (um anel
+// pequeno: sao poucas e recentes). Protege contra o toque duplo - o segundo
+// toque, antes de o balao se repintar, acha o id aqui e nao envia outra copia -
+// e tira o "reenviar" do balao ja reenviado. Nao sobrevive a fechar o app.
+static uint32_t s_reenviados[8];
+static int      s_prox_reenviado = 0;
+
+static bool ja_reenviado(uint32_t id)
+{
+  for (const uint32_t r : s_reenviados) { if (id != 0 && r == id) { return true; } }
+  return false;
+}
+
+// Ha, depois da mensagem i do historico, uma minha com o mesmo texto?
+static bool reenviada_depois(int i)
+{
+  for (int k = i + 1; k < s_n_hist; ++k) {
+    if (s_hist[k].de == tab5_mesh_meu_numero() && strcmp(s_hist[k].texto, s_hist[i].texto) == 0) { return true; }
+  }
+  return false;
+}
+
 int conv_contar(void*) { return (s_hist && s_ab.ok && chave_igual(s_hist_chave, s_ab)) ? s_n_hist : 0; }
 
 bool conv_ler(int i, conversa_msg_t* o, void*)
@@ -159,6 +183,7 @@ bool conv_ler(int i, conversa_msg_t* o, void*)
 
   o->minha  = (m->de == tab5_mesh_meu_numero());
   o->quando = m->quando;
+  o->id     = m->id;
 
   // Coordenada no texto vira "alfinete, lat, lon, distancia e rumo".
   float lat, lon;
@@ -202,13 +227,26 @@ bool conv_ler(int i, conversa_msg_t* o, void*)
     // O estado vivo do envio (ACK chega depois), ou o que ficou gravado.
     uint8_t erro = 0;
     uint8_t est = tab5_mesh_estado_envio(m->id, &erro);
-    if (est == MESH_ENVIO_NA) { est = m->envio; }
+    if (est == MESH_ENVIO_NA) {
+      est = m->envio;
+      // ENVIANDO congelado de quando o historico foi montado, com o envio ja
+      // fora da tabela: nao e mais verdade. Sem marca, em vez de "enviando".
+      if (est == MESH_ENVIANDO) { est = MESH_ENVIO_NA; }
+    }
     o->envio = (est == MESH_ENVIANDO)     ? CONVERSA_ENVIO_PENDENTE
              : (est == MESH_ENTREGUE)     ? CONVERSA_ENVIO_OK
              : (est == MESH_FALHOU)       ? CONVERSA_ENVIO_FALHOU
              : (est == MESH_SEM_RESPOSTA) ? CONVERSA_ENVIO_SEM_RESPOSTA
              : (est == MESH_OUVIDO)       ? CONVERSA_ENVIO_OUVIDO
+             : (est == MESH_SEM_ECO)      ? CONVERSA_ENVIO_SEM_ECO
                                           : CONVERSA_ENVIO_NADA;
+    // So FALHOU oferece "reenviar" (MESH_ERRO_SEM_VIA, a mensagem que ficou na
+    // fila sem via, ja e FALHOU no servico). SEM_RESPOSTA, OUVIDO e SEM_ECO
+    // NAO: a mensagem pode ter chegado, e reenviar duplicaria. Depois do
+    // toque, o id fica em s_reenviados e o balao deixa de oferecer.
+    // Nem quando, no historico carregado, ha DEPOIS dela uma mensagem minha com o
+    // mesmo texto (um reenvio de antes de fechar o app, que s_reenviados nao lembra).
+    o->reenviar = (est == MESH_FALHOU) && !ja_reenviado(m->id) && !reenviada_depois(i);
   }
   return true;
 }
@@ -223,44 +261,116 @@ bool conv_enviar(const char* texto, void*)
   return ok;
 }
 
-// A FAIXA DE CIMA DA CONVERSA EM PE: VOLTAR, o tipo (canal ou direta) e o
-// nome. Deitado ela nao existe - a coluna ao lado ja diz qual conversa e.
-// Repintada so quando o nome muda (ou na passada completa).
-static void desenhar_faixa_frente(lgfx::LovyanGFX& d, const area_t& a, const mesh_conversa_t& c)
+// REENVIAR uma mensagem nossa que falhou: o MESMO texto, para a mesma conversa
+// (canal ou no), pela mesma funcao de envio da barra de escrita - vira uma
+// mensagem NOVA no fim da conversa (outro id; a que falhou continua la, com
+// a marca de falha). 'id' e o da mensagem que falhou; o texto sai do historico
+// que a tela mostra, pelo id (o indice poderia ter andado).
+void conv_reenviar(uint32_t id, void*)
 {
-  static char s_ant[MESH_NOME_CONVERSA + MESH_NOME_LONGO + 4];
+  // O historico tem que ser o da conversa aberta (o id vem do balao que esta na tela).
+  if (id == 0 || ja_reenviado(id) || !s_hist || !chave_igual(s_hist_chave, s_ab)) { return; }
+  for (int k = 0; k < s_n_hist; ++k) {
+    const mesh_msg_t& m = s_hist[k];
+    if (m.id != id || m.de != tab5_mesh_meu_numero()) { continue; }
+    if (!conv_enviar(m.texto, nullptr)) { sistema_recado(tr("Não foi possível reenviar")); return; }
+    // Enviou: guarda o id (o proximo toque nesta mensagem, duplo ou nao, ja nao
+    // passa de ja_reenviado) e avisa.
+    s_reenviados[s_prox_reenviado] = id;
+    s_prox_reenviado = (s_prox_reenviado + 1) % (int)(sizeof(s_reenviados) / sizeof(s_reenviados[0]));
+    sistema_recado(tr("Reenviando"));
+    return;
+  }
+}
+
+// A FAIXA DE CIMA DA CONVERSA ABERTA, deitado e em pe: [VOLTAR, so em pe]
+// avatar, nome, subtitulo e, na ponta direita, a lixeira que apaga a conversa.
+// A geometria da lixeira e do VOLTAR esta aqui, e o toque a usa por
+// cabecalho_alvo_em (desenho e toque nunca discordam).
+static const int CAB_LIXEIRA = 56;   // o botao quadrado da lixeira
+static const int CAB_ARMADO_L = 280;  // o mesmo botao com "Toque de novo para apagar"
+static const int CAB_AVATAR_R = 28;
+
+// CONFIRMACAO DE APAGAR (o padrao de Configurar: 1o toque arma, o 2o em ate 4 s
+// apaga). 0 = desarmado.
+static uint32_t s_apagar_ms = 0;
+bool apagar_armado(void) { return s_apagar_ms && (tab5_agora_ms() - s_apagar_ms) < 4000; }
+void apagar_zerar(void)  { s_apagar_ms = 0; }
+bool apagar_confirmar(void)
+{
+  if (apagar_armado()) { s_apagar_ms = 0; return true; }
+  s_apagar_ms = tab5_agora_ms();
+  return false;
+}
+
+// O botao da lixeira, na ponta direita; armado, fica mais largo (cresce para a
+// esquerda). Desenho e toque usam esta conta.
+static area_t cab_lixeira(const area_t& a)
+{
+  const int l = apagar_armado() ? CAB_ARMADO_L : CAB_LIXEIRA;
+  return area_t{ a.x + a.largura - 16 - l, a.y + (FRENTE_TOPO_A - CAB_LIXEIRA) / 2, l, CAB_LIXEIRA };
+}
+
+cab_alvo_t cabecalho_alvo_em(const area_t& a, int x, int y)
+{
+  if (em_pe(a) && tab5_dentro(x, y, a.x + 16, a.y + FRENTE_VOLTAR_Y, FRENTE_VOLTAR_L, FRENTE_VOLTAR_A)) { return CAB_VOLTAR; }
+  const area_t l = cab_lixeira(a);
+  return tab5_dentro(x, y, l.x, l.y, l.largura, l.altura) ? CAB_APAGAR : CAB_NADA;
+}
+
+// Lixeira por primitivas (a fonte do sistema nao tem o glifo): alca, tampa, corpo
+// de borda dupla e duas ripas.
+static void lixeira(lgfx::LovyanGFX& d, int cx, int cy, uint16_t cor)
+{
+  d.fillRoundRect(cx - 4, cy - 14, 8, 4, 2, cor);
+  d.fillRoundRect(cx - 12, cy - 10, 24, 4, 2, cor);
+  d.drawRoundRect(cx - 9, cy - 5, 18, 19, 3, cor);
+  d.drawRoundRect(cx - 8, cy - 4, 16, 17, 2, cor);
+  d.drawFastVLine(cx - 3, cy, 9, cor);
+  d.drawFastVLine(cx + 3, cy, 9, cor);
+}
+
+// 'x0' e onde comecam as mensagens (depois da coluna, deitado; a borda, em pe).
+// Repintada so quando o nome ou o subtitulo mudam (ou na passada completa).
+static void desenhar_cabecalho(lgfx::LovyanGFX& d, const area_t& a, int x0, const mesh_conversa_t& c)
+{
+  const bool pe = em_pe(a);
+  char nome[MESH_NOME_CONVERSA * 2], sub[96];
+  tab5_emoji_preparar(c.nome, nome, sizeof(nome));
+  conv_subtitulo(c, sub, sizeof(sub));
+
+  static char s_ant[sizeof(nome) + sizeof(sub) + 4];
   char sig[sizeof(s_ant)];
-  snprintf(sig, sizeof(sig), "%s|%s", c.nome, c.sub);
+  const bool armado = apagar_armado();
+  snprintf(sig, sizeof(sig), "%s|%s|%d|%d|%u|%lu|%d", nome, sub, (int)pe, (int)armado,
+           (unsigned)c.idx, (unsigned long)c.no, (int)c.canal);
   if (!pintura_mudou_s(&s_p, s_ant, sizeof(s_ant), sig)) { return; }
 
   const uint16_t FUNDO = fundo_msg(d);
-  tab5_tela_limpar(a.x, a.y, a.largura, FRENTE_TOPO_A, FUNDO);
-  tab5_botao(d, a.x + 16, a.y + FRENTE_VOLTAR_Y, FRENTE_VOLTAR_L, FRENTE_VOLTAR_A,
-             tr("VOLTAR"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
-  const int gl = FRENTE_TOPO_A - 24;
-  const int gx = a.x + 16 + FRENTE_VOLTAR_L + 20;
-  caixa_glifo(d, gx, a.y + 12, gl, gl, c.canal ? GL_DIFUSAO : GL_DIRETO,
-              c.canal ? TEMA_DESTAQUE_SUAVE : TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
-
-  // Nome e, embaixo, o longo (ou "canal N") - cortados por caractere ate
-  // caber, como na coluna.
-  const int tx = gx + gl + 16;
-  const int max_l = a.x + a.largura - 16 - tx;
-  char nome[MESH_NOME_CONVERSA], sub[MESH_NOME_LONGO];
-  snprintf(nome, sizeof(nome), "%s", c.nome);
-  snprintf(sub, sizeof(sub), "%s", c.sub);
-  d.setTextDatum(top_left);
-  tab5_texto(d, 3.84f);
-  cortar_ao_caber(d, nome, max_l);
-  d.setTextColor(TEMA_TEXTO, FUNDO);
-  d.drawString(nome, tx, a.y + (sub[0] ? 10 : 24));
-  if (sub[0]) {
-    tab5_texto(d, 2.4f);
-    cortar_ao_caber(d, sub, max_l);
-    d.setTextColor(TEMA_TEXTO_3, FUNDO);
-    d.drawString(sub, tx, a.y + 50);
+  const int fim = a.x + a.largura;
+  tab5_tela_limpar(x0, a.y, fim - x0, FRENTE_TOPO_A, FUNDO);
+  int ax = x0 + 16;   // onde comeca o avatar
+  if (pe) {
+    kit_chevron_voltar(d, a.x + TEMA_MARGEM + 10, a.y + FRENTE_TOPO_A / 2, TEMA_DESTAQUE);
+    ax = a.x + FRENTE_TEXTO_X;
   }
-  d.drawFastHLine(a.x, a.y + FRENTE_TOPO_A - 1, a.largura, SIS_BORDA);
+  avatar_conversa(d, ax + CAB_AVATAR_R, a.y + FRENTE_TOPO_A / 2, CAB_AVATAR_R, c.canal, c.no);
+
+  const area_t lx = cab_lixeira(a);
+  const int tx = ax + 2 * CAB_AVATAR_R + 14;
+  const int max_l = lx.x - 12 - tx;
+  tab5_escrever(d, nome, tx, a.y + 10, TEMA_LETRA_SUBTITULO, true, TEMA_TEXTO, FUNDO, top_left, max_l);
+  tab5_escrever(d, sub, tx, a.y + 50, 22, false, TEMA_TEXTO_2, FUNDO, top_left, max_l);
+
+  if (armado) {
+    d.fillRoundRect(lx.x, lx.y, lx.largura, lx.altura, TEMA_RAIO_M, TEMA_PERIGO);
+    tab5_escrever(d, tr("Toque de novo para apagar"), lx.x + lx.largura / 2, lx.y + lx.altura / 2, 20, true,
+                  TEMA_TEXTO, TEMA_PERIGO, middle_center, lx.largura - 16);
+  } else {
+    d.fillRoundRect(lx.x, lx.y, lx.largura, lx.altura, TEMA_RAIO_M, TEMA_SUPERFICIE_ALTA);
+    lixeira(d, lx.x + lx.largura / 2, lx.y + lx.altura / 2, TEMA_TEXTO_2);
+  }
+  d.drawFastHLine(x0, a.y + FRENTE_TOPO_A - 1, fim - x0, SIS_BORDA);
 }
 
 void desenhar_msgs(lgfx::LovyanGFX& d, const area_t& a, int x0)
@@ -284,16 +394,13 @@ void desenhar_msgs(lgfx::LovyanGFX& d, const area_t& a, int x0)
   if (tab5_mesh_conversa(mesh_s_conv, &c) && c.nao_lidas > 0) { tab5_mesh_marcar_conversa_lida(mesh_s_conv); }
   if (!s_hist_pronto) { carregar_hist(); }
 
-  // Em pe a conversa esta POR CIMA da coluna: a faixa do VOLTAR ocupa o topo.
-  int topo = 0;
-  if (em_pe(a)) {
-    topo = FRENTE_TOPO_A;
-    desenhar_faixa_frente(d, a, c);
-  }
+  // A faixa de cima (avatar, nome, lixeira; em pe tambem o VOLTAR) existe nos
+  // dois formatos; em pe a conversa esta POR CIMA da coluna.
+  desenhar_cabecalho(d, a, x0, c);
 
   // A conversa e a coluna da direita (deitado) ou a area inteira abaixo da
   // faixa (em pe); o teclado, a largura inteira da area nos dois casos.
-  const area_t r = { x0, a.y + topo, larg, a.altura - topo };
+  const area_t r = { x0, a.y + FRENTE_TOPO_A, larg, a.altura - FRENTE_TOPO_A };
   conversa_area_teclado(&s_c, a);
   conversa_desenhar(&s_c, d, r, TUDO, tab5_mesh_servico_ativo(),
                     tr("sem nó Meshtastic - só consulta"));

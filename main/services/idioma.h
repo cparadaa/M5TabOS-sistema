@@ -53,7 +53,7 @@ const char* tr(const char* pt);
 // MARCA SEM TRADUZIR: para texto guardado numa tabela e traduzido so na hora
 // de desenhar (tr(TABELA[i])). Nao faz nada - e o que ferramentas/idiomas.py
 // procura, alem do tr("...").
-#define N_(s) (s)
+#include "tab5_traduzivel.h"   // define N_()
 
 // "terça-feira, 21 de outubro" / "Tuesday, October 21" - a ordem tambem vem
 // do .po (a frase "{dia}, {n} de {mes}").

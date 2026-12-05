@@ -40,6 +40,13 @@ static char s_app_dono[32] = "Música";
 // (BLOCO_QUADROS fica em tab5_musica_interno.hpp.)
 #define BLOCOS         3
 
+// PAUSADO, O LACO DORME ATE 1 s: os pedidos (play, pular, abrir) o acordam e ele
+// atende na hora (sistema_fundo_acordar). A espera so conta para o que ninguem
+// avisa: o pendrive do USB-A arrancado (quem tira espera no maximo 3 s) e o
+// "nada para tocar" (TAB5_MUSICA_VAZIO_MAX_S). Antes eram 100 ms: 10 despertares
+// por segundo so para perguntar.
+#define ESPERA_PAUSADA_MS 1000
+
 // LEITURA DO CARTAO - medido no aparelho: lendo direto para a PSRAM, num
 // endereco qualquer, 16 KB levavam ~250 ms (60 KB/s) e o som engasgava a
 // cada bloco. O driver do SD so faz DMA de varios setores de uma vez quando o
@@ -81,10 +88,12 @@ static std::atomic<bool>    s_ped_ordem{false};  // o aleatorio mudou: refazer a
 // ---------------------------------------------------------------------------
 // OS CONTROLES - da janela e do miniplayer (tarefa de interface): so pedem.
 // ---------------------------------------------------------------------------
-void tab5_musica_tocar_pausar(void) { s_ped_alternar = true; }
-void tab5_musica_proxima(void)      { s_ped_pular = 1; }
-void tab5_musica_anterior(void)     { s_ped_pular = -1; }
-void tab5_musica_ir_para(uint32_t ms) { s_ped_ir = (int64_t)ms; }
+// Cada pedido ACORDA o laco (kernel/fundo.h): pausado, ele dorme longo e so
+// acorda na hora por causa disto.
+void tab5_musica_tocar_pausar(void) { s_ped_alternar = true; sistema_fundo_acordar(&g_fundo_musica); }
+void tab5_musica_proxima(void)      { s_ped_pular = 1;  sistema_fundo_acordar(&g_fundo_musica); }
+void tab5_musica_anterior(void)     { s_ped_pular = -1; sistema_fundo_acordar(&g_fundo_musica); }
+void tab5_musica_ir_para(uint32_t ms) { s_ped_ir = (int64_t)ms; sistema_fundo_acordar(&g_fundo_musica); }
 // Sem esperar (a interface, o Berry e o console chamam): o kernel para no laco
 // dele, e o servico sai em milissegundos.
 void tab5_musica_parar(void)        { sistema_fundo_parar_nome(g_fundo_musica.nome); }
@@ -101,6 +110,7 @@ void tab5_musica_definir_aleatorio(bool sim)
   if (sim == tab5_musica_aleatorio()) { return; }
   ajustes_definir_modo_tocador((uint8_t)((ajustes_modo_tocador() & ~1u) | (sim ? 1u : 0u)));
   s_ped_ordem = true;   // o laco refaz a ordem entre dois blocos, sem cortar o som
+  sistema_fundo_acordar(&g_fundo_musica);
   g_musica_trava.travar();
   g_musica_est.aleatorio = sim;
   g_musica_trava.destravar();
@@ -280,7 +290,7 @@ static void laco_musica(fundo_t* f)
   int vez = 0;
   int idx = -1;
   bool recomeco = true;   // o proximo bloco recomeca a fila (fila vazia e normal)
-  int64_t pausado_desde = 0;   // 0 = tocando
+  int64_t vazio_desde = 0;   // 0 = ha musica carregada
 
   while (fundo_rodando(f)) {
     // A FILA TROCOU: talvez outro disco (do cartao para o pendrive...).
@@ -386,22 +396,24 @@ static void laco_musica(fundo_t* f)
     }
 
     // ---- pausado: espera o proximo pedido ----
-    // PAUSA LONGA ENCERRA (contrato em kernel/fundo.h): esquecido pausado, o
-    // tocador ocuparia uma vaga de fundo e a barra para sempre.
+    // A PAUSA LONGA QUEM ENCERRA E O SISTEMA (ocioso_s da descricao): a
+    // atividade so e marcada tocando, entao pausada ela corre (kernel/fundo.h).
     if (!tocando || !musica_arquivo_aberto()) {
-      const int64_t agora = esp_timer_get_time();
       // Sem nada para tocar (a lista acabou, parou) nao ha o que retomar:
       // encerra logo e a pastilha sai da barra.
-      const int max_s = !musica_arquivo_aberto() ? TAB5_MUSICA_VAZIO_MAX_S : TAB5_MUSICA_PAUSA_MAX_S;
-      if (!pausado_desde) { pausado_desde = agora; }
-      else if (agora - pausado_desde > (int64_t)max_s * 1000000) {
-        ESP_LOGI(TAG, "%s ha %d s: encerrando", !musica_arquivo_aberto() ? "sem nada para tocar" : "pausado", max_s);
-        break;
+      if (!musica_arquivo_aberto()) {
+        const int64_t agora = esp_timer_get_time();
+        if (!vazio_desde) { vazio_desde = agora; }
+        else if (agora - vazio_desde > (int64_t)TAB5_MUSICA_VAZIO_MAX_S * 1000000) {
+          ESP_LOGI(TAG, "sem nada para tocar ha %d s: encerrando", TAB5_MUSICA_VAZIO_MAX_S);
+          break;
+        }
       }
-      if (!fundo_esperar(f, 100)) { break; }
+      if (!fundo_esperar(f, ESPERA_PAUSADA_MS)) { break; }
       continue;
     }
-    pausado_desde = 0;
+    vazio_desde = 0;
+    fundo_atividade(f);   // tocando: o relogio do ocioso volta a zero
 
     // ---- tocando ----
     if (!som) {
@@ -471,6 +483,9 @@ static void laco_musica(fundo_t* f)
   soltar_discos(&seg);
 }
 
+// Esta Musica pegou o scratch do minimp3 (ver minimp3_scratch_pegar)?
+static bool s_scratch_pego = false;
+
 static void liberar(void)
 {
   for (int i = 0; i < BLOCOS; ++i) { heap_caps_free(s_bloco[i]); s_bloco[i] = nullptr; }
@@ -479,7 +494,7 @@ static void liberar(void)
   musica_espectro_soltar();
   heap_caps_free(g_musica_quadro); g_musica_quadro = nullptr;
   heap_caps_free(g_musica_mp3); g_musica_mp3 = nullptr;
-  heap_caps_free(minimp3_scratch); minimp3_scratch = nullptr;
+  if (s_scratch_pego) { minimp3_scratch_soltar(); s_scratch_pego = false; }   // so libera se ninguem mais (o Radio) usa
 }
 
 // Na interface, antes de o kernel subir o laco: a memoria toda, na PSRAM.
@@ -497,8 +512,10 @@ static bool ao_iniciar(void)
   g_musica_mp3 = (mp3dec_t*)heap_caps_malloc(sizeof(mp3dec_t), MALLOC_CAP_SPIRAM);
   // Na PSRAM: medido A/B contra a RAM interna, o tempo por bloco foi o
   // mesmo (~15-20 ms para 156 ms de som) - nao vale gastar 23 KB internos.
-  minimp3_scratch = heap_caps_malloc(minimp3_scratch_bytes(), MALLOC_CAP_SPIRAM);
-  ok = ok && g_musica_arq_buf && g_musica_ler_buf && g_musica_quadro && g_musica_mp3 && minimp3_scratch && musica_espectro_alocar();
+  // O scratch e contado (pegar/soltar): o Radio usa o mesmo. Se nao pegou,
+  // nao ha o que soltar - por isso o liberar() so solta quando pegou.
+  s_scratch_pego = minimp3_scratch_pegar();
+  ok = ok && g_musica_arq_buf && g_musica_ler_buf && g_musica_quadro && g_musica_mp3 && s_scratch_pego && musica_espectro_alocar();
   if (ok) { sistema_recurso_usar(RECURSO_SOM, "Música"); }
   if (!ok) {
     ESP_LOGE(TAG, "sem PSRAM para o tocador");
@@ -521,8 +538,6 @@ static void ao_parar(void)
   ESP_LOGI(TAG, "parado");
 }
 
-static bool sem_bip(void) { return false; }   // musica nao "avisa" com bip
-
 // Pilha 6 KB: a maior vaga do pool. O scratch do minimp3 (16 KB) e os
 // buffers estao na PSRAM; na pilha so ficam as variaveis do decodificador.
 // Tocando, declara RECURSO_SOM (ao_iniciar/ao_parar): a politica dele segura o
@@ -535,12 +550,16 @@ const fundo_def_t g_fundo_musica = {
   .perfil     = { .alto_falante = true },
   .ao_iniciar = ao_iniciar,
   .ao_parar   = ao_parar,
-  .com_som    = sem_bip,
+  .com_som    = fundo_silencioso,
   // Acima da interface (4) e da captura da camera (3): com as duas no ar o
   // decodificador na 1 ficava sem vez e o som engasgava. Cabe porque o laco
   // decodifica um bloco (~418 ms de som) em uma fracao disso e dorme ate a
   // fila do alto-falante ter lugar - ver fundo_def_t.prioridade.
   .prioridade = 5,
+  // Midia: vaga propria (fora das FUNDO_MAX de trabalho). Pausada por mais de
+  // TAB5_MUSICA_PAUSA_MAX_S sem atividade, o sistema a fecha.
+  .classe     = FUNDO_MIDIA,
+  .ocioso_s   = TAB5_MUSICA_PAUSA_MAX_S,
 };
 
 // TROCA A FILA e liga o tocador (ou so troca, se ja tocava). 'itens' = 'n'
@@ -587,11 +606,18 @@ bool musica_fila_tocar(const caminho_t* itens, int n, int inicio, const char* ra
   s_ped_abrir = pos;
   if (sistema_fundo_ativo(&g_fundo_musica)) {
     // Ja tocando: a fila troca, e o miniplayer passa a abrir quem pediu agora.
+    sistema_fundo_acordar(&g_fundo_musica);   // pausado, o laco atende ja
     midia_assumir(g_fundo_musica.nome, s_app_dono, &CONTROLES);
     midia_definir_cor(ajustes_cor_tocador());
-  } else if (!sistema_fundo_iniciar(&g_fundo_musica)) {
-    s_ped_abrir = -1;
-    return false;
+  } else {
+    // Uma midia por vez: com o Radio na vaga, o kernel pede a parada dele e a
+    // Musica espera NA FILA; o s_ped_abrir acima fica guardado e vale quando o
+    // laco comecar. De qualquer tarefa (console, Berry, Video) - o pedir liga na
+    // hora se estiver na interface e a vaga livre.
+    if (!sistema_fundo_pedir(&g_fundo_musica)) {   // fila de pedidos cheia
+      s_ped_abrir = -1;
+      return false;
+    }
   }
   return true;
 }

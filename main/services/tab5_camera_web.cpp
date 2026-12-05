@@ -232,9 +232,7 @@ static esp_err_t responder_quadro(httpd_req_t* req, const tamanho_t& t, const ch
 
 static esp_err_t pagina(httpd_req_t* req)
 {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, PAGINA_INICIO, PAGINA_FIM - PAGINA_INICIO - 1);   // TEXT poe um '\0' no fim
+  return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM, "text/html");
 }
 
 static esp_err_t quadro(httpd_req_t* req)

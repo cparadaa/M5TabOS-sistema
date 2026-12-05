@@ -11,7 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "esp_pm.h"
+#include "energia.hpp"      // energia_pedir: a trava de clock mora no gerente
 #include "esp_clk_tree.h"
 #include "esp_cpu.h"
 
@@ -361,8 +361,7 @@ static void tarefa_bancada(void* p)
     uint32_t pacote = 0;
     // O clock no maximo permitido durante a medida: sem esta trava o DFS
     // deixa a CPU no piso (40 MHz em repouso) e a bancada mede o piso.
-    esp_pm_lock_handle_t trava = nullptr;
-    if (esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "h264_banc", &trava) == ESP_OK) { esp_pm_lock_acquire(trava); }
+    energia_pedir(ENERGIA_CPU_MAX, "h264_banc", true, 0);
     const int64_t t0 = esp_timer_get_time();
     for (;;) {
       const uint8_t* nal = q < fim_dados ? q + 3 : fim_dados;
@@ -397,7 +396,7 @@ static void tarefa_bancada(void* p)
     uint32_t hz = 0;
     esp_clk_tree_src_get_freq_hz(SOC_MOD_CLK_CPU, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &hz);
     r->cpu_mhz = hz / 1000000;
-    if (trava) { esp_pm_lock_release(trava); esp_pm_lock_delete(trava); }
+    energia_pedir(ENERGIA_CPU_MAX, "h264_banc", false, 0);
 #ifdef H264_DEC_PROFILE
     // Tempo por etapa (ciclos -> ms a cpu_mhz): onde a decodificacao gasta.
     uint64_t prof[H264_PROF_COUNT];

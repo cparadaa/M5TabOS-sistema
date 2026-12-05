@@ -15,6 +15,7 @@ void be_port_liberar_arquivos(int sim);   // components/berry/port/be_port.c
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "freertos/idf_additions.h"   // ...WithCaps: a pilha na PSRAM
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_log.h"
@@ -23,7 +24,18 @@ static const char* TAG = "berry";
 
 static const uint32_t BERRY_PILHA = 32 * 1024;
 
-static TaskHandle_t      s_tarefa = nullptr;
+// A tarefa NAO FICA PARADA GASTANDO PILHA: depois de 60 s sem nenhum pedido ela
+// se apaga (32 KB de PSRAM de volta) e o proximo berry_rodar cria outra. As
+// maquinas (bvm) e o heap do Berry NAO moram na tarefa: um app Berry com fundo
+// ativo continua inteiro, so as fatias seguintes rodam numa tarefa nova.
+static const uint32_t BERRY_OCIOSO_MS = 60 * 1000;
+
+static TaskHandle_t      s_tarefa = nullptr;   // so muda com s_mx_tarefa (e com s_vez, ver abaixo)
+// Guarda o PONTEIRO da tarefa contra a autoexclusao: quem usa o handle
+// (subir a prioridade, medir a pilha) o segura, e a tarefa so se apaga com ele.
+// E um mutex, nao uma secao critica: vTaskPrioritySet pode ceder a CPU, e o
+// FreeRTOS do IDF nao aceita isso com as interrupcoes desligadas.
+static SemaphoreHandle_t s_mx_tarefa = nullptr;
 static SemaphoreHandle_t s_vez    = nullptr;   // um pedido por vez (console e interface)
 static SemaphoreHandle_t s_ir     = nullptr;   // ha trabalho
 static SemaphoreHandle_t s_fim    = nullptr;   // terminou
@@ -80,7 +92,19 @@ static void gancho(bvm* vm, int evento, ...)
 static void vTaskBerry(void*)
 {
   for (;;) {
-    xSemaphoreTake(s_ir, portMAX_DELAY);
+    if (xSemaphoreTake(s_ir, pdMS_TO_TICKS(BERRY_OCIOSO_MS)) != pdTRUE) {
+      // Ocioso. Quem entrega trabalho segura s_vez de ponta a ponta (ver
+      // berry_rodar); se eu pego s_vez sem esperar, ninguem esta entregando
+      // nem ha trabalho, e decidir sair e atomico com o pedido seguinte: ele
+      // so enxerga s_tarefa depois de pegar s_vez e a encontra vazia.
+      if (xSemaphoreTake(s_vez, 0) != pdTRUE) { continue; }
+      xSemaphoreTake(s_mx_tarefa, portMAX_DELAY);
+      s_tarefa = nullptr;
+      xSemaphoreGive(s_mx_tarefa);
+      xSemaphoreGive(s_vez);
+      ESP_LOGI(TAG, "tarefa do Berry encerrada (ociosa)");
+      vTaskDeleteWithCaps(nullptr);   // com a propria pilha em caps: o IDF libera por uma tarefa auxiliar
+    }
     const int64_t t0 = esp_timer_get_time();
     const uint32_t espera = (uint32_t)(t0 - s_entregue_us);
     s_med.entregas++;
@@ -93,34 +117,59 @@ static void vTaskBerry(void*)
   }
 }
 
-static bool subir(void)
+// Cria os semaforos (uma vez so). A tarefa em si nasce em tarefa_subir.
+static bool semaforos_criar(void)
 {
-  if (s_tarefa) { return true; }
+  if (s_vez && s_ir && s_fim && s_mx_tarefa) { return true; }
   s_vez = xSemaphoreCreateMutex();
   s_ir  = xSemaphoreCreateBinary();
   s_fim = xSemaphoreCreateBinary();
-  if (!s_vez || !s_ir || !s_fim) { return false; }
+  s_mx_tarefa = xSemaphoreCreateMutex();
+  return s_vez && s_ir && s_fim && s_mx_tarefa;
+}
+
+// Cria a tarefa se ela nao existe. SEMPRE com s_vez na mao: a tarefa so sai
+// segurando s_vez, entao aqui ela nao some no meio.
+static bool tarefa_subir(void)
+{
+  if (s_tarefa) { return true; }
+  TaskHandle_t t = nullptr;
   if (xTaskCreatePinnedToCoreWithCaps(vTaskBerry, "berry", BERRY_PILHA, nullptr, PRIO_FOLGA,
-                                      &s_tarefa, tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
-    s_tarefa = nullptr;
+                                      &t, tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
     return false;
   }
+  xSemaphoreTake(s_mx_tarefa, portMAX_DELAY);
+  s_tarefa = t;
+  xSemaphoreGive(s_mx_tarefa);
   return true;
+}
+
+// Sobe a prioridade da tarefa para 'prio', se ela existir e estiver mais baixa.
+static void tarefa_empurrar(UBaseType_t prio)
+{
+  xSemaphoreTake(s_mx_tarefa, portMAX_DELAY);   // com ele a tarefa nao pode se apagar
+  if (s_tarefa && prio > uxTaskPriorityGet(s_tarefa)) { vTaskPrioritySet(s_tarefa, prio); }
+  xSemaphoreGive(s_mx_tarefa);
 }
 
 bool berry_rodar(berry_trabalho_t fn, void* ctx, uint32_t prazo_ms)
 {
-  if (!subir()) { ESP_LOGE(TAG, "a tarefa do Berry nao subiu"); return false; }
+  if (!semaforos_criar()) { ESP_LOGE(TAG, "a tarefa do Berry nao subiu"); return false; }
   const UBaseType_t prio = uxTaskPriorityGet(nullptr);
   // QUEM ESPERA NA FILA EMPURRA QUEM ESTA RODANDO. Com um fundo() (prioridade
   // 1) no meio, a interface (4) que chega fica parada em s_vez - e o trabalho
   // do fundo, na tarefa do Berry, seguiria na 1, atras do Wi-Fi e do cartao.
   // Sobe ja: o fundo termina na prioridade de quem espera por ele.
-  if (prio > uxTaskPriorityGet(s_tarefa)) { vTaskPrioritySet(s_tarefa, prio); }
+  tarefa_empurrar(prio);
   xSemaphoreTake(s_vez, portMAX_DELAY);   // a fila de s_vez anda por prioridade
+  if (!tarefa_subir()) {   // com s_vez: a tarefa ociosa nao pode estar saindo agora
+    xSemaphoreGive(s_vez);
+    ESP_LOGE(TAG, "a tarefa do Berry nao subiu");
+    return false;
+  }
   s_fn = fn;
   s_ctx = ctx;
-  if (prio > uxTaskPriorityGet(s_tarefa)) { vTaskPrioritySet(s_tarefa, prio); }   // herda: ver PRIO_FOLGA
+  tarefa_empurrar(prio);   // herda: ver PRIO_FOLGA
   s_entregue_us = esp_timer_get_time();
   s_prazo_us = prazo_ms ? s_entregue_us + (int64_t)prazo_ms * 1000 : 0;
   xSemaphoreGive(s_ir);
@@ -239,7 +288,12 @@ bool berry_chamar(bvm* vm, int argc, char* erro, size_t erro_tam)
 
 uint32_t berry_pilha_livre(void)
 {
-  return s_tarefa ? (uint32_t)uxTaskGetStackHighWaterMark(s_tarefa) : 0;
+  uint32_t livre = 0;
+  if (!s_mx_tarefa) { return 0; }   // o Berry ainda nao rodou
+  xSemaphoreTake(s_mx_tarefa, portMAX_DELAY);   // sem ele a tarefa poderia se apagar no meio
+  if (s_tarefa) { livre = (uint32_t)uxTaskGetStackHighWaterMark(s_tarefa); }
+  xSemaphoreGive(s_mx_tarefa);
+  return livre;
 }
 
 void berry_medida(berry_medida_t* m, bool zerar)

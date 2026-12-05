@@ -157,7 +157,7 @@ static void misturar_565(uint16_t* dst, int passo, const uint8_t* m, int m_passo
       const uint32_t r = (fr * p + ((r5 << 3) + (r5 >> 2)) * q) >> 8;
       const uint32_t g = (fg * p + ((g6 << 2) + (g6 >> 4)) * q) >> 8;
       const uint32_t b = (fb * p + ((b5 << 3) + (b5 >> 2)) * q) >> 8;
-      px[k] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+      px[k] = lgfx::color565(r, g, b);
     }
   }
 }
@@ -264,7 +264,7 @@ bool FonteRapida::letra_transparente(lgfx::LGFXBase* gfx, int32_t x, int32_t y, 
       const uint32_t r = (fr * p + r8 * q) >> 8;
       const uint32_t g = (fg * p + g8 * q) >> 8;
       const uint32_t b = (fb * p + b8 * q) >> 8;
-      px[xx].raw = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+      px[xx].raw = lgfx::color565(r, g, b);
     }
   }
   gfx->pushImage(x0, y0, rw, rh, buf);

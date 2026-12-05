@@ -7,7 +7,8 @@
 //   app_mesh.cpp           estado, as listas, o ciclo do app e o registro do app_t
 //   app_mesh_desenho.cpp   desenho, glifos, marca, grade das colunas, nos, busca, malha
 //   app_mesh_conversa.cpp  localizacao dentro de mensagem e a conversa
-//   app_mesh_no.cpp        a pagina "No"
+//   app_mesh_cfg*.cpp      a pagina "Configurar" (a moldura, o radio, a rede do no, o Tab5;
+//                          o que elas compartilham esta em app_mesh_cfg.hpp)
 #pragma once
 
 #include "lista.hpp"
@@ -17,25 +18,23 @@
 #include "teclado_virtual.hpp"
 #include "conversa.hpp"
 #include "pintura.hpp"
+#include "kit.hpp"          // kit_chevron_voltar e o alvo de voltar
 
 // ---------------------------------------------------------------------------
 // Constantes e tipos usados por mais de um arquivo
 // ---------------------------------------------------------------------------
-static const int TRILHO_L = 90;
-static const int CONV_L   = 200;
-static const int ITEM_A   = 72;      // altura de um item nas colunas
-// BOTAO DE APAGAR CONVERSA. Geometria num lugar so, porque desenho e toque
-// precisam concordar - e ja foi por concordarem "quase" que as colunas dos nos
-// sairam do lugar uma vez.
-//
-// Fica ABAIXO do nome, e nao ao lado: ao lado obrigaria a encurtar o nome de 8
-// para 6 caracteres, e o item tem 72px de altura com o nome ocupando so a
-// primeira linha. A altura estava sobrando; a largura, nao.
-static const int APAGAR_L  = 30;
-static const int APAGAR_A  = 28;
-static const int APAGAR_DY = 40;            // a partir do y do item
-static const int FRENTE_TOPO_A = 84;        // a faixa do VOLTAR e do nome
-static const int FRENTE_VOLTAR_L = 200, FRENTE_VOLTAR_A = 56, FRENTE_VOLTAR_Y = 14;
+// O TRILHO (a coluna de paginas da esquerda) e peca do kit (kit.hpp): aqui so
+// o alias da largura e o que o Mesh reserva embaixo para o ponto de estado e a marca.
+static const int TRILHO_L  = KIT_TRILHO_L;
+static const int TRILHO_PE = 130;   // reservado embaixo para o ponto de estado e a marca
+static const int CONV_L   = 280;     // a coluna de conversas, deitado
+// A FAIXA DE CIMA DA CONVERSA ABERTA (deitado e em pe): o VOLTAR (so em pe), o
+// avatar, o nome e a lixeira de apagar a conversa.
+static const int FRENTE_TOPO_A = 84;        // a altura da faixa de cima da conversa
+// A seta de voltar e a do kit; o alvo fica centrado na altura da faixa.
+static const int FRENTE_VOLTAR_L = KIT_VOLTAR_L, FRENTE_VOLTAR_A = KIT_VOLTAR_A;
+static const int FRENTE_VOLTAR_Y = (FRENTE_TOPO_A - KIT_VOLTAR_A) / 2;
+static const int FRENTE_TEXTO_X  = TEMA_MARGEM + 44;   // onde comeca o que vem depois da seta
 // Ordem do trilho: CONVERSAS primeiro. E a pagina que se usa mais, e a que
 // motiva abrir o app - as outras sao consulta.
 // A ORDEM IMPORTA: ela e a mesma dos quatro primeiros glifos (GL_CONVERSAS,
@@ -52,19 +51,11 @@ typedef struct { bool ok; bool canal; uint8_t idx; uint32_t no; } chave_t;
 // completa?", e escrever pintura_completa(&s_p) em cada um ficaria ilegivel.
 #define TUDO  pintura_completa(&s_p)
 typedef enum { GL_CONVERSAS = 0, GL_NOS, GL_MALHA, GL_CONFIG, GL_DIFUSAO, GL_DIRETO } glifo_t;
-typedef struct {
-  int         col;      // caractere onde a coluna comeca
-  int         larg;
-  bool        direita;  // alinhamento do valor E do titulo
-  const char* titulo;
-} coluna_t;
-typedef struct { int x, y, l, a; uint8_t idx; } chip_t;   // coordenadas LOCAIS da area
-static const int BUSCA_LIMPAR_L = 56;      // o "x", na ponta direita da caixa
-static const int DET_BTN_A = 64;
-static const int DET_BTN_Y_DA_BASE = 84;    // de baixo para cima, ver ao_tocar
-// Botao da ESTRELA, no canto de cima a direita do cartao (coordenadas a partir
-// da direita da area, para valer em qualquer largura).
-static const int DET_FAV_L = 260, DET_FAV_A = 56, DET_FAV_Y = 14, DET_FAV_DIR = 24;
+// O que esta sob o dedo na pagina Nos (ver nos_alvo_em).
+typedef enum {
+  NOS_NADA = 0, NOS_VOLTAR, NOS_FAVORITO, NOS_CONVERSAR, NOS_BUSCA, NOS_BUSCA_LIMPAR,
+  NOS_FILTRO, NOS_LISTA
+} nos_alvo_t;
 
 // ---------------------------------------------------------------------------
 // Estado usado por mais de um arquivo (cada um definido no arquivo indicado)
@@ -84,32 +75,19 @@ extern bool s_hist_pronto;
 extern pintura_t s_p;
 
 // app_mesh_desenho.cpp:
-extern chip_t s_chips[MESH_MAX_CANAIS + 1];
-extern int s_n_chips;
 extern char s_busca[MESH_BUSCA_MAX];
 extern tecvirt_t s_kb_busca;
-extern chip_t s_chip_busca;
 extern uint32_t s_no_sel;
 
-// app_mesh_no.cpp:
-extern int s_grupo;
+// app_mesh_cfg.cpp:
 extern lista_t s_l_cfg;
-extern lista_t s_l_redes;
 extern int s_editando;
 extern tecvirt_t s_kb_cfg;
-extern bool s_diario;
-extern bool s_web_pg;
-extern bool s_redes_pg;
-extern bool s_net_pg;
-extern bool s_net_ed;
-extern mesh_mqtt_servidor_t s_net_p;
-extern char s_cfg_msg[64];
 
 // ---------------------------------------------------------------------------
 // Funcoes internas que cruzam arquivos (cada uma definida no arquivo indicado)
 // ---------------------------------------------------------------------------
 // app_mesh.cpp:
-int apagar_dx(void);
 bool em_pe(const area_t& a);
 void cortar_ao_caber(lgfx::LovyanGFX& d, char* t, int max_l);
 void texto_que_cabe(lgfx::LovyanGFX& d, char* t, int max_l, float tam, float tam_min);
@@ -124,19 +102,38 @@ void desenhar_trilho(lgfx::LovyanGFX& d, const area_t& a);
 int conv_altura(int, void*);
 void conv_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int largura, void*);
 void desenhar_conversas(lgfx::LovyanGFX& d, const area_t& a);
-void campo(char* linha, const coluna_t& c, const char* txt);
+// O que a coluna de conversas faz ao toque numa LINHA dela (a que o ultimo
+// desenho mostrou; 'linha' e o item da lista): abrir a conversa (arg = indice
+// dela) ou abrir a de um canal ativo que ainda nao tem conversa (arg = indice
+// do canal; o servico a cria). CONV_NADA: titulo de grupo ou linha invalida.
+typedef enum { CONV_NADA = 0, CONV_ABRIR, CONV_ABRIR_CANAL } conv_alvo_t;
+conv_alvo_t conv_alvo_da_linha(int linha, int* arg);
+// O circulo de uma conversa (coluna e faixa de cima): canal = glifo de difusao;
+// direta = circulo com o nome curto do no, como na pagina Nos.
+void avatar_conversa(lgfx::LovyanGFX& d, int cx, int cy, int r, bool canal, uint32_t no);
+// A segunda linha da faixa de cima: "canal N . X nos ouvindo" ou "direta . N saltos . visto ha X".
+void conv_subtitulo(const mesh_conversa_t& c, char* out, size_t n);
 int nos_altura(int, void*);
 void nos_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int, void*);
 void busca_abrir_teclado(void);
 void busca_fechar_teclado(void);
 void busca_limpar(void);
 void busca_tecla(int ac);
-int det_btn_l(const area_t& a);
-int det_fav_l(const area_t& a);
+// Pagina Nos. nos_alvo_em: o que esta sob o dedo (x, y na area do app); em
+// *indice, o filtro (NOS_FILTRO). NOS_LISTA = nada fixo:
+// a lista (lista_item_tocado) diz a linha, e no_da_lista devolve o no dela.
+// Em pe, com um no escolhido, o cartao dele cobre a pagina (nos_cartao_na_frente).
+nos_alvo_t nos_alvo_em(const area_t& a, int x, int y, int* indice);
+bool nos_cartao_na_frente(const area_t& a);
+uint32_t nos_no_do_cartao(void);       // o escolhido; sem escolha, o nosso
+uint32_t no_num_da_lista(int i);       // o numero do no da linha i (0 = nenhum)
+bool no_da_lista(int i, mesh_no_t* no);
+void nos_filtro_definir(int k);
 void desenhar_nos(lgfx::LovyanGFX& d, const area_t& a, int x0);
 void desenhar_malha(lgfx::LovyanGFX& d, const area_t& a, int x0);
 
 // app_mesh_conversa.cpp:
+uint16_t cor_do_no(uint32_t num);   // cor de fundo fixa de cada no (conversas e lista de nos)
 void distancia_direcao(float lat1, float lon1, float lat2, float lon2, float* dist_km,
                        const char** direcao);
 // Declaradas aqui, definidas mais abaixo perto de desenhar_msgs() (onde
@@ -147,14 +144,29 @@ void atualizar_eh_canal(void);
 int conv_contar(void*);
 bool conv_ler(int i, conversa_msg_t* o, void*);
 bool conv_enviar(const char* texto, void*);
+void conv_reenviar(uint32_t id, void*);
+// A FAIXA DE CIMA da conversa aberta: o que esta sob o dedo (x, y na area; 'a'
+// e a area, com a origem onde o toque a mede). A geometria e a do desenho.
+typedef enum { CAB_NADA = 0, CAB_VOLTAR, CAB_APAGAR } cab_alvo_t;
+cab_alvo_t cabecalho_alvo_em(const area_t& a, int x, int y);
+// A confirmacao de apagar a conversa (1o toque arma, o 2o em 4 s apaga):
+// apagar_confirmar() = true no 2o toque; apagar_zerar() desarma (trocar de
+// conversa ou de pagina); apagar_armado() pede o ritmo de 500 ms (desarmar).
+bool apagar_armado(void);
+void apagar_zerar(void);
+bool apagar_confirmar(void);
 void desenhar_msgs(lgfx::LovyanGFX& d, const area_t& a, int x0);
 
-// app_mesh_no.cpp:
+// app_mesh_cfg.cpp:
 int cfg_altura(int, void*);
 void cfg_desenhar(lgfx::LovyanGFX& d, int item, int x, int y, int largura, void*);
-int rede_altura(int, void*);
-void rede_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int largura, void*);
 void desenhar_config(lgfx::LovyanGFX& d, const area_t& a, int x0);
 void cfg_fechar_edicao(bool confirmar);
 void cfg_tecla(int ac);
 void tocar_config(int x, int y);
+bool cfg_arrastar(int x, int y, bool pressionado);   // rola a lista das secoes ou a pagina; true = rolou
+bool cfg_na_frente(void);                            // em pe: a pagina de uma secao esta por cima da lista
+void cfg_ao_girar(bool pe);
+void cfg_zerar(void);                                // fecha a edicao, volta a secao e a lista ao inicio
+bool cfg_pin_pedido_novo(void);                      // o no pediu o PIN agora (true uma vez por pedido)
+void cfg_abrir_pin_do_no(void);                      // vai para Configurar > Via com o campo do PIN aberto

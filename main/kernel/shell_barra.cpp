@@ -380,70 +380,38 @@ uint16_t cor_do_nivel(notif_nivel_t n)
                               : (uint16_t)TEMA_TEXTO_2;   // ESTADO: atividade, nao novidade
 }
 
-// completo=true pinta o FUNDO da barra antes dos elementos. E preciso sempre
-// que a tela tenha sido apagada (abertura, volta do repouso, troca de app),
-// senao sobra o preto do framebuffer e a barra parece ter sumido - foi o que
-// aconteceu quando o fillRect foi removido achando que era so o flash.
+static const int ROT_X          = 16;
+static const int GAP_ROT_TERMO  = 14;  // espaco entre "P4" e o termometro
+static const int GAP_TERMO_TEMP = 15;  // espaco entre o termometro (+20%) e o numero
+// O NOME DO APP COLA NA HORA, com largura MAXIMA. Ele ficava num x fixo
+// (168) e ia ate onde o texto fosse: um nome comprido ("Configuracoes",
+// um app Berry) passava da fronteira e a pastilha de avisos desenhava por
+// cima. Agora o nome comeca logo depois da hora, e o que passar de
+// APP_MAX_L vira "..." - o resto da barra e dos avisos e da musica.
+static const int GAP_ESQ_APP = 22;    // da hora (ou da temperatura) ao nome
+static const int APP_MAX_L   = 190;   // o nome do app nunca passa disto
+static const int ESQ_MAX     = 420;   // o canto esquerdo nunca passa disto (o que se limpa)
+
+// ---- ESQUERDA: a hora, e o app logo em seguida ----------------------
 //
-// completo=false e a atualizacao periodica: os elementos se sobrescrevem
-// sozinhos (texto com cor de fundo, icones limpando o proprio retangulo) e
-// pintar o fundo inteiro aqui seria justamente o flash que a gente tirou.
-void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
+// Os dois juntos de proposito. Sao as duas coisas que voce le sem procurar -
+// que horas sao e onde estou - e o MEIO fica inteiro para os avisos, que e
+// conteudo que aparece e some. A hora ficava na faixa de baixo e a
+// temperatura do P4 aqui; trocaram de lugar: a hora e o que se consulta o
+// tempo todo, e o canto de cima e onde todo celular a poe.
+//
+// NA TELA DE BLOQUEIO, NAO: ela ja tem a hora grande no meio, e a hora
+// repetida aqui em cima seria a mesma informacao duas vezes. Ali o canto
+// continua com o P4 e a temperatura, como era.
+//
+// ESQ_FIM e a fronteira, e ela existe porque o bloco do meio ja comeu o nome
+// do app uma vez: os dois limpavam retangulos que se cruzavam, e quem
+// desenhasse depois vencia. Agora cada lado sabe onde para.
+// CANTO ESQUERDO: a hora (ou o P4 e a temperatura, na tela de bloqueio).
+// Devolve onde acabou o que foi desenhado, para o nome do app colar nele.
+static int barra_canto_esquerdo(lgfx::LovyanGFX& d)
 {
-  const int L = d.width();
   char buf[32];
-
-  // Le do CACHE. A leitura de verdade acontece uma vez por segundo no loop da
-  // tarefa; ir ao I2C aqui de novo seria uma transacao a mais por redesenho da
-  // barra, sem nenhum dado novo.
-  tab5_medida_t m = tab5_power_ultima();
-  const estado_energia_t est = estado_energia(m);
-
-  // EM FAIXAS. 1280x64 em deitado sao ~164KB escritos de uma vez, e a barra e
-  // repintada em toda troca de app - o mesmo tipo de rajada que produzia a
-  // piscada, so que menor. tab5_tela_limpar respira entre as faixas.
-  if (completo) {
-    tab5_tela_limpar(0, 0, L, ALTURA_BARRA, TEMA_FUNDO);
-    // Os blocos da esquerda, meio e direita limpam os proprios retangulos logo
-    // abaixo, todos em TEMA_FUNDO e todos dentro deste. Marcados, eles somem.
-    tab5_tela_marcar_limpo(0, 0, L, ALTURA_BARRA, TEMA_FUNDO);
-  }
-
-  // Fora do 'completo', NAO apagamos a barra inteira.
-  //
-  // O fillRect de largura total era um flash visivel a cada repintura - discreto
-  // enquanto o meio da barra era texto, evidente depois que virou um icone com
-  // arcos. Cada elemento agora se vira: o texto escreve com cor de fundo (que
-  // sobrescreve em vez de limpar) e os dois icones limpam so o proprio retangulo.
-  //
-  // Preco disso: todo texto daqui PRECISA ter largura fixa. Um nome de app mais
-  // curto que o anterior deixaria rabo do antigo na tela.
-  // ---- ESQUERDA: a hora, e o app logo em seguida ----------------------
-  //
-  // Os dois juntos de proposito. Sao as duas coisas que voce le sem procurar -
-  // que horas sao e onde estou - e o MEIO fica inteiro para os avisos, que e
-  // conteudo que aparece e some. A hora ficava na faixa de baixo e a
-  // temperatura do P4 aqui; trocaram de lugar: a hora e o que se consulta o
-  // tempo todo, e o canto de cima e onde todo celular a poe.
-  //
-  // NA TELA DE BLOQUEIO, NAO: ela ja tem a hora grande no meio, e a hora
-  // repetida aqui em cima seria a mesma informacao duas vezes. Ali o canto
-  // continua com o P4 e a temperatura, como era.
-  //
-  // ESQ_FIM e a fronteira, e ela existe porque o bloco do meio ja comeu o nome
-  // do app uma vez: os dois limpavam retangulos que se cruzavam, e quem
-  // desenhasse depois vencia. Agora cada lado sabe onde para.
-  static const int ROT_X          = 16;
-  static const int GAP_ROT_TERMO  = 14;  // espaco entre "P4" e o termometro
-  static const int GAP_TERMO_TEMP = 15;  // espaco entre o termometro (+20%) e o numero
-  // O NOME DO APP COLA NA HORA, com largura MAXIMA. Ele ficava num x fixo
-  // (168) e ia ate onde o texto fosse: um nome comprido ("Configuracoes",
-  // um app Berry) passava da fronteira e a pastilha de avisos desenhava por
-  // cima. Agora o nome comeca logo depois da hora, e o que passar de
-  // APP_MAX_L vira "..." - o resto da barra e dos avisos e da musica.
-  static const int GAP_ESQ_APP = 22;    // da hora (ou da temperatura) ao nome
-  static const int APP_MAX_L   = 190;   // o nome do app nunca passa disto
-  static const int ESQ_MAX     = 420;   // o canto esquerdo nunca passa disto (o que se limpa)
 
   tab5_tela_limpar(0, 4, ESQ_MAX, ALTURA_BARRA - 8, TEMA_FUNDO);
   int esq_x = ROT_X;   // onde acabou o que foi desenhado a esquerda do nome
@@ -472,6 +440,14 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
     d.drawString(buf, termo_x + GAP_TERMO_TEMP, ALTURA_BARRA / 2);
     esq_x = termo_x + GAP_TERMO_TEMP + (int)d.textWidth(buf);
   }
+  return esq_x;
+}
+
+// NOME DO APP (ou o recado, em pilula) logo depois do canto esquerdo.
+// Devolve onde ele acaba (ESQ_FIM), a fronteira do meio da barra.
+static int barra_nome_do_app(lgfx::LovyanGFX& d, int esq_x)
+{
+  char buf[32];
 
   // Nome do app em BRANCO e mais encorpado que o resto: e a resposta para "onde
   // eu estou", que se le antes de qualquer outra coisa na barra. E o unico
@@ -523,7 +499,19 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
     ESQ_FIM = app_x + (int)d.textWidth(buf);
   }
   tab5_fonte_corpo(d);
+  return ESQ_FIM;
+}
 
+// Como o icone do Wi-Fi deve aparecer: cor, barras e se leva o X.
+struct wifi_barra_t {
+  uint16_t cor;
+  int      barras;
+  bool     cortado;
+};
+
+// ESTADO DO WIFI para o icone, tudo de cache.
+static wifi_barra_t barra_estado_wifi(void)
+{
   // Estado do WiFi. Tudo daqui sai de cache: tab5_wifi_* nunca vai ao C6, quem
   // conversa pelo SDIO e a tarefa do servico, uma vez a cada 5s.
   const tab5_wifi_estado_t ew = tab5_wifi_estado();
@@ -561,6 +549,18 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
     cor_wifi = TEMA_PERIGO;
   }
 
+  return { cor_wifi, barras, cortado };
+}
+
+// Onde cada coisa fica na metade direita e no meio da barra (calculado da
+// direita para a esquerda).
+struct barra_geom_t {
+  int bx, pct_dir, wifi_cx, bt_v, bt_cx, meio_ini, meio_fim;
+};
+
+// GEOMETRIA da direita e do meio. ESQ_FIM e a fronteira que o nome do app deixou.
+static barra_geom_t barra_geometria(int L, int ESQ_FIM)
+{
   // ---- DIREITA: aviso, wifi, bateria ----------------------------------
   //
   // Tudo agrupado no mesmo canto de proposito. O wifi ficava no MEIO da barra,
@@ -583,6 +583,106 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
   const int bt_cx    = wifi_cx - 46;
   const int meio_ini = ESQ_FIM + 8;
   int meio_fim = bt_v ? (bt_cx - 18) : (wifi_cx - 30);
+
+  return { bx, pct_dir, wifi_cx, bt_v, bt_cx, meio_ini, meio_fim };
+}
+
+// Medidas das pilulas de aviso do meio.
+static const int AV_MAX_P = 3, AV_ALT = ALTURA_BARRA - 24, AV_PY = (ALTURA_BARRA - AV_ALT) / 2, AV_GAP = 8;
+// AV_LADO: o icone mini do app dentro da pilula (6 px de folga em cima e embaixo).
+static const int AV_LADO = AV_ALT - 12, AV_PAD = 14, AV_PIL_MAX = 300, AV_TXT_MIN = 48;
+// Com icone, a folga da esquerda e menor (o icone ja tem "corpo").
+static const int AV_PAD_IC = 6;
+
+// UMA PILULA de aviso: superficie, borda de atencao, icone mini e resumo.
+static void barra_pastilha_de_aviso(lgfx::LovyanGFX& d, const notif_item_t& a, int x, int larg, bool com_txt)
+{
+  // Pilula na superficie do tema; de ATENCAO para cima ganha borda de 2 px
+  // na cor do nivel, para o grave saltar aos olhos.
+  const uint16_t cor_nivel = cor_do_nivel(a.nivel);
+  d.fillRoundRect(x, AV_PY, larg, AV_ALT, AV_ALT / 2, TEMA_SUPERFICIE);
+  if (a.nivel >= NOTIF_ATENCAO) {
+    d.drawRoundRect(x, AV_PY, larg, AV_ALT, AV_ALT / 2, cor_nivel);
+    d.drawRoundRect(x + 1, AV_PY + 1, larg - 2, AV_ALT - 2, AV_ALT / 2 - 1, cor_nivel);
+  }
+  // O ICONE MINI: o do app que o aviso abre (notif_associar_app) ou o do
+  // app de mesmo nome da fonte. Sem icone proprio, o mesmo desenho da
+  // home: quadrado na cor do app (ou na do nivel, se a fonte e do
+  // sistema) com a inicial.
+  const app_t* app = nullptr;
+  for (int q = 0; q < SISTEMA_NUM_APPS && !app; ++q) {
+    const char* n = SISTEMA_APPS[q]->nome;
+    if ((a.app && !strcmp(n, a.app)) || !strcmp(n, a.nome)) { app = SISTEMA_APPS[q]; }
+  }
+  const int ix = com_txt ? x + AV_PAD_IC + 2 : x + (larg - AV_LADO) / 2;
+  const int iy = AV_PY + (AV_ALT - AV_LADO) / 2;
+  if (app && app->icone) {
+    app->icone(d, ix, iy, AV_LADO);
+  } else {
+    const uint16_t cq = app ? app->cor : cor_nivel;
+    d.fillRoundRect(ix, iy, AV_LADO, AV_LADO, AV_LADO / 4, cq);
+    char ini[2] = { a.nome[0], 0 };
+    fonte_barra(d, true, 22);
+    d.setTextDatum(middle_center);
+    d.setTextColor(TEMA_SOBRE_DESTAQUE, cq);
+    d.drawString(ini, ix + AV_LADO / 2, iy + AV_LADO / 2 + 1);
+    fonte_barra(d, false, 22);
+  }
+  if (com_txt) {
+    char t[NOTIF_RESUMO];
+    snprintf(t, sizeof(t), "%s", a.resumo[0] ? a.resumo : tr(a.nome));
+    const int tx = ix + AV_LADO + 8;
+    tab5_cortar_com_reticencias(d, t, sizeof(t), x + larg - AV_PAD - tx);
+    d.setTextDatum(middle_left);
+    d.setTextColor(TEMA_TEXTO, TEMA_SUPERFICIE);
+    d.drawString(t, tx, ALTURA_BARRA / 2 + 1);
+  }
+}
+
+// AS PILULAS DOS AVISOS, da direita para a esquerda, ate meio_ini.
+static void barra_pastilhas_de_aviso(lgfx::LovyanGFX& d, const notif_item_t* lista, int n_avisos,
+                                     int meio_ini, int meio_fim)
+{
+  // OS AVISOS NA BARRA SAO PILULAS QUE DIVIDEM O MEIO: cada app com
+  // novidade ganha uma pilula com o icone mini e o resumo ao lado ("Fulano:
+  // oi" no Mesh), da direita para a esquerda (o mais grave primeiro, a ordem
+  // do notif_listar). Ate 3; com mais, as 3 primeiras e um "+N" do lado. O
+  // espaco e repartido em partes iguais: um aviso so pode ser largo, tres
+  // dividem; sem espaco para texto a pilula fica so com o icone. O texto
+  // inteiro continua na central (tocar a barra).
+  const int mostra = n_avisos < AV_MAX_P ? n_avisos : AV_MAX_P;
+  int dir = meio_fim;
+  if (n_avisos > mostra) {
+    char mais[8];
+    snprintf(mais, sizeof(mais), "+%d", n_avisos - mostra);
+    fonte_barra(d, false, 22);
+    const int lm = (int)d.textWidth(mais) + 2 * AV_PAD;
+    d.fillRoundRect(dir - lm, AV_PY, lm, AV_ALT, AV_ALT / 2, TEMA_SUPERFICIE);
+    d.setTextDatum(middle_center);
+    d.setTextColor(TEMA_TEXTO_2, TEMA_SUPERFICIE);
+    d.drawString(mais, dir - lm / 2, ALTURA_BARRA / 2);
+    dir -= lm + AV_GAP;
+  }
+  int larg = (dir - meio_ini - (mostra - 1) * AV_GAP) / (mostra > 0 ? mostra : 1);
+  if (larg > AV_PIL_MAX) { larg = AV_PIL_MAX; }
+  // Com icone, a folga da esquerda e menor (o icone ja tem "corpo").
+  const bool com_txt = larg >= AV_PAD_IC + AV_LADO + 8 + AV_TXT_MIN + AV_PAD;
+  if (!com_txt) { larg = AV_ALT; }   // sem texto: so o icone, numa pilula redonda
+  fonte_barra(d, false, 22);
+  for (int k = 0; k < mostra && dir - larg >= meio_ini; ++k) {
+    const notif_item_t& a = lista[k];
+    const int x = dir - larg;
+    barra_pastilha_de_aviso(d, a, x, larg, com_txt);
+    dir = x - AV_GAP;
+  }
+  tab5_fonte_corpo(d);
+}
+
+// O MEIO DA BARRA: a pastilha da musica e as pilulas de aviso.
+static void barra_meio(lgfx::LovyanGFX& d, const barra_geom_t& g)
+{
+  const int meio_ini = g.meio_ini;
+  int meio_fim = g.meio_fim;
 
   notif_item_t lista[NOTIF_MAX_FONTES];
   int n_avisos = notif_listar(lista, NOTIF_MAX_FONTES);
@@ -608,60 +708,17 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
     meio_fim -= l + 12;
   }
   s_barra_midia = midia_versao();
-  if (n_avisos > 0) {
-    // OS AVISOS NA BARRA SAO PILULAS QUE DIVIDEM O MEIO: cada app com
-    // novidade ganha uma pilula com o icone mini e o resumo ao lado ("Fulano:
-    // oi" no Mesh), da direita para a esquerda (o mais grave primeiro, a ordem
-    // do notif_listar). Ate 3; com mais, as 3 primeiras e um "+N" do lado. O
-    // espaco e repartido em partes iguais: um aviso so pode ser largo, tres
-    // dividem; sem espaco para texto a pilula fica so com o icone. O texto
-    // inteiro continua na central (tocar a barra).
-    const int MAX_P = 3, ALT = ALTURA_BARRA - 24, PY = (ALTURA_BARRA - ALT) / 2, GAP = 8;
-    const int PONTO = 10, PAD = 14, PIL_MAX = 300, TXT_MIN = 48;   // medidas da maquete
-    const int mostra = n_avisos < MAX_P ? n_avisos : MAX_P;
-    int dir = meio_fim;
-    if (n_avisos > mostra) {
-      char mais[8];
-      snprintf(mais, sizeof(mais), "+%d", n_avisos - mostra);
-      fonte_barra(d, false, 22);
-      const int lm = (int)d.textWidth(mais) + 2 * PAD;
-      d.fillRoundRect(dir - lm, PY, lm, ALT, ALT / 2, TEMA_SUPERFICIE);
-      d.setTextDatum(middle_center);
-      d.setTextColor(TEMA_TEXTO_2, TEMA_SUPERFICIE);
-      d.drawString(mais, dir - lm / 2, ALTURA_BARRA / 2);
-      dir -= lm + GAP;
-    }
-    int larg = (dir - meio_ini - (mostra - 1) * GAP) / (mostra > 0 ? mostra : 1);
-    if (larg > PIL_MAX) { larg = PIL_MAX; }
-    const bool com_txt = larg >= PAD + PONTO + 8 + TXT_MIN + PAD;
-    if (!com_txt) { larg = ALT; }   // sem texto: so o pontinho, numa pilula redonda
-    fonte_barra(d, false, 22);
-    for (int k = 0; k < mostra && dir - larg >= meio_ini; ++k) {
-      const notif_item_t& a = lista[k];
-      // Pilula na superficie do tema; de ATENCAO para cima ganha borda de 2 px
-      // na cor do nivel (a mesma do pontinho), para o grave saltar aos olhos.
-      const uint16_t cor_nivel = cor_do_nivel(a.nivel);
-      const int x = dir - larg;
-      d.fillRoundRect(x, PY, larg, ALT, ALT / 2, TEMA_SUPERFICIE);
-      if (a.nivel >= NOTIF_ATENCAO) {
-        d.drawRoundRect(x, PY, larg, ALT, ALT / 2, cor_nivel);
-        d.drawRoundRect(x + 1, PY + 1, larg - 2, ALT - 2, ALT / 2 - 1, cor_nivel);
-      }
-      const int px = com_txt ? x + PAD + PONTO / 2 : x + larg / 2;
-      d.fillCircle(px, ALTURA_BARRA / 2, PONTO / 2, cor_nivel);
-      if (com_txt) {
-        char t[NOTIF_RESUMO];
-        snprintf(t, sizeof(t), "%s", a.resumo[0] ? a.resumo : tr(a.nome));
-        const int tx = x + PAD + PONTO + 8;
-        tab5_cortar_com_reticencias(d, t, sizeof(t), x + larg - PAD - tx);
-        d.setTextDatum(middle_left);
-        d.setTextColor(TEMA_TEXTO, TEMA_SUPERFICIE);
-        d.drawString(t, tx, ALTURA_BARRA / 2 + 1);
-      }
-      dir = x - GAP;
-    }
-    tab5_fonte_corpo(d);
-  }
+  if (n_avisos > 0) { barra_pastilhas_de_aviso(d, lista, n_avisos, meio_ini, meio_fim); }
+}
+
+// BLUETOOTH e o icone do radio (Wi-Fi ou ESP-NOW). Devolve o radio visual
+// (rv), que o cache da barra guarda.
+static int barra_bt_e_radio(lgfx::LovyanGFX& d, const barra_geom_t& g, const wifi_barra_t& w)
+{
+  const int wifi_cx = g.wifi_cx, bt_v = g.bt_v, bt_cx = g.bt_cx;
+  const uint16_t cor_wifi = w.cor;
+  const int barras = w.barras;
+  const bool cortado = w.cortado;
 
   // 56 de largura, e nao 32: o icone cresceu para caber o X ao lado. Um
   // retangulo curto deixaria meio X na tela quando a conexao voltasse.
@@ -681,6 +738,15 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
   if (rv >= 100) { desenhar_espnow(d, wifi_cx, ALTURA_BARRA / 2 - 1, rv == 100); }
   else           { desenhar_wifi(d, wifi_cx, ALTURA_BARRA / 2 - 1, cor_wifi, barras, cortado); }
 
+  return rv;
+}
+
+// BATERIA: o icone e a porcentagem, ancorados na borda direita.
+static void barra_bateria(lgfx::LovyanGFX& d, const barra_geom_t& g, const tab5_medida_t& m, estado_energia_t est)
+{
+  char buf[32];
+  const int bx = g.bx, pct_dir = g.pct_dir;
+
   // Bateria a direita: so o icone e a porcentagem. Tensao, corrente e potencia
   // vivem no app Energia - a barra nao e lugar de numero de diagnostico.
   desenhar_bateria(d, bx, (ALTURA_BARRA - 30) / 2, m.pct, est);
@@ -694,7 +760,11 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
   if (m.pct < 0) { snprintf(buf, sizeof(buf), "--%%"); }
   else           { snprintf(buf, sizeof(buf), "%3d%%", m.pct); }
   d.drawString(buf, pct_dir, ALTURA_BARRA / 2);
+}
 
+// Guarda o que a barra mostrou, para barra_mudou() saber se algo mudou depois.
+static void barra_guardar_estado(const tab5_medida_t& m, estado_energia_t est, int rv)
+{
   { float c = 0.0f; s_barra_temp = tab5_sensores_temp(&c) ? (int)(c + 0.5f) : -999; }
   hora_agora(s_barra_hora, sizeof(s_barra_hora));
   s_barra_bloq   = s_bloqueado;
@@ -704,6 +774,59 @@ void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
   s_barra_estado = est;
   s_barra_nome   = s_app ? s_app->nome : nullptr;
   s_barra_idioma = idioma_versao();
+}
+
+// completo=true pinta o FUNDO da barra antes dos elementos. E preciso sempre
+// que a tela tenha sido apagada (abertura, volta do repouso, troca de app),
+// senao sobra o preto do framebuffer e a barra parece ter sumido - foi o que
+// aconteceu quando o fillRect foi removido achando que era so o flash.
+//
+// completo=false e a atualizacao periodica: os elementos se sobrescrevem
+// sozinhos (texto com cor de fundo, icones limpando o proprio retangulo) e
+// pintar o fundo inteiro aqui seria justamente o flash que a gente tirou.
+void desenhar_barra_status(lgfx::LovyanGFX& d, bool completo)
+{
+  const int L = d.width();
+
+  // Le do CACHE. A leitura de verdade acontece uma vez por segundo no loop da
+  // tarefa; ir ao I2C aqui de novo seria uma transacao a mais por redesenho da
+  // barra, sem nenhum dado novo.
+  tab5_medida_t m = tab5_power_ultima();
+  const estado_energia_t est = estado_energia(m);
+
+  // EM FAIXAS. 1280x64 em deitado sao ~164KB escritos de uma vez, e a barra e
+  // repintada em toda troca de app - o mesmo tipo de rajada que produzia a
+  // piscada, so que menor. tab5_tela_limpar respira entre as faixas.
+  if (completo) {
+    tab5_tela_limpar(0, 0, L, ALTURA_BARRA, TEMA_FUNDO);
+    // Os blocos da esquerda, meio e direita limpam os proprios retangulos logo
+    // abaixo, todos em TEMA_FUNDO e todos dentro deste. Marcados, eles somem.
+    tab5_tela_marcar_limpo(0, 0, L, ALTURA_BARRA, TEMA_FUNDO);
+  }
+
+  // Fora do 'completo', NAO apagamos a barra inteira.
+  //
+  // O fillRect de largura total era um flash visivel a cada repintura - discreto
+  // enquanto o meio da barra era texto, evidente depois que virou um icone com
+  // arcos. Cada elemento agora se vira: o texto escreve com cor de fundo (que
+  // sobrescreve em vez de limpar) e os dois icones limpam so o proprio retangulo.
+  //
+  // Preco disso: todo texto daqui PRECISA ter largura fixa. Um nome de app mais
+  // curto que o anterior deixaria rabo do antigo na tela.
+  const int esq_x = barra_canto_esquerdo(d);
+  const int ESQ_FIM = barra_nome_do_app(d, esq_x);
+
+  const wifi_barra_t wifi = barra_estado_wifi();
+
+  const barra_geom_t g = barra_geometria(L, ESQ_FIM);
+
+  barra_meio(d, g);
+
+  const int rv = barra_bt_e_radio(d, g, wifi);
+
+  barra_bateria(d, g, m, est);
+
+  barra_guardar_estado(m, est, rv);
 }
 
 // Verdadeiro se algo visivel na barra mudou desde o ultimo desenho dela.

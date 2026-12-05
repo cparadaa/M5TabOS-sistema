@@ -17,6 +17,7 @@ extern "C" {
 #include "tab5_imu.hpp"
 #include "tab5_wifi.hpp"
 #include "tab5_gps.hpp"
+#include "tab5_memoria.hpp"   // nivel de memoria
 #include "nmea.h"
 #include "berry_interno.hpp"
 
@@ -33,7 +34,7 @@ int s_acordado_pedido = -1;
 // ---------------------------------------------------------------------------
 // MODULO 'sistema'
 // ---------------------------------------------------------------------------
-static int s_redesenhar(bvm* vm) { sistema_pedir_redesenho(); be_return_nil(vm); }
+static int s_redesenhar(bvm* vm) { redesenhar(false); be_return_nil(vm); }
 static int s_ms(bvm* vm)         { be_pushint(vm, (bint)tab5_agora_ms()); be_return(vm); }
 // Microssegundos desde o boot, para MEDIR (so a diferenca vale: o numero da a
 // volta a cada ~35 min, e a subtracao continua certa).
@@ -171,7 +172,7 @@ static int s_gps(bvm* vm)
 // acordado(true): a tela nao apaga enquanto o app estiver aberto.
 static int s_acordado(bvm* vm)
 {
-  if (!so_janela(vm, "sistema.acordado")) { be_return_nil(vm); }
+  if (!so_janela(vm, "sistema.acordado") || C->fantasma) { be_return_nil(vm); }   // o fantasma nao acende a tela do Tab5
   s_acordado_pedido = (be_top(vm) < 1 || be_tobool(vm, 1)) ? 1 : 0;
   be_return_nil(vm);
 }
@@ -184,7 +185,7 @@ static int s_periodo(bvm* vm)
   if (be_top(vm) >= 1 && be_isnumber(vm, 1)) {
     const int v = (int)be_toint(vm, 1);
     C->app->periodo = v < 0 ? 0 : (uint32_t)v;
-    sistema_pedir_redesenho();   // o ritmo novo vale a partir do proximo quadro
+    redesenhar(false);   // o ritmo novo vale a partir do proximo quadro
   }
   be_pushint(vm, (bint)C->app->periodo);
   be_return(vm);
@@ -202,7 +203,7 @@ static int s_acumular(bvm* vm)
     const bool v = be_tobool(vm, 1);
     if (v != C->app->acumular) {
       C->app->acumular = v;
-      sistema_pedir_redesenho_completo();   // comeca de uma area limpa (tudo = true)
+      redesenhar(true);   // comeca de uma area limpa (tudo = true)
     }
   }
   be_pushbool(vm, C->app->acumular);
@@ -211,7 +212,11 @@ static int s_acumular(bvm* vm)
 
 // dt(): segundos entre este quadro e o anterior NA TELA - para animar por
 // tempo (posicao += velocidade * dt) e nao por quadro.
-static int s_dt(bvm* vm) { be_pushreal(vm, (breal)sistema_quadro_dt()); be_return(vm); }
+static int s_dt(bvm* vm)
+{
+  be_pushreal(vm, (breal)(C->fantasma ? berry_fantasma_dt() : sistema_quadro_dt()));   // o fantasma tem o ritmo dele
+  be_return(vm);
+}
 
 // A PARTE DE FUNDO. fundo(true [, ms]): com a janela fechada o sistema segue
 // chamando fundo() do script a cada 'ms' (padrao 1000) - a mesma maquina, as
@@ -223,6 +228,7 @@ static int s_fundo(bvm* vm)
 {
   berry_app_t* a = C->app;
   if (!a) { be_return_nil(vm); }
+  if (C->fantasma) { be_pushbool(vm, false); be_return(vm); }   // no navegador nao ha fundo
   if (be_top(vm) >= 1) {
     const bool ligar = be_tobool(vm, 1);
     if (C->fundo) {
@@ -250,6 +256,32 @@ static int s_fundo_estado(bvm* vm)
   be_return_nil(vm);
 }
 
+// fundo_lista(): TODAS as partes de fundo do sistema (rodando, na fila,
+// parando, travada), cada uma um mapa {nome, estado, classe, ha_s, sem_uso_s,
+// resumo}. Serve para qualquer app (inclusive de janela) ver o que esta
+// rodando; nao muda nada.
+static int s_fundo_lista(bvm* vm)
+{
+  static const char* const ESTADO[] = { "rodando", "na fila", "parando", "travado" };   // por fundo_estado_t
+  fundo_info_t fi[FUNDO_LISTA_MAX];
+  const int n = sistema_fundo_listar(fi, FUNDO_LISTA_MAX);
+  lista_nova(vm);
+  for (int i = 0; i < n; ++i) {
+    mapa_novo(vm);
+    m_txt(vm, "nome", fi[i].nome);
+    m_txt(vm, "estado", ESTADO[fi[i].estado]);
+    m_txt(vm, "classe", fi[i].classe == FUNDO_MIDIA ? "midia" : "trabalho");
+    m_int(vm, "ha_s", (int)fi[i].ha_s);
+    m_int(vm, "sem_uso_s", (int)fi[i].sem_atividade_s);
+    m_txt(vm, "resumo", fi[i].resumo);
+    fim(vm);
+    be_data_push(vm, -2);
+    be_pop(vm, 1);
+  }
+  fim(vm);
+  be_return(vm);
+}
+
 // memoria(): {app, berry, orcamento} em bytes - o que ESTA maquina usa, o que
 // todas as maquinas Berry somam, e o teto delas (ver berry_mem.h).
 static int s_memoria(bvm* vm)
@@ -262,9 +294,17 @@ static int s_memoria(bvm* vm)
   be_return(vm);
 }
 
+// memoria_nivel(): "normal", "atencao" ou "critico" - o nivel que o monitor
+// publica (services/tab5_memoria). Em "atencao" o app deve soltar o que puder.
+static int s_memoria_nivel(bvm* vm)
+{
+  be_pushstring(vm, tab5_memoria_nome(tab5_memoria_nivel()));
+  be_return(vm);
+}
+
 static int s_bip(bvm* vm)
 {
-  if (!so_janela(vm, "sistema.bip")) { be_return_nil(vm); }
+  if (!so_janela(vm, "sistema.bip") || C->fantasma) { be_return_nil(vm); }   // sem som no navegador
   s_bip_hz = (float)arg_int(vm, 1, 880);
   s_bip_ms = (uint32_t)arg_int(vm, 2, 100);
   be_return_nil(vm);
@@ -285,13 +325,15 @@ static notif_nivel_t aviso_nivel(bvm* vm)
 static int s_avisar(bvm* vm)
 {
   if (!C->app) { be_return_nil(vm); }
-  if (C->app->notif < 0) {
-    C->app->notif = notif_registrar(C->app->nome);   // o nome sobrevive: e estatico
-    notif_associar_app(C->app->notif, C->app->nome);
-  }
+  // Registra, publica e solta na hora: o aviso pendente segura a vaga sozinho
+  // e, apagado, ela volta para o registro (ver notif_soltar). Guardar o id
+  // prenderia uma vaga por app Berry para sempre. O app que o aviso abre e o
+  // de mesmo nome - o padrao do registro.
+  const int id = notif_registrar(C->app->nome);
   const char* t = arg_txt(vm, 1);
-  if (t[0]) { notif_publicar(C->app->notif, 1, aviso_nivel(vm), t); }
-  else      { notif_limpar(C->app->notif); }
+  if (t[0]) { notif_publicar(id, 1, aviso_nivel(vm), t); }
+  else      { notif_limpar(id); }
+  notif_soltar(id);
   be_return_nil(vm);
 }
 
@@ -363,7 +405,7 @@ const membro_t BERRY_MOD_SISTEMA[] = {
   { "avisar", s_avisar }, { "log", s_log }, { "giro", s_giro }, { "data", s_data },
   { "energia", s_energia }, { "rede", s_rede }, { "gps", s_gps }, { "acordado", s_acordado },
   { "periodo", s_periodo }, { "dt", s_dt }, { "acumular", s_acumular }, { "hora_de", s_hora_de },
-  { "fundo", s_fundo }, { "fundo_estado", s_fundo_estado }, { "memoria", s_memoria },
+  { "fundo", s_fundo }, { "fundo_estado", s_fundo_estado }, { "fundo_lista", s_fundo_lista }, { "memoria", s_memoria }, { "memoria_nivel", s_memoria_nivel },
   { "repouso", s_repouso },
   { "recursos", s_recursos },
   { nullptr },

@@ -52,7 +52,10 @@ bool berry_script_nome_valido(const char* arq)
   for (size_t i = 0; i < n; ++i) {
     const char c = arq[i];
     const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                 || c == ' ' || c == '_' || c == '-' || c == '.';
+                 || c == ' ' || c == '_' || c == '-' || c == '.'
+                 // Parenteses: o navegador salva copias como "teste (2).be".
+                 // Inofensivos no FAT e sem efeito em caminho (a barra segue proibida).
+                 || c == '(' || c == ')';
     if (!ok) { return false; }
   }
   return !strstr(arq, "..");

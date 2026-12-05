@@ -1,6 +1,7 @@
 #include "tab5_wifi.hpp"
-#include "idioma.h"
+#include "tab5_traduzivel.h"
 #include "tab5_donos.hpp"
+#include "tab5_c6_enlace.hpp"   // o gerente do enlace: sobe o esp_hosted a pedido
 
 #include <string.h>
 #include <stdio.h>
@@ -14,9 +15,12 @@
 #include "esp_heap_caps.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
+#include "lwip/dns.h"
+#include "lwip/tcpip.h"
 #include "esp_event.h"
 #include "esp_hosted.h"
 #include "eh_host_feat_peer_data.h"
+#include "eh_host_wifi.h"   // keep/drop do estado do app e check_cp_link (mudanca 7 do esp_hosted)
 #include "tab5_c6.h"
 #include "mbedtls/aes.h"
 #include "mbedtls/sha256.h"
@@ -29,7 +33,8 @@
 
 #include "tab5_power.hpp"
 #include "tab5_sd.hpp"
-#include "tab5_monitor.hpp"   // tab5_mem_marco
+#include "tab5_mem_marco.hpp"   // tab5_mem_marco
+#include "tab5_batida.hpp"   // os prazos do repouso acordam juntos (T1)
 #include <atomic>
 
 static const char *TAG = "wifi";
@@ -47,25 +52,17 @@ static const char *TAG = "wifi";
 // possivel, justamente no aparelho onde autonomia e o problema.
 #define MAX_TENTATIVAS      5
 
-enum comando_t { CMD_LIGAR, CMD_DESLIGAR, CMD_SO_RADIO, CMD_ROTEADOR, CMD_ECONOMIA, CMD_PILHA, CMD_PROCURAR, CMD_TROCAR, CMD_RECONECTAR };
+enum comando_t { CMD_LIGAR, CMD_DESLIGAR, CMD_SO_RADIO, CMD_ROTEADOR, CMD_ECONOMIA, CMD_PILHA, CMD_PROCURAR, CMD_TROCAR, CMD_RECONECTAR, CMD_ENLACE_CAIU, CMD_ENLACE_VOLTOU, CMD_CONECTAR };
 
 static QueueHandle_t s_fila     = nullptr;
 static esp_netif_t*  s_netif    = nullptr;
 static volatile bool s_pilha_de_pe = false;   // escrito pela tarefa do Wi-Fi, lido por outras
+// Versao do firmware do C6, empacotada (maior<<16 | menor<<8 | correcao) + 1 bit
+// de "conhecida" (bit 24). Lida de outra tarefa (tela Sobre): por isso atomica.
+// Nao zera quando o enlace dorme (o C6 e o mesmo) - e so informacao.
+static std::atomic<uint32_t> s_c6_versao{0};
 static volatile bool s_c6_nosso    = false;   // o C6 respondeu ao peer_data: firmware nosso (ESP-NOW disponivel)   // esp_hosted + esp_wifi ja iniciados neste boot
 
-// ENLACE COM O C6, que NAO e a mesma coisa que "WiFi de pe".
-//
-// A diferenca custou caro. Com firmware quebrado no C6, o
-// esp_hosted_connect_to_slave() passava - transporte SDIO negociado, versoes
-// trocadas - e so o esp_wifi_init() morria, porque ele depende de RPC e o RPC
-// do coprocessador estava travado. Como s_pilha_de_pe so vira true no FIM de
-// subir_pilha(), ele ficava false, e os comandos de recuperacao do C6 (que
-// precisam SO do enlace, nao do WiFi) se recusavam a rodar.
-//
-// Ou seja: o unico caminho para consertar o coprocessador estava trancado
-// justamente pelo defeito que ele deveria consertar.
-static bool          s_c6_enlace   = false;
 static volatile tab5_wifi_estado_t s_estado = TAB5_WIFI_DESLIGADO;
 static volatile int8_t s_rssi   = TAB5_WIFI_RSSI_DESCONHECIDO;
 static std::atomic<int> s_tentativas = 0;   // tarefa do Wi-Fi e tarefa de eventos
@@ -445,7 +442,22 @@ static tab5_wifi_visto_t s_vistas_novas[TAB5_WIFI_MAX_VISTAS];   // a procura mo
 static volatile int      s_n_vistas = 0;
 static volatile bool     s_procurando = false;
 static std::atomic<uint32_t> s_redes_ver = 1;
+// O aviso "o enlace com o C6 morreu" (ao_aviso_do_enlace). Uma bandeira,
+// e nao so um item na fila: com a fila cheia o item se perdia e o Wi-Fi ficava
+// "de pe" por um transporte morto. A tarefa do Wi-Fi confere a cada volta.
+static std::atomic<bool> s_enlace_caiu{false};
+// O aviso "o C6 acordou" (ACORDOU do gerente): ha reposicao pendente (ver repor_se_preciso).
+// Bandeira e nao so item na fila, pelo mesmo motivo do s_enlace_caiu.
+static std::atomic<bool> s_repor{false};
 static char              s_alvo[33];                 // CMD_TROCAR: para qual rede
+// Redes em volta por BSSID (PSRAM, alocada na primeira procura) e quantas
+// procuras ja terminaram. Mexidas sob a trava das redes.
+static tab5_wifi_vizinha_t* s_vizinhas = nullptr;
+static int                  s_n_vizinhas = 0;
+static std::atomic<uint32_t> s_procuras_feitas{0};
+// O AP em uso, lido pela tarefa do Wi-Fi a cada 5 s (ver o laco principal).
+static tab5_wifi_ap_t    s_ap = { };
+static bool              s_ap_ok = false;
 
 // A lista e mexida pela tarefa do Wi-Fi (ler ao ligar) e por quem grava rede
 // nova (worker de Ajustes, console). Recursiva: gravar le antes.
@@ -602,6 +614,88 @@ static bool ler_credenciais(void)
   return s_n_redes > 0;
 }
 
+// O texto da seguranca do AP.
+static const char* texto_autenticacao(wifi_auth_mode_t a)
+{
+  switch (a) {
+    case WIFI_AUTH_OPEN:            return "Aberta";
+    case WIFI_AUTH_WEP:             return "WEP";
+    case WIFI_AUTH_WPA_PSK:         return "WPA";
+    case WIFI_AUTH_WPA_WPA2_PSK:    return "WPA/WPA2";
+    case WIFI_AUTH_WPA2_PSK:        return "WPA2";
+    case WIFI_AUTH_WPA3_PSK:
+    case WIFI_AUTH_WPA3_EXT_PSK:
+    case WIFI_AUTH_WPA3_EXT_PSK_MIXED_MODE: return "WPA3";
+    case WIFI_AUTH_WPA2_WPA3_PSK:   return "WPA2/WPA3";
+    case WIFI_AUTH_WPA2_ENTERPRISE: return "WPA2 corporativa";
+    case WIFI_AUTH_WPA3_ENTERPRISE:
+    case WIFI_AUTH_WPA2_WPA3_ENTERPRISE:
+    case WIFI_AUTH_WPA3_ENT_192:    return "WPA3 corporativa";
+    case WIFI_AUTH_WPA_ENTERPRISE:  return "WPA corporativa";
+    case WIFI_AUTH_OWE:             return "OWE";
+    case WIFI_AUTH_WAPI_PSK:        return "WAPI";
+    default:                        return "?";
+  }
+}
+
+// "b/g/n/ax": os padroes 2,4 GHz que o AP anuncia.
+static void texto_padrao(const wifi_ap_record_t& ap, char* out, size_t tam)
+{
+  out[0] = '\0';
+  const struct { bool tem; const char* nome; } p[] = {
+    { ap.phy_11b != 0, "b" }, { ap.phy_11g != 0, "g" }, { ap.phy_11n != 0, "n" }, { ap.phy_11ax != 0, "ax" },
+  };
+  size_t n = 0;
+  for (const auto& e : p) {
+    if (!e.tem) { continue; }
+    n += (size_t)snprintf(out + n, tam - n, "%s%s", n ? "/" : "", e.nome);
+    if (n >= tam) { return; }
+  }
+}
+
+// O canal da largura de 40 MHz (4 canais acima ou abaixo); 0 = sem.
+static uint8_t canal_secundario(const wifi_ap_record_t& ap)
+{
+  if (ap.second == WIFI_SECOND_CHAN_ABOVE) { return (uint8_t)(ap.primary + 4); }
+  if (ap.second == WIFI_SECOND_CHAN_BELOW && ap.primary > 4) { return (uint8_t)(ap.primary - 4); }
+  return 0;
+}
+
+// Guarda as vizinhas por BSSID (as 40 de sinal mais forte, mais forte primeiro).
+// Chamada com a trava das redes ja tomada.
+static void guardar_vizinhas(const wifi_ap_record_t* aps, int n)
+{
+  if (!s_vizinhas) {
+    s_vizinhas = (tab5_wifi_vizinha_t*)heap_caps_calloc(TAB5_WIFI_MAX_VIZINHAS, sizeof(tab5_wifi_vizinha_t), MALLOC_CAP_SPIRAM);
+    if (!s_vizinhas) { s_n_vizinhas = 0; return; }
+  }
+  int k = 0;
+  for (int i = 0; i < n; ++i) {
+    int pos = k;
+    if (k < TAB5_WIFI_MAX_VIZINHAS) { ++k; }
+    else {   // cheia: so entra trocando a mais fraca
+      pos = 0;
+      for (int j = 1; j < k; ++j) { if (s_vizinhas[j].rssi < s_vizinhas[pos].rssi) { pos = j; } }
+      if (aps[i].rssi <= s_vizinhas[pos].rssi) { continue; }
+    }
+    tab5_wifi_vizinha_t& v = s_vizinhas[pos];
+    memcpy(v.bssid, aps[i].bssid, 6);
+    snprintf(v.ssid, sizeof(v.ssid), "%s", (const char*)aps[i].ssid);
+    v.rssi = aps[i].rssi;
+    v.canal = aps[i].primary;
+    v.canal2 = canal_secundario(aps[i]);
+    snprintf(v.autenticacao, sizeof(v.autenticacao), "%s", texto_autenticacao(aps[i].authmode));
+    texto_padrao(aps[i], v.padrao, sizeof(v.padrao));
+  }
+  for (int i = 1; i < k; ++i) {   // mais forte primeiro
+    tab5_wifi_vizinha_t t = s_vizinhas[i];
+    int j = i - 1;
+    while (j >= 0 && s_vizinhas[j].rssi < t.rssi) { s_vizinhas[j + 1] = s_vizinhas[j]; --j; }
+    s_vizinhas[j + 1] = t;
+  }
+  s_n_vizinhas = k;
+}
+
 // Procura as redes em volta (o radio precisa estar iniciado). Guarda em
 // s_vistas, uma entrada por SSID (a de sinal mais forte), ordenadas por sinal.
 static bool procurar_redes(void)
@@ -632,7 +726,6 @@ static bool procurar_redes(void)
     v[k].aberta = (aps[i].authmode == WIFI_AUTH_OPEN);
     ++k;
   }
-  free(aps);
   for (int i = 1; i < k; ++i) {   // mais forte primeiro
     tab5_wifi_visto_t t = v[i];
     int j = i - 1;
@@ -643,6 +736,8 @@ static bool procurar_redes(void)
   for (int i = 0; i < k; ++i) { v[i].conhecida = achar_rede(v[i].ssid) >= 0; }
   memcpy(s_vistas, v, sizeof(tab5_wifi_visto_t) * (size_t)k);
   s_n_vistas = k;
+  guardar_vizinhas(aps, n);
+  free(aps);
   ++s_redes_ver;
   return true;
 }
@@ -657,9 +752,43 @@ static int melhor_conhecida(void)
   return -1;
 }
 
+// Guarda (ou, com nullptr, esquece) o AP em uso para tab5_wifi_ap().
+static void guardar_ap(const wifi_ap_record_t* ap)
+{
+  trava_redes_t trava;
+  s_ap_ok = (ap != nullptr);
+  if (!ap) { return; }
+  memcpy(s_ap.bssid, ap->bssid, 6);
+  s_ap.canal = ap->primary;
+  s_ap.canal2 = canal_secundario(*ap);
+  s_ap.rssi = ap->rssi;
+  snprintf(s_ap.autenticacao, sizeof(s_ap.autenticacao), "%s", texto_autenticacao(ap->authmode));
+  texto_padrao(*ap, s_ap.padrao, sizeof(s_ap.padrao));
+  // O pais so vale se o AP o anunciou (cc de 2 letras).
+  const bool tem_pais = ap->country.cc[0] >= 'A' && ap->country.cc[0] <= 'Z';
+  s_ap.pais[0] = tem_pais ? ap->country.cc[0] : '\0';
+  s_ap.pais[1] = tem_pais ? ap->country.cc[1] : '\0';
+  s_ap.pais[2] = '\0';
+}
+
 // ---------------------------------------------------------------------------
 // Eventos
 // ---------------------------------------------------------------------------
+// PEDIDOS DO TRATADOR DE EVENTOS (passo 6b2c1). O ao_evento roda na sys_evt, que NUNCA pode esperar o
+// enlace (ADR): nada de RPC la. Ele so marca a bandeira e acorda a tarefa do Wi-Fi (espera 0). A
+// bandeira e o pedido de verdade: fila cheia, a tarefa a ve na proxima volta.
+// Hora (ms) do ultimo pedido de conexao, ou de quando um evento pos o estado em
+// CONECTANDO (o connect vem logo depois, da tarefa): o vigia mede desde ela.
+static std::atomic<uint32_t> s_conectar_ms{0};
+static std::atomic<bool> s_conectar_pendente{false};    // STA_START com MODO_CONECTAR: falta o connect
+static std::atomic<bool> s_reconectar_pendente{false};  // queda: reconectar depois de 1 s
+static void pedir_a_tarefa(std::atomic<bool>& bandeira, comando_t c)
+{
+  if (bandeira.exchange(true)) { return; }   // ja pedido: o item ja esta na fila
+  if (s_fila) { xQueueSend(s_fila, &c, 0); }
+}
+
+// REGRA (6b2c1): nenhum esp_wifi_*/RPC aqui; a sys_evt nunca espera o enlace.
 static void ao_evento(void* arg, esp_event_base_t base, int32_t id, void* dados)
 {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START)
@@ -668,13 +797,15 @@ static void ao_evento(void* arg, esp_event_base_t base, int32_t id, void* dados)
     // sair do SUBINDO: senao a barra diria "subindo" para sempre.
     if (s_modo == MODO_SO_RADIO) { s_estado = TAB5_WIFI_DESLIGADO; return; }
     if (s_modo != MODO_CONECTAR) { return; }
+    s_conectar_ms = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());   // o vigia conta daqui
     s_estado = TAB5_WIFI_CONECTANDO;
-    esp_wifi_connect();
+    pedir_a_tarefa(s_conectar_pendente, CMD_CONECTAR);   // o connect (RPC) e da tarefa do Wi-Fi
   }
   else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
   {
     s_rssi = TAB5_WIFI_RSSI_DESCONHECIDO;
     strcpy(s_ip, "0.0.0.0");
+    guardar_ap(nullptr);
 
     // Queda sem querer rede (desligar, varrer, so radio): nao e falha, e nao
     // se reconecta. Sem esta guarda, desligar o WiFi dispararia uma rajada de
@@ -716,13 +847,13 @@ static void ao_evento(void* arg, esp_event_base_t base, int32_t id, void* dados)
       return;
     }
     ESP_LOGI(TAG, "caiu, tentativa %d/%d", s_tentativas.load(), MAX_TENTATIVAS);
+    s_conectar_ms = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());   // o vigia conta daqui
     s_estado = TAB5_WIFI_CONECTANDO;
     // NAO DORME AQUI. Isto roda na tarefa de eventos PADRAO do ESP-IDF - a
     // mesma de todos os eventos do sistema (IP, Wi-Fi, esp_hosted). O
     // vTaskDelay(1000) que morava aqui congelava todos eles por 1 s a cada
-    // tentativa. A espera e a reconexao vao para a tarefa do proprio Wi-Fi.
-    comando_t c = CMD_RECONECTAR;
-    if (xQueueSend(s_fila, &c, 0) != pdTRUE) { esp_wifi_connect(); }   // fila cheia: na hora, sem a pausa
+    // tentativa, nem faz RPC (passo 6b2c1). A espera e a reconexao vao para a tarefa do proprio Wi-Fi.
+    pedir_a_tarefa(s_reconectar_pendente, CMD_RECONECTAR);
   }
   else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
   {
@@ -744,36 +875,53 @@ static bool subir_pilha(void)
   // comando; aqui so esperamos o C6 terminar de bootar.
   vTaskDelay(pdMS_TO_TICKS(ESPERA_BOOT_C6_MS));
 
+  // esp_netif_init() e o loop de eventos podem ja existir (outro servico).
+  // ESP_ERR_INVALID_STATE aqui significa "ja estava pronto", nao erro.
+  // Sobem ANTES do enlace: nao dependem do C6, e as features do esp_hosted, que agora
+  // rodam antes de o gerente declarar DE_PE, ja podem postar eventos.
+  esp_err_t err = esp_netif_init();
+  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { return false; }
+  err = esp_event_loop_create_default();
+  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { return false; }
+
   // Nas duas falhas abaixo, o log CRU do SDIO esta silenciado (ver
   // tab5_wifi_iniciar). Entao a mensagem aqui tem que ser autossuficiente:
   // dizer o que aconteceu, o que provavelmente causou, e como ver o cru.
   tab5_mem_marco("C6: antes do esp_hosted");
-  // O slot 1 sobe no controlador que o cartao divide (ver tab5_sd.hpp).
-  tab5_sd_controlador_travar();
-  int rc = esp_hosted_init();
+  // Quem sobe o esp_hosted e o gerente do enlace (hal/tab5_c6_enlace.cpp): ele
+  // faz o init e o connect (cada comando passa pela trava curta do gerente do
+  // SDMMC, hal/tab5_sdmmc). Aqui so se pede e se espera.
+  const tab5_c6_enlace_resposta_t resp = tab5_c6_enlace_pedir(TAB5_C6_ENLACE_LIGAR, 30000);   // 30 s: pior caso do esp_hosted 3.1.0 ~24 s
   tab5_mem_marco("esp_hosted_init (SDIO)");
-  if (rc != 0) {
-    ESP_LOGE(TAG, "esp_hosted_init falhou: %d - o C6 nao respondeu no SDIO. "
-                  "Para ver o log cru: 'log eh_sdio 4' e 'log sdmmc_io 4'", rc);
-    tab5_sd_controlador_soltar();
+  if (resp == TAB5_C6_ENLACE_FALHOU_INIT) {
+    ESP_LOGE(TAG, "esp_hosted_init falhou - o C6 nao respondeu no SDIO. "
+                  "Para ver o log cru: 'log eh_sdio 4' e 'log sdmmc_io 4'");
+    // Sem desmontar: o esp_hosted_init ja se desfez e o deinit sairia cedo
+    // (estado INIT_FAILED), como no ACORDAR do gerente.
     return false;
   }
-
-  rc = esp_hosted_connect_to_slave();   // card_init do slot 1: ainda com a trava
-  tab5_sd_controlador_soltar();
+  if (resp == TAB5_C6_ENLACE_RECUSADO) {
+    ESP_LOGW(TAG, "o C6 esta dormindo (sono) - tento depois");
+    return false;
+  }
+  if (resp != TAB5_C6_ENLACE_OK && resp != TAB5_C6_ENLACE_FALHOU_CONECTAR) {
+    ESP_LOGE(TAG, "o gerente do enlace nao subiu o esp_hosted: %s", tab5_c6_enlace_resposta_texto(resp));
+    return false;
+  }
+  const int rc = (resp == TAB5_C6_ENLACE_OK) ? 0 : -1;
   if (rc == 0) {
-    // Marcado AQUI, e nao no fim: daqui para baixo tudo depende de RPC, e e
+    // Marco AQUI, e nao no fim: daqui para baixo tudo depende de RPC, e e
     // exatamente o que pode faltar num C6 com firmware ruim. O enlace ja
-    // existe, e e ele que a gravacao de firmware usa.
-    s_c6_enlace = true;
+    // existe (o gerente o declara DE_PE), e e ele que a gravacao de firmware usa.
     tab5_mem_marco("C6: enlace + RPC");
   }
   if (rc != 0) {
-    ESP_LOGE(TAG, "conexao com o C6 falhou: %d.", rc);
+    ESP_LOGE(TAG, "conexao com o C6 falhou.");
     ESP_LOGE(TAG, "Se voce acabou de gravar firmware no C6, ELE SE RECUPERA "
                   "SOZINHO: sem confirmacao em %d s ele volta para a imagem "
                   "anterior. Deixe LIGADO ate la - cada reinicio rearma a "
                   "contagem do zero.", C6_PRAZO_HOST_S);
+    // O gerente ja desfez a subida (deinit): o proximo connect pode dar certo.
     return false;
   }
 
@@ -799,15 +947,10 @@ static bool subir_pilha(void)
     s_estado = TAB5_WIFI_C6_MUDO;
     return false;
   }
+  s_c6_versao.store((1u << 24) | ((uint32_t)(uint8_t)ver.major1 << 16) |
+                    ((uint32_t)(uint8_t)ver.minor1 << 8) | (uint8_t)ver.patch1);
   ESP_LOGI(TAG, "C6 no ar, firmware %d.%d.%d",
            (int)ver.major1, (int)ver.minor1, (int)ver.patch1);
-
-  // esp_netif_init() e o loop de eventos podem ja existir (outro servico).
-  // ESP_ERR_INVALID_STATE aqui significa "ja estava pronto", nao erro.
-  esp_err_t err = esp_netif_init();
-  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { return false; }
-  err = esp_event_loop_create_default();
-  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { return false; }
 
   // REAPROVEITA O NETIF SE ELE JA EXISTE. Isto e correcao de uma TELA AZUL.
   //
@@ -858,8 +1001,14 @@ static bool subir_pilha(void)
     return false;
   }
 
-  esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ao_evento, nullptr, nullptr);
-  esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, ao_evento, nullptr, nullptr);
+  // subir_pilha pode rodar de novo (recuperacao do enlace): os tratadores entram
+  // so na primeira vez, senao cada evento chegaria em dobro.
+  static bool s_tratadores_ok = false;
+  if (!s_tratadores_ok) {
+    esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ao_evento, nullptr, nullptr);
+    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, ao_evento, nullptr, nullptr);
+    s_tratadores_ok = true;
+  }
 
   // RAM e nao NVS: quem guarda a preferencia aqui e o modulo ajustes, e o
   // arquivo no cartao e a fonte da verdade das credenciais. Deixar o esp_wifi
@@ -899,6 +1048,136 @@ static bool subir_pilha(void)
   return true;
 }
 
+// A pilha acabou de subir: avisa quem espera o enlace. O sono do C6 (que pode
+// estar em FALHOU) ouve o aviso DE_PE do gerente.
+static void pilha_subiu(void)
+{
+  s_pilha_de_pe = true;
+  s_repor = false;   // pilha nova: nada do sono a repor
+  if (s_ao_subir) { s_ao_subir(); }   // quem espera o enlace acorda agora
+}
+
+// O ENLACE COM O C6 MORREU DE VEZ (aviso PERDIDO do gerente). Ja desmontado
+// por ele; aqui o Wi-Fi para de se achar "de pe" por um transporte morto
+// (cada RPC esperaria 5 s) e vai para FALHOU, de onde a retomada sobe a pilha
+// do zero. Na tarefa do Wi-Fi, que pede o enlace ao gerente do esp_hosted
+// (hal/tab5_c6_enlace.cpp).
+static void tratar_enlace_caiu(void)
+{
+  if (!s_pilha_de_pe) { return; }
+  // Aviso velho: o LIGAR desta tarefa ja trouxe um enlace novo depois da FALHA (o gerente e serial).
+  if (tab5_c6_enlace_vivo()) { ESP_LOGI(TAG, "aviso de queda antigo - o enlace ja esta de pe"); return; }
+  // Quem perde o enlace nao reconecta por queda (o SO_RADIO e do ESP-NOW: fica).
+  if (s_modo != MODO_SO_RADIO) { s_modo = MODO_PARADO; }
+  s_pilha_de_pe = false;
+  s_repor = false;
+  s_c6_nosso    = false;
+  s_radio_ativo = false;
+  s_rssi = TAB5_WIFI_RSSI_DESCONHECIDO;
+  strcpy(s_ip, "0.0.0.0");
+  guardar_ap(nullptr);
+  // FALHOU ANTES dos eventos: o tratador (outra tarefa) os ve e nao o apaga.
+  s_estado = TAB5_WIFI_FALHOU;
+  s_retomar_ms = 0;   // a retomada recomeca do passo curto
+  // Os eventos que o C6 nao vai mais mandar: quem os posta e a FSM do esp_hosted
+  // (STA_DISCONNECTED se estava associado, depois STA_STOP, que tira o netif do
+  // lwIP - sem ele, o proximo STA_START da "netif already added") e zera o estado
+  // do app, mesmo com o keep ligado.
+  eh_host_wifi_drop_app_state();
+  ESP_LOGE(TAG, "enlace com o C6 perdido - a retomada sobe a pilha de novo (ou 'wifi ligar')");
+}
+
+// ---------------------------------------------------------------------------
+// A REPOSICAO DEPOIS DO ACORDAR. O C6 dorme associado ao roteador e o gerente o
+// traz sem reset (ACORDAR), depois de um esp_hosted_deinit ao dormir. Quem guarda o
+// estado do app nesse meio tempo e a FSM da estacao do esp_hosted 3.1.0
+// (eh_host_sta_fsm.c, mudanca 7 do M5TABOS_MUDANCAS.md):
+//  - eh_host_wifi_keep_app_state(true), ligado pelo gerente no boot: o deinit do
+//    esp_hosted nao derruba o estado do app (o Wi-Fi do app continua "iniciado", o
+//    netif continua no lwIP, nenhum STA_START repetido);
+//  - eh_host_wifi_check_cp_link() no ACORDOU (abaixo): pergunta ao C6 se ainda tem a
+//    associacao; se o roteador sumiu com ele dormindo, a FSM posta STA_DISCONNECTED ao
+//    app e o tratador de eventos reconecta como sempre;
+//  - eh_host_wifi_drop_app_state() na queda do enlace (tratar_enlace_caiu) e na subida
+//    fria do gerente (C6 resetado): a FSM posta as bordas e zera o estado.
+// ---------------------------------------------------------------------------
+
+// Faz a reposicao pendente. So na tarefa do Wi-Fi (faz RPC). Segura uma referencia: o sono nao
+// desce no meio. Sem referencia (o C6 dormiu de novo, ou caiu) a bandeira fica: o proximo ACORDOU repoe.
+static void repor_se_preciso(void)
+{
+  if (!s_repor.load()) { return; }
+  if (!s_pilha_de_pe) { s_repor = false; return; }   // sem pilha nao ha app a repor (a subida refaz tudo)
+  // O gerente avisa ACORDOU um instante ANTES de o estado virar DE_PE (publicar_de_pe, para ninguem
+  // usar o enlace antes desta reposicao). Se esta tarefa chegou nesse instante, espera ele passar.
+  for (int i = 0; i < 50 && tab5_c6_enlace_estado() == TAB5_C6_ENLACE_SUBINDO; ++i) { vTaskDelay(pdMS_TO_TICKS(10)); }
+  if (!tab5_c6_enlace_tentar_usar()) { return; }
+  s_repor = false;
+  // A QUEDA PERDIDA: se o roteador sumiu com o C6 dormindo, a mensagem dele chegou antes
+  // de o P4 ter os tratadores de volta e se perdeu. O check_cp_link pergunta ao C6; sem
+  // associacao, a FSM posta STA_DISCONNECTED ao app (o fluxo normal: tenta, desiste, a
+  // retomada procura a rede guardada mais forte). Um RPC que falha nao prova nada.
+  if (s_estado == TAB5_WIFI_CONECTADO) { (void)eh_host_wifi_check_cp_link(); }
+  tab5_c6_enlace_soltar();
+  ESP_LOGI(TAG, "reposicao depois do acordar feita");
+}
+
+// O ENLACE PRONTO PARA MEXER NO RADIO. Antes do comando: acorda o C6 se ele dorme, faz a
+// reposicao pendente (check do enlace) e SEGURA uma referencia ate o fim do comando. Sem pilha nao
+// faz nada; sem enlace segue assim mesmo (os RPCs falham sozinhos, como antes). NUNCA em volta de
+// subir_pilha.
+// 30 s: o pior caso do ACORDAR no esp_hosted 3.1.0 e ~24 s (antes 20 s).
+#define PRAZO_ENLACE_RADIO_MS 30000
+struct uso_radio_t {
+  bool contou = false;
+  uso_radio_t()
+  {
+    if (!s_pilha_de_pe) { return; }
+    contou = tab5_c6_enlace_usar(PRAZO_ENLACE_RADIO_MS) == TAB5_C6_ENLACE_OK;
+    if (contou) { repor_se_preciso(); }
+    // Sem referencia o comando segue (os RPCs falham sozinhos), mas a reposicao pode faltar:
+    // deixa rastro.
+    else { ESP_LOGW(TAG, "radio sem referencia do enlace - reposicao pode faltar"); }
+  }
+  ~uso_radio_t() { if (contou) { tab5_c6_enlace_soltar(); } }
+  uso_radio_t(const uso_radio_t&) = delete;
+  uso_radio_t& operator=(const uso_radio_t&) = delete;
+};
+
+// UM PEDIDO DE CONEXAO AO C6, com a hora anotada para o vigia do CONECTANDO
+// (vigiar_conectando): ele mede desde o ULTIMO pedido, e nao desde a primeira
+// vez que viu o estado - antes, se a tarefa nao olhasse o estado entre uma
+// conexao e outra, sobrava a hora velha e o vigia desistia 20 ms depois de um
+// connect novo ("60 s conectando sem resposta", visto no teste do 6b2c1).
+// So a tarefa do Wi-Fi chama (todo connect e daqui, com uso_radio_t).
+// (s_conectar_ms fica la em cima, junto do ao_evento, que tambem o anota.)
+static void conectar_agora(void)
+{
+  s_conectar_ms = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());
+  esp_wifi_connect();
+}
+
+// O connect pedido pelo STA_START (ver pedir_a_tarefa). Pode ter mudado desde o evento (desligar, so
+// radio, enlace caiu): so conecta quem ainda quer.
+static void tratar_conectar(void)
+{
+  if (!s_conectar_pendente.exchange(false)) { return; }
+  if (!s_pilha_de_pe || s_modo != MODO_CONECTAR || s_estado != TAB5_WIFI_CONECTANDO) { return; }
+  uso_radio_t uso;   // ver uso_radio_t
+  conectar_agora();
+}
+// A reconexao depois de uma queda: a pausa de 1 s entre tentativas (o roteador recusou, o sinal
+// piscou), fora da tarefa de eventos. Se nesse meio tempo pediram para descer, nao reconecta.
+static void tratar_reconectar(void)
+{
+  if (!s_reconectar_pendente.exchange(false)) { return; }
+  vTaskDelay(pdMS_TO_TICKS(1000));
+  if (s_modo == MODO_CONECTAR && s_estado == TAB5_WIFI_CONECTANDO) {
+    uso_radio_t uso;   // ver uso_radio_t
+    conectar_agora();
+  }
+}
+
 // Manda s_ssid/s_senha ao C6 (a rede escolhida por usar_rede).
 static void aplicar_config(void)
 {
@@ -935,9 +1214,10 @@ static void tratar_ligar(void)
       if (s_estado != TAB5_WIFI_C6_MUDO) { s_estado = TAB5_WIFI_FALHOU; }
       return;
     }
-    s_pilha_de_pe = true;
-    if (s_ao_subir) { s_ao_subir(); }   // quem espera o enlace acorda agora
+    pilha_subiu();
   }
+
+  uso_radio_t uso;   // o C6 acordado e a reposicao feita antes de ligar o radio
 
   s_tentativas = 0;
   const modo_t depois = (s_modo == MODO_SO_RADIO) ? MODO_SO_RADIO : MODO_CONECTAR;
@@ -965,7 +1245,7 @@ static void tratar_ligar(void)
   aplicar_config();
   if (s_modo == MODO_SO_RADIO) { s_estado = TAB5_WIFI_DESLIGADO; return; }   // ESP-NOW em canal fixo: sem roteador
   s_estado = TAB5_WIFI_CONECTANDO;
-  esp_wifi_connect();
+  conectar_agora();
 }
 
 static bool ligado_ou_ligando(void)
@@ -988,7 +1268,7 @@ static bool conectar_conhecida_vista(void)
   s_radio_ativo = true;
   s_estado = TAB5_WIFI_CONECTANDO;
   ESP_LOGI(TAG, "rede conhecida a vista: conectando em \"%s\"", s_ssid);
-  esp_wifi_connect();
+  conectar_agora();
   return true;
 }
 
@@ -1001,6 +1281,7 @@ static void tratar_procurar(void)
   s_procurando = true;
   ++s_redes_ver;
   if (s_pilha_de_pe) {
+    uso_radio_t uso;   // ver uso_radio_t
     const bool estava = s_radio_ativo;
     const modo_t antes = s_modo;
     if (!estava) { s_modo = MODO_PROCURAR; esp_wifi_start(); }
@@ -1014,6 +1295,7 @@ static void tratar_procurar(void)
   }
   s_procurando = false;
   ++s_redes_ver;
+  ++s_procuras_feitas;
 }
 
 // Chamada a cada volta da tarefa. Age quando o WiFi esta LIGADO EM AJUSTES e,
@@ -1030,7 +1312,7 @@ static void retomar_se_preciso(void)
   const bool dorme = tab5_power_em_repouso();
   const bool acordou = dormia && !dorme;
   dormia = dorme;
-  if (!s_querer || !s_pilha_de_pe || s_modo == MODO_SO_RADIO
+  if (!s_querer || s_modo == MODO_SO_RADIO
    || (s_estado != TAB5_WIFI_FALHOU && s_estado != TAB5_WIFI_DESLIGADO)) {
     s_retomar_ms = 0;
     return;
@@ -1046,7 +1328,10 @@ static void retomar_se_preciso(void)
   }
   if ((int32_t)(agora - s_retomar_ms) < 0) { return; }
   ESP_LOGI(TAG, "retomada: procurando redes conhecidas");
-  tratar_procurar();
+  // Sem a pilha (o enlace morreu): sobe tudo do zero; o modo de subida sem
+  // reset so vale no ACORDAR do gerente, entao aqui o esp_hosted da o pulso de
+  // reset no C6 sozinho.
+  if (s_pilha_de_pe) { tratar_procurar(); } else { tratar_ligar(); }
   s_retomar_passo = s_retomar_passo * 2 > RETOMAR_MAX_MS ? RETOMAR_MAX_MS : s_retomar_passo * 2;
   s_retomar_ms = agora + s_retomar_passo;
 }
@@ -1058,6 +1343,7 @@ static void tratar_trocar(void)
   if (r < 0) { return; }
   usar_rede(r);
   if (!s_pilha_de_pe) { tratar_ligar(); return; }
+  uso_radio_t uso;   // ver uso_radio_t
   s_tentativas = 0;
   s_modo = MODO_CONECTAR;
   // CONECTANDO antes do disconnect: e o que faz ao_evento reconhecer a queda
@@ -1069,7 +1355,7 @@ static void tratar_trocar(void)
   } else {
     esp_wifi_disconnect();      // a queda da rede antiga nao conta (ver ao_evento)
     aplicar_config();
-    esp_wifi_connect();
+    conectar_agora();
   }
   ESP_LOGI(TAG, "trocando para \"%s\"", s_ssid);
 }
@@ -1079,14 +1365,13 @@ static void tratar_trocar(void)
 // do roteador): o ESP-NOW precisa dele INICIADO, so nao associado.
 // SO O ENLACE COM O C6, SEM ROTEADOR. Quem precisa do C6 mas nao
 // do WiFi - o Bluetooth - sobe a stack por aqui. Mesmo caminho do LIGAR
-// (subir_pilha, na tarefa do WiFi, que e a dona do esp_hosted), sem ler
+// (subir_pilha, na tarefa do WiFi, que pede o enlace ao gerente do esp_hosted), sem ler
 // credencial e sem esp_wifi_start: o estado do WiFi continua o que era.
 static void tratar_pilha(void)
 {
   if (s_pilha_de_pe) { return; }
   if (subir_pilha()) {
-    s_pilha_de_pe = true;
-    if (s_ao_subir) { s_ao_subir(); }   // quem espera o enlace acorda agora
+    pilha_subiu();
   } else if (s_estado != TAB5_WIFI_C6_MUDO) {
     ESP_LOGE(TAG, "pilha do C6 nao subiu - quem pediu (Bluetooth) fica sem radio");
   }
@@ -1095,6 +1380,7 @@ static void tratar_pilha(void)
 static void tratar_so_radio(void)
 {
   if (!s_pilha_de_pe) { return; }
+  uso_radio_t uso;   // ver uso_radio_t
   s_modo = MODO_SO_RADIO;
   s_tentativas = 0;
   esp_wifi_start();       // ja iniciado: erro benigno
@@ -1112,18 +1398,20 @@ static void tratar_roteador(void)
   // Ja conectando ou conectado (uma rede escolhida em Ajustes chegou antes):
   // conectar de novo so atrapalharia a tentativa em andamento.
   if (s_modo == MODO_CONECTAR && ligado_ou_ligando()) { return; }
+  uso_radio_t uso;   // ver uso_radio_t
   s_modo = MODO_CONECTAR;
   s_tentativas = 0;
   esp_wifi_start();
   s_radio_ativo = true;
   s_estado = TAB5_WIFI_CONECTANDO;
-  esp_wifi_connect();
+  conectar_agora();
   ESP_LOGI(TAG, "voltando ao roteador");
 }
 
 static void tratar_desligar(void)
 {
   if (!s_pilha_de_pe) { s_estado = TAB5_WIFI_DESLIGADO; return; }
+  uso_radio_t uso;   // ver uso_radio_t
 
   // O SO_RADIO e escolha do ESP-NOW (canal fixo): sobrevive a desligar e
   // religar, e nunca reconecta sozinho - para o evento, vale o mesmo que PARADO.
@@ -1152,12 +1440,12 @@ static void tratar_desligar(void)
 #define CONECTANDO_PRAZO_MS 60000u
 static void vigiar_conectando(void)
 {
-  static uint32_t desde = 0;
-  if (s_estado != TAB5_WIFI_CONECTANDO || s_modo != MODO_CONECTAR) { desde = 0; return; }
+  if (s_estado != TAB5_WIFI_CONECTANDO || s_modo != MODO_CONECTAR) { return; }
+  // Desde o ultimo pedido de conexao (conectar_agora): cada tentativa renova o
+  // prazo; so desiste quem pediu e nao ouviu nada (nem IP, nem queda) em 60 s.
   const uint32_t agora = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());
-  if (!desde) { desde = agora | 1u; return; }
-  if (agora - desde < CONECTANDO_PRAZO_MS) { return; }
-  desde = 0;
+  if (agora - s_conectar_ms.load() < CONECTANDO_PRAZO_MS) { return; }
+  s_conectar_ms = agora;   // um aviso so; o tratar_desligar abaixo tira do CONECTANDO
   ESP_LOGW(TAG, "%u s conectando sem resposta - desisto; a retomada procura de novo",
            (unsigned)(CONECTANDO_PRAZO_MS / 1000));
   s_estado = TAB5_WIFI_FALHOU;
@@ -1175,20 +1463,33 @@ static void seguir_repouso(void)
 
 // O ritmo desta tarefa: com a tela acesa e conectado, 250 ms (o power save
 // dinamico precisa ver o trafego chegando); fora disso, os 5 s de sempre.
+// WI-FI DESLIGADO DE VERDADE (o usuario nao quer, a pilha nem esta de pe):
+// nenhuma das tres conferencias da volta tem o que fazer (retomar, vigiar o
+// conectando, seguir o repouso) - so um comando na fila muda isso, e ele
+// acorda a tarefa na hora. Antes acordava a cada 5 s para nada (T1, 21/11/2026).
 static uint32_t prazo_da_volta_ms(void)
 {
-  return (s_estado == TAB5_WIFI_CONECTADO && !tab5_power_em_repouso()) ? 250 : 5000;
+  if (!s_querer && !s_pilha_de_pe && s_estado == TAB5_WIFI_DESLIGADO) { return UINT32_MAX; }
+  if (tab5_power_em_repouso()) { return tab5_batida_falta_ms(TAB5_BATIDA_MS); }   // junto com os outros (T1)
+  return (s_estado == TAB5_WIFI_CONECTADO) ? 250 : 5000;
 }
 
 static void vTaskWifi(void*)
 {
   comando_t c;
+  // REGRA: todo esp_wifi_start/stop/connect fora dos tratar_* com uso_radio_t volta o panico
+  // "netif already added" depois de um acordar do C6 (a reposicao vem antes, em uso_radio_t).
   for (;;)
   {
     // Espera com prazo em vez de portMAX_DELAY: o prazo e o batimento que
     // atualiza o RSSI. Ir ao C6 pelo SDIO e caro, entao 5s - a barra de status
     // le o cache e nunca vai ao radio.
-    if (xQueueReceive(s_fila, &c, pdMS_TO_TICKS(prazo_da_volta_ms())) == pdTRUE)
+    if (s_enlace_caiu.exchange(false)) { tratar_enlace_caiu(); }
+    repor_se_preciso();   // a queda primeiro; depois o que o acordar do C6 deixou por repor
+    tratar_conectar();    // pedidos do ao_evento cuja mensagem se perdeu (fila cheia): a bandeira vale
+    tratar_reconectar();
+    const uint32_t prazo = prazo_da_volta_ms();
+    if (xQueueReceive(s_fila, &c, prazo == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(prazo)) == pdTRUE)
     {
       if      (c == CMD_LIGAR)    { tratar_ligar(); }
       else if (c == CMD_SO_RADIO) { tratar_so_radio(); }
@@ -1197,13 +1498,10 @@ static void vTaskWifi(void*)
       else if (c == CMD_PILHA)    { tratar_pilha(); }
       else if (c == CMD_PROCURAR) { tratar_procurar(); }
       else if (c == CMD_TROCAR)   { tratar_trocar(); }
-      else if (c == CMD_RECONECTAR) {
-        // A pausa de 1 s entre tentativas (o roteador recusou, o sinal
-        // piscou), agora fora da tarefa de eventos. Se nesse meio tempo
-        // pediram para descer ou para soltar o roteador, nao reconecta.
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        if (s_modo == MODO_CONECTAR && s_estado == TAB5_WIFI_CONECTANDO) { esp_wifi_connect(); }
-      }
+      else if (c == CMD_ENLACE_CAIU) { if (s_enlace_caiu.exchange(false)) { tratar_enlace_caiu(); } }
+      else if (c == CMD_ENLACE_VOLTOU) { repor_se_preciso(); }   // so repoe: nunca cai no ramo que desliga
+      else if (c == CMD_RECONECTAR) { tratar_reconectar(); }
+      else if (c == CMD_CONECTAR)   { tratar_conectar(); }   // ANTES do else final: senao todo STA_START desligaria o Wi-Fi
       else                        { tratar_desligar(); }
       vigiar_conectando();
       retomar_se_preciso();
@@ -1224,6 +1522,9 @@ static void vTaskWifi(void*)
       s_rssi_ms = agora_ms();
       wifi_ap_record_t ap = { };
       const esp_err_t err = esp_wifi_sta_get_ap_info(&ap);
+
+      // O mesmo registro alimenta o cache de tab5_wifi_ap().
+      guardar_ap(err == ESP_OK && ap.rssi != 0 ? &ap : nullptr);
 
       if (err != ESP_OK)
       {
@@ -1258,6 +1559,23 @@ static void vTaskWifi(void*)
 // ---------------------------------------------------------------------------
 // API
 // ---------------------------------------------------------------------------
+// AVISOS DO GERENTE (tab5_c6_enlace_ouvir). Rodam NA TAREFA DELE: nada de esperar. PERDIDO: o enlace
+// morreu. ACORDOU: o C6 voltou associado e ha travas do esp_hosted a repor (so na tarefa do Wi-Fi,
+// que faz RPC). A bandeira e o aviso de verdade; o item na frente da fila (espera 0) so acorda a
+// tarefa. Se a fila estiver cheia, a tarefa esta ocupada e ve a bandeira na proxima volta.
+static void ao_aviso_do_enlace(tab5_c6_enlace_aviso_t a, const tab5_c6_enlace_aviso_dados_t*)
+{
+  if (!s_fila) { return; }
+  if (a == TAB5_C6_ENLACE_AVISO_ACORDOU) {
+    if (!s_repor.exchange(true)) { comando_t c = CMD_ENLACE_VOLTOU; xQueueSendToFront(s_fila, &c, 0); }
+    return;
+  }
+  if (a != TAB5_C6_ENLACE_AVISO_PERDIDO) { return; }
+  s_enlace_caiu = true;
+  comando_t c = CMD_ENLACE_CAIU;
+  xQueueSendToFront(s_fila, &c, 0);
+}
+
 void tab5_wifi_iniciar(void)
 {
   // ---------------------------------------------------------------------
@@ -1285,6 +1603,18 @@ void tab5_wifi_iniciar(void)
   esp_log_level_set("eh_sdio",  ESP_LOG_NONE);
   esp_log_level_set("sdmmc_io", ESP_LOG_NONE);
 
+  // O CICLO DE SONO DO C6 (~10 s): o esp_hosted desmonta e remonta o enlace e
+  // cada etapa vira uma linha I (~20 por ciclo, soterrando o log do cartao).
+  // Aviso e erro continuam; "c6enlace", "c6sono" e "wifi" (as que resumem o
+  // ciclo) NAO sao silenciadas.
+  esp_log_level_set("eh_auto_init",     ESP_LOG_WARN);
+  esp_log_level_set("eh_wifi_itwt",     ESP_LOG_WARN);
+  esp_log_level_set("eh_mcu_transport", ESP_LOG_WARN);
+  esp_log_level_set("eh_host_port_sdio", ESP_LOG_WARN);
+  esp_log_level_set("eh_wifi",          ESP_LOG_WARN);   // "rx RPC ..." de cada evento do Wi-Fi
+  esp_log_level_set("eh_init_evt",      ESP_LOG_WARN);   // ~16 linhas (chip, capacidades) a cada acordada
+  esp_log_level_set("eh_peer_dispatch", ESP_LOG_WARN);   // "register add" a cada acordada
+
   // "SDMMC host already initialized, skipping init flow": sai a
   // cada montagem do cartao (1x/min: log e registro de energia). O controlador
   // SDMMC e UM so para os dois slots - cartao no 0, C6 no 1 -, o esp_hosted o
@@ -1294,6 +1624,7 @@ void tab5_wifi_iniciar(void)
   esp_log_level_set("sdmmc_periph", ESP_LOG_WARN);
 
   s_fila = xQueueCreate(6, sizeof(comando_t));
+  tab5_c6_enlace_ouvir(ao_aviso_do_enlace);
   s_trava_redes = xSemaphoreCreateRecursiveMutex();
 
   // Prioridade 3: abaixo da interface (4), para que subir o WiFi nunca engasgue
@@ -1336,6 +1667,14 @@ void tab5_wifi_garantir_pilha(void)
   tab5_power_radio(true);        // I2C - mesma regra do ligar
   comando_t c = CMD_PILHA;
   xQueueSend(s_fila, &c, 0);
+}
+
+// Aviso do gerente de energia (ouvinte wifi): o repouso mudou. Nao bloqueia:
+// so enfileira o CMD_ECONOMIA, e a tarefa do Wi-Fi reavalia o modem sleep ja
+// (antes so via a mudanca na proxima volta, ate 5 s depois).
+void tab5_wifi_cutucar(void)
+{
+  if (s_fila) { comando_t c = CMD_ECONOMIA; xQueueSend(s_fila, &c, 0); }
 }
 
 void tab5_wifi_desligar(void)
@@ -1409,6 +1748,37 @@ void tab5_wifi_procurar(void)
   xQueueSend(s_fila, &c, 0);
 }
 
+// Para o motor de analise de rede (qualquer tarefa): so enfileira se a pilha ja
+// esta de pe. Nao chama tab5_wifi_garantir_pilha (que mexe no I2C). Conectado,
+// tratar_procurar() nao troca de rede: conectar_conhecida_vista() recusa quando
+// ja ha conexao (ligado_ou_ligando).
+bool tab5_wifi_procurar_conectado(void)
+{
+  if (!s_fila || !s_pilha_de_pe) { return false; }
+  s_procurando = true;
+  comando_t c = CMD_PROCURAR;
+  xQueueSend(s_fila, &c, 0);
+  return true;
+}
+
+bool tab5_wifi_ap(tab5_wifi_ap_t* out)
+{
+  trava_redes_t trava;
+  if (!out || !s_ap_ok || s_estado != TAB5_WIFI_CONECTADO) { return false; }
+  *out = s_ap;
+  return true;
+}
+
+int tab5_wifi_vizinhas(tab5_wifi_vizinha_t* dest, int max)
+{
+  trava_redes_t trava;
+  const int n = s_vizinhas && dest ? (s_n_vizinhas < max ? s_n_vizinhas : max) : 0;
+  if (n > 0) { memcpy(dest, s_vizinhas, sizeof(tab5_wifi_vizinha_t) * (size_t)n); }
+  return n;
+}
+
+uint32_t tab5_wifi_procuras_feitas(void) { return s_procuras_feitas.load(); }
+
 void tab5_wifi_conectar(const char* ssid)
 {
   if (!s_fila || !ssid) { return; }
@@ -1445,8 +1815,36 @@ bool tab5_wifi_decifrar_texto(const char* hex, char* claro, size_t tam_claro, bo
 
 bool tab5_wifi_pilha_de_pe(void) { return s_pilha_de_pe; }
 void tab5_wifi_ao_subir(void (*fn)(void)) { s_ao_subir = fn; }
-bool tab5_wifi_c6_enlace(void)    { return s_c6_enlace; }
+// ENLACE COM O C6, que NAO e a mesma coisa que "WiFi de pe".
+//
+// A diferenca custou caro. Com firmware quebrado no C6, o
+// esp_hosted_connect_to_slave() passava - transporte SDIO negociado, versoes
+// trocadas - e so o esp_wifi_init() morria, porque ele depende de RPC e o RPC
+// do coprocessador estava travado. Como s_pilha_de_pe so vira true no FIM de
+// subir_pilha(), ele ficava false, e os comandos de recuperacao do C6 (que
+// precisam SO do enlace, nao do WiFi) se recusavam a rodar.
+//
+// Ou seja: o unico caminho para consertar o coprocessador estava trancado
+// justamente pelo defeito que ele deveria consertar.
+bool tab5_wifi_c6_enlace(void)    { return tab5_c6_enlace_vivo(); }
 bool tab5_wifi_c6_nosso(void)     { return s_c6_nosso; }
+
+bool tab5_wifi_c6_versao(uint8_t* maior, uint8_t* menor, uint8_t* correcao)
+{
+  const uint32_t v = s_c6_versao.load();
+  if (!(v & (1u << 24))) { return false; }
+  *maior = (uint8_t)(v >> 16);
+  *menor = (uint8_t)(v >> 8);
+  *correcao = (uint8_t)v;
+  return true;
+}
+
+void tab5_wifi_host_versao(uint8_t* maior, uint8_t* menor, uint8_t* correcao)
+{
+  *maior = ESP_HOSTED_VERSION_MAJOR_1;
+  *menor = ESP_HOSTED_VERSION_MINOR_1;
+  *correcao = ESP_HOSTED_VERSION_PATCH_1;
+}
 bool tab5_wifi_so_radio(void)     { return s_modo == MODO_SO_RADIO; }
 bool tab5_wifi_radio_ativo(void)  { return s_radio_ativo; }
 
@@ -1480,8 +1878,33 @@ void tab5_wifi_modo_so_radio(bool ligar)
   xQueueSend(s_fila, &c, 0);
 }
 
+// CONFERE NO C6, e repete. Pedido no meio de uma
+// reconexao (toque rapido roteador -> 1), o C6 recusa a troca calado e
+// o radio fica no canal anterior - visto no log: "canal 1 -> 11". A
+// unica verdade e o canal que o C6 diz que esta.
+uint8_t tab5_wifi_c6_canal(uint8_t c)
+{
+  uint8_t real = 0; wifi_second_chan_t sec;
+  for (int tent = 0; tent < 5; ++tent) {
+    vTaskDelay(pdMS_TO_TICKS(200));
+    eh_host_peer_data_send(C6_MSG_HOST_CANAL, &c, 1);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    if (esp_wifi_get_channel(&real, &sec) == ESP_OK && real == c) { break; }
+  }
+  return real;
+}
 
 tab5_wifi_estado_t tab5_wifi_estado(void) { return s_estado; }
+
+// O cache do DNS e do lwIP: so pode ser mexido pela tarefa dele (tcpip).
+static void dns_esquecer_no_lwip(void*) { dns_clear_cache(); }
+
+void tab5_wifi_dns_esquecer(void)
+{
+  if (tcpip_callback(dns_esquecer_no_lwip, nullptr) != ERR_OK) {
+    ESP_LOGW(TAG, "nao deu para pedir ao lwIP que esqueca o DNS");
+  }
+}
 int8_t             tab5_wifi_rssi(void)   { return s_rssi; }
 const char*        tab5_wifi_ssid(void)   { return s_ssid; }
 const char*        tab5_wifi_ip(void)     { return s_ip; }

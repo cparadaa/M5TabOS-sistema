@@ -45,6 +45,9 @@
 
 #include <M5Unified.h>
 #include <stdint.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"   // TaskHandle_t (guarda do PM)
+#include "tab5_modo.hpp"
 
 struct tab5_perfil_t
 {
@@ -138,6 +141,11 @@ void tab5_power_config(m5::M5Unified::config_t& cfg, const tab5_perfil_t& perfil
 
 // Fase 2. Chame logo depois do M5.begin().
 void tab5_power_aplicar(const tab5_perfil_t& perfil);
+
+// So os trilhos do perfil (Grove, camera, radio): sem luz, sem clock, sem o
+// USB-A. Serve a qualquer tarefa e ao repouso. O USB-A fica de fora: no
+// repouso o dono dele e services/tab5_usb (corte e 'usb ligar' sob s_corte_trava).
+void tab5_power_aplicar_trilhos(const tab5_perfil_t& perfil);
 
 // ---- controles de runtime -------------------------------------------------
 
@@ -267,21 +275,17 @@ struct tab5_medida_t
   int   pct;     // carga estimada 0..100 (negativo = o modelo nao sabe dizer)
 };
 
-// ATENCAO - CONCORRENCIA: estas leituras vao ao INA226 pelo I2C interno, e o
-// I2C_Class do M5Unified NAO tem mutex nenhum (conferido no fonte). Se outra
-// tarefa usar o mesmo barramento ao mesmo tempo - e M5.update() usa, para ler
-// touch e botoes - as duas transacoes se intercalam e voce le REGISTRADOR
-// ERRADO, sem erro nenhum, so numero sem sentido. Chame tudo daqui a partir da
-// MESMA tarefa que chama M5.update(), ou proteja o barramento com um mutex
-// seu que envolva os dois.
+// CONCORRENCIA NO I2C INTERNO (ADR-003, conferido no fonte do M5GFX): o lgfx
+// trava o barramento por TRANSACAO (um mutex por porta, do begin ao end), entao
+// uma leitura ou escrita isolada e segura de qualquer tarefa. O que NAO e
+// seguro e uma sequencia de varias transacoes - o "le, muda, escreve" dos
+// expansores 0x43/0x44: esses so pelo gerente hal/tab5_i2c_interno
+// (tab5_trilho / tab5_expansor_bit). O INA226 e lido aqui, pela interface,
+// uma vez por segundo.
 tab5_medida_t tab5_power_medir(void);
 
-// A ULTIMA medida feita, sem tocar no I2C. E o que outras tarefas devem usar.
-//
-// Regra do projeto: so a tarefa de interface fala no barramento I2C, porque o
-// I2C_Class do M5Unified nao tem mutex e duas tarefas intercalando leem
-// registrador trocado sem dar erro. Quem nao for a interface le daqui.
-// A interface atualiza este valor a cada segundo, acordada ou em repouso.
+// A ULTIMA medida feita, sem tocar no I2C. E o que outras tarefas devem usar
+// (a interface atualiza este valor a cada segundo, acordada ou em repouso).
 tab5_medida_t tab5_power_ultima(void);
 
 // Frequencia de operacao da CPU NESTE INSTANTE, em MHz. Com o DFS ligado
@@ -428,15 +432,6 @@ const char*   tab5_painel_nome(void);
 // GPIO 23 confirmado, repouso fundo e relogio ajustavel validados nele).
 bool          tab5_painel_toque_gt911(void);
 
-// REINICIO DO GT911 pelo pino de reset (TP_RST, expansor 0x43 saida 5), a
-// mesma sequencia do boot: INT em alto durante o reset (fica no endereco
-// 0x14, o que o driver ja usa). Para o GT911 "mudo": visto em 13-14/11/2026,
-// ele passou a pulsar o INT ~10x/s SEM nunca ter relatorio pronto, e so voltou
-// com o aparelho reiniciado - em repouso a tela nao acordava mais. Leva ~130 ms.
-// So na tarefa de interface (a dona do I2C interno e do toque). false = nao e
-// GT911, ou o expansor nao respondeu.
-bool          tab5_toque_reiniciar(void);
-
 // ---------------------------------------------------------------------------
 // RELOGIO DE PIXEL DO PAINEL
 // ---------------------------------------------------------------------------
@@ -489,7 +484,16 @@ int tab5_power_relogio_vizinho(int atual, int passo);
 // 40, 20, 10, 8, 5, 4, 2, 1. Devolve false e nao muda nada se o IDF recusar.
 bool tab5_power_teto_cpu(int mhz);
 
-// true enquanto estiver em repouso.
+// Reaplica o PM com a configuracao atual (esp_pm_get/configure). Recusa com o
+// sono leve ligado. So na tarefa de interface (guarda em execucao).
+bool tab5_power_pm_reaplicar(void);
+
+// GUARDA DO PM: o kernel registra a tarefa de interface (no inicio de
+// vTaskInterface). Dai em diante o PM so e mexido por ela; antes (boot, nulo)
+// tudo passa. Chamadas de outra tarefa sao recusadas com log.
+void tab5_power_definir_tarefa_pm(TaskHandle_t t);
+
+// true fora do ACORDADO (ENTRANDO, REPOUSO, SAINDO) - ver tab5_modo.hpp.
 bool tab5_power_em_repouso(void);
 
 // SONO LEVE (light sleep automatico no idle) - so em repouso com a tela

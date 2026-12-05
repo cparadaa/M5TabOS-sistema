@@ -14,6 +14,11 @@
 extern const char PORTAL_INICIO[] asm("_binary_tab5_web_portal_html_start");
 extern const char PORTAL_FIM[]    asm("_binary_tab5_web_portal_html_end");
 
+extern const char TEMA_INICIO[]    asm("_binary_tab5_web_tema_css_start");
+extern const char TEMA_FIM[]       asm("_binary_tab5_web_tema_css_end");
+extern const char JANELAS_INICIO[] asm("_binary_tab5_web_janelas_js_start");
+extern const char JANELAS_FIM[]    asm("_binary_tab5_web_janelas_js_end");
+
 #define SISTEMA_MAX 2048   // a resposta do api/sistema (cabe com folga: 4 partes, poucos apps)
 
 // ---------------------------------------------------------------------------
@@ -49,9 +54,18 @@ int tab5_web_catalogo(const char** out, int max)
 // ---------------------------------------------------------------------------
 static esp_err_t pagina(httpd_req_t* req)
 {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, PORTAL_INICIO, PORTAL_FIM - PORTAL_INICIO - 1);   // TEXT poe um '\0' no fim
+  return tab5_web_pagina(req, PORTAL_INICIO, PORTAL_FIM, "text/html");
+}
+
+// O tema (CSS) e o gerenciador de janelas (JS) que o portal e as paginas dos apps usam.
+static esp_err_t tema(httpd_req_t* req)
+{
+  return tab5_web_pagina(req, TEMA_INICIO, TEMA_FIM, "text/css");
+}
+
+static esp_err_t janelas(httpd_req_t* req)
+{
+  return tab5_web_pagina(req, JANELAS_INICIO, JANELAS_FIM, "application/javascript");
 }
 
 // A visao geral: o que a barra de status do Tab5 mostra, mais os apps.
@@ -121,6 +135,8 @@ static esp_err_t desligar(httpd_req_t* req)
 
 static const tab5_web_rota_t ROTAS[] = {
   { "/",             HTTP_GET,  pagina,   false, nullptr },
+  { "/tema.css",     HTTP_GET,  tema,     false, nullptr },
+  { "/janelas.js",   HTTP_GET,  janelas,  false, nullptr },
   { "/api/sistema",  HTTP_GET,  sistema,  false, nullptr },
   { "/api/abrir",    HTTP_POST, abrir,    false, nullptr },
   { "/api/desligar", HTTP_POST, desligar, false, nullptr },

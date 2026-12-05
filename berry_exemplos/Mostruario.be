@@ -379,7 +379,7 @@ def aba_rede(l, a)
                  M, yy, 2.5, tela.CINZA_CLARO)
     end
   else
-    tela.texto("servico desligado (Ajustes > Mesh)", M + 120, y + 4, 2.5, tela.CINZA_CLARO)
+    tela.texto("servico desligado (Mesh > Configurar)", M + 120, y + 4, 2.5, tela.CINZA_CLARO)
   end
 end
 

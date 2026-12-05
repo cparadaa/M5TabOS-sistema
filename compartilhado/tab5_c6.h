@@ -23,7 +23,8 @@
 #define C6_MSG_HOST_VIVO    1   // sem corpo: "estou te ouvindo"
 #define C6_MSG_HOST_ENVIAR  2   // 6B MAC destino + texto
 #define C6_MSG_HOST_CANAL   3   // 1B canal WiFi
-#define C6_MSG_HOST_ESPNOW  4   // sem corpo: "o WiFi ja subiu, pode ligar o ESP-NOW"
+#define C6_MSG_HOST_ESPNOW  4   // "o WiFi ja subiu, pode ligar o ESP-NOW". Corpo: 1B C6_PROTO_VERSAO do P4
+                                 // (sem corpo = P4 antigo: o C6 usa o RECEBIDO de 7 bytes, sem canal/RSSI)
 #define C6_MSG_HOST_FAREJO  5   // c6_farejo_cfg_t: liga/renova/desliga o modo promiscuo
 #define C6_MSG_HOST_CRU     6   // 6B MAC destino + bytes: ESP-NOW sem cabecalho nenhum, uma vez
 #define C6_MSG_HOST_AJUSTE  7   // 1B chave (C6_AJ_*) + valor
@@ -32,6 +33,7 @@
 // C6 -> P4
 #define C6_MSG_PRONTO      10   // 6B MAC proprio + 1B canal
 #define C6_MSG_RECEBIDO    11   // 6B MAC origem + 1B marca (bit0 difusao, bit1 formato Espressif) + texto
+                                 // v4: 6B MAC + 1B marca + 1B canal + 1B RSSI + texto (C6_RECEBIDO_CAB_V4)
 #define C6_MSG_ESTADO      12   // 6B MAC destino + 1B ok
 #define C6_MSG_FAREJO      13   // c6_farejo_lote_t + n x c6_farejo_reg_t
 #define C6_MSG_RECEBIDO_CRU 14  // 6B MAC origem + 1B rssi + 1B canal + 1B marca (bit0 difusao) + bytes crus
@@ -40,6 +42,7 @@
 #define C6_MSG_FTM         17   // c6_ftm_rep_t
 #define C6_MSG_154         18   // c6_154_cab_t + bytes crus do quadro 802.15.4
 #define C6_MSG_PM          19   // texto: a tabela de travas de PM do C6 (esp_pm_dump_locks), sob C6_AJ_PM
+#define C6_MSG_VISITA      20   // c6_visita_t: o que aconteceu numa visita a outro canal (C6_AJ_VISITA)
 
 // QUANTOS msg_id CADA LADO ESCUTA. O peer_data do C6 tem tabela FIXA de 8
 // callbacks (EH_CP_FEAT_PEER_DATA_MAX_HANDLERS); o 9o registro falha calado e
@@ -52,7 +55,9 @@
 //   1 - ESP-NOW (texto, dois dialetos) e canal
 //   2 - + farejador promiscuo, ESP-NOW cru, INFO
 //   3 - + CSI, FTM, 802.15.4 (cada um sob pedido do P4)
-#define C6_PROTO_VERSAO    3
+//   4 - + canal e RSSI no RECEBIDO; visita a outro canal (C6_AJ_VISITA)
+#define C6_PROTO_VERSAO    4
+#define C6_RECEBIDO_CAB_V4 9    // bytes antes do texto no RECEBIDO v4 (7 nos anteriores)
 #define C6_CAP_ESPNOW      0x01
 #define C6_CAP_FAREJO      0x02
 #define C6_CAP_CRU         0x04
@@ -76,6 +81,12 @@
 // (little-endian): a cada 'intervalo' o radio fica 'janela' ms ouvindo o
 // ESP-NOW. janela 0xFFFF = sempre ouvindo (o padrao); intervalo 0 = o do IDF.
 #define C6_AJ_ESPNOW_JANELA 5
+// VISITA A OUTRO CANAL SEM SOLTAR O ROTEADOR (prova de conceito, ver
+// docs/ESPNOW_CANAIS.md). 1B canal + 2B espera_ms (little-endian) + 6B MAC +
+// bytes. Com bytes: esp_now_switch_channel_tx (vai, manda, espera, volta). Sem
+// bytes: esp_now_remain_on_channel (vai, escuta, volta). Cada etapa volta como
+// C6_MSG_VISITA.
+#define C6_AJ_VISITA       6
 
 // --- C6_MSG_HOST_RADIO: sub-comandos ---------------------------------------
 // Os extras do radio, cada um ligado/desligado por aqui. Todos valem a MESMA
@@ -190,7 +201,18 @@ typedef struct __attribute__((packed)) {
   uint32_t filtro_arp;       // ARP pelo IP do P4, respondido pelo C6
   uint32_t filtro_descartes; // broadcast/multicast e ARP alheio, descartados
   uint32_t filtro_acordou;   // quadros para o P4 que o acordaram
-} c6_info_t;                 // 84 B (firmware c6-5; o P4 aceita os mais curtos)
+  // MOTIVO DE CADA DESPERTAR (flag C6_INFO_F_MOTIVOS). Campos novos so no FIM.
+  uint16_t acordou_ip;        // IPv4 para o IP do P4 / IPv6 unicast
+  uint16_t acordou_espnow;    // ESP-NOW direto para nos
+  uint16_t acordou_guarda;    // guardados que passaram do prazo
+  uint16_t acordou_msg;       // outra mensagem nossa
+  uint16_t acordou_p4;        // o P4 baixou o CMD
+  uint16_t acordou_outro;     // o resto: eventos do proprio esp_hosted
+  uint32_t filtro_ip_alheio;  // IPv4 para outro IP (multicast convertido, broadcast dirigido)
+  uint32_t filtro_v6_grupo;   // IPv6 multicast
+  uint16_t guardados;         // mensagens guardadas e entregues depois
+  uint16_t guardados_perdas;  // guarda cheia
+} c6_info_t;                 // 108 B (firmware c6-6; o P4 aceita os mais curtos)
 // C6_SONO_*: em que pe esta o "host dorme" do lado do C6.
 #define C6_SONO_SEM        0      // firmware sem a funcao (ou mais velho)
 #define C6_SONO_ACORDADO   1      // enlace de pe, light sleep proibido (trava)
@@ -198,6 +220,7 @@ typedef struct __attribute__((packed)) {
 #define C6_INFO_V1_TAM 20
 #define C6_INFO_F_COREDUMP 0x01   // ha retrato de travamento guardado na particao coredump do C6
 #define C6_INFO_F_EM_PROVA 0x02   // imagem nova (OTA) ainda nao confirmada pelo VIVO    // tamanho do INFO de quem nao traz o diagnostico
+#define C6_INFO_F_MOTIVOS  0x04   // o INFO traz os motivos de despertar e os filtros novos (c6-6)
 
 // --- CSI (Channel State Information) ------------------------------------------
 // O estado do canal por quadro recebido: amplitude/fase das subportadoras. E o
@@ -290,6 +313,23 @@ typedef struct __attribute__((packed)) {
   uint8_t  len;              // bytes do quadro que seguem (<= C6_154_MAX)
   uint32_t t_us;
 } c6_154_cab_t;             // 8 B
+
+// --- VISITA A OUTRO CANAL (C6_AJ_VISITA -> C6_MSG_VISITA) -------------------
+#define C6_VIS_PEDIDO   1   // a chamada voltou: erro = o esp_err_t dela
+#define C6_VIS_TX_FIM   2   // WIFI_EVENT_ACTION_TX_STATUS: status = wifi_action_tx_status_type_t
+#define C6_VIS_ROC_FIM  3   // WIFI_EVENT_ROC_DONE: status = wifi_roc_done_status_t
+#define C6_VIS_ENVIO    4   // callback de envio do ESP-NOW: status = esp_now_send_status_t (0 = ok)
+#define C6_VIS_ENCERRADA 5  // a visita inteira acabou (todos os quadros): status 1 = algum saiu.
+                            // O P4 so pede a proxima depois deste aviso (o C6 tem fila de 4).
+typedef struct __attribute__((packed)) {
+  uint8_t  etapa;        // C6_VIS_*
+  uint8_t  canal;        // o canal visitado
+  uint8_t  canal_agora;  // o canal do radio quando o aviso saiu (0 = nao consultado)
+  uint8_t  associado;    // 1 = a estacao seguia conectada ao roteador (2 = nao consultado)
+  uint8_t  status;
+  int32_t  erro;         // esp_err_t (so em C6_VIS_PEDIDO)
+  uint32_t t_us;         // esp_timer do C6: a diferenca entre etapas da a duracao
+} c6_visita_t;          // 13 B
 
 // Limite do ESP-NOW v1.0, que e o que os ESP32 e ESP32-S3 falam (Cardputer,
 // Basic, StickC, M5Paper). O v2.0 vai a 1470, mas SO se os dois lados

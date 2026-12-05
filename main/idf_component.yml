@@ -12,8 +12,11 @@
 dependencies:
   idf:
     version: ">=5.5"
-  m5stack/m5unified:
-    version: "==0.2.21"
+  ## M5Unified 0.2.21: NAO vem mais daqui. E uma COPIA PROPRIA em
+  ## components/m5stack__m5unified (uma linha mudada: a pilha da spk_task),
+  ## que entra no build sozinha, como o components/fatfs. Nao usar
+  ## override_path: ele grava o caminho ABSOLUTO desta maquina no
+  ## dependencies.lock. Ver components/m5stack__m5unified/ORIGEM.txt.
   ## O m5gfx vem pela M5Unified (que pede ">=0.2.28"); travado aqui.
   m5stack/m5gfx:
     version: "==0.2.32"
@@ -22,10 +25,11 @@ dependencies:
   ## esp_hosted, o transporte SDIO ate o ESP32-C6 ao lado.
   espressif/esp_wifi_remote:
     version: "==1.6.4"
-  ## O transporte ate o C6 e a ponte por tras do esp_wifi_remote - travados
-  ## junto: o firmware do C6 tem que falar a mesma versao do esp_hosted.
-  espressif/esp_hosted:
-    version: "==3.0.10"
+  ## esp_hosted 3.0.10 (o transporte ate o C6): NAO vem mais daqui. E uma COPIA
+  ## PROPRIA em components/espressif__esp_hosted (uma mudanca: a tarefa sdio_write respeita
+  ## o desligamento), que entra no build sozinha, como o components/fatfs. O
+  ## firmware do C6 tem que falar a mesma versao. Ver
+  ## components/espressif__esp_hosted/M5TABOS_MUDANCAS.md.
   espressif/esp_serial_slave_link:
     version: "==1.1.2"
   espressif/eppp_link:

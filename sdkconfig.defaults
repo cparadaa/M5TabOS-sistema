@@ -27,10 +27,11 @@ CONFIG_SPIRAM=y
 # (tabela de nos do Mesh, dreno do log, historico do monitor...) - a SRAM
 # interna e a memoria mais disputada do sistema.
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
-# A secao noinit da PSRAM existe para a GUARDA DO HEAP (main/main.cpp): o
-# IDF poe o heap da PSRAM logo depois dela, e a guarda alinhada faz o heap
-# comecar numa linha de cache so dele. Sem isto o boot caia de vez em quando
-# no M5.begin() com o heap estragado (ver o comentario em main.cpp).
+# A secao noinit da PSRAM existe para a GUARDA DO HEAP
+# (main/services/tab5_heap_psram.cpp): o IDF poe o heap da PSRAM logo depois
+# dela, e a guarda alinhada faz o heap comecar numa linha de cache so dele.
+# Sem isto o boot caia de vez em quando no M5.begin() com o heap estragado
+# (ver o comentario em tab5_heap_psram.cpp).
 CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
 
 
@@ -48,6 +49,15 @@ CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=128
 
+# O BUFFER DO fopen/fread/fgets (G3, analise de 21/11/2026). Com 0 vale o do
+# newlib: 128 bytes - cada fgets/fread pequeno vira uma ida ao FatFs. Com
+# 8192 o FILE* le e grava de 8 KB em 8 KB. Por que 8192 e nao 4096: o
+# malloc manda para a SRAM interna tudo ate SPIRAM_MALLOC_ALWAYSINTERNAL
+# (4096); com 8192 cada buffer nasce na PSRAM, que sobra, e nao disputa a
+# SRAM com o Wi-Fi. Quem quer velocidade de verdade continua no read()
+# POSIX (Musica, portas do tab5_sd), que nao usa este buffer.
+CONFIG_FATFS_VFS_FSTAT_BLKSIZE=8192
+
 # O NOME DO CARTAO (rotulo do volume) - o app Arquivos mostra o nome que o
 # cartao tem no computador, em vez de "Cartao". So leitura (f_getlabel).
 CONFIG_FATFS_USE_LABEL=y
@@ -60,12 +70,26 @@ CONFIG_FATFS_USE_LABEL=y
 # continua valendo so para os nomes curtos 8.3.
 CONFIG_FATFS_API_ENCODING_UTF_8=y
 
+# QUANTOS DISCOS O FATFS MONTA AO MESMO TEMPO (ADR-002 fase 2, U3). O padrao e
+# 2 - exatamente o cartao e o pendrive, sem folga. Com 4 sobra margem; o custo
+# sao poucos ponteiros por drive (~50 B de RAM interna por drive a mais). A
+# corrida de verdade (dois pegando o mesmo drive) e resolvida pela trava em
+# hal/tab5_fat, nao por este numero.
+CONFIG_FATFS_VOLUME_COUNT=4
+
 # --- USB-A (host) ----------------------------------------------------------
 # O pendrive no USB-A (services/tab5_usb). Os buffers de DMA do controlador
 # vao para a PSRAM: a RAM interna e a mais disputada (ver a auditoria de
 # memoria), e o que passa por aqui (musica, arquivos) nao precisa da ultima
 # gota de velocidade.
 CONFIG_USB_HOST_DWC_DMA_CAP_MEMORY_IN_PSRAM=y
+
+# O FILTRO DE ENUMERACAO (ADR-002 fase 2): o unico gancho publico do IDF 5.5.5
+# no MEIO da enumeracao (components/usb/enum.c, depois do descritor do aparelho).
+# O services/tab5_usb so CONTA por ele (aparelhos que chegaram ate ali, e se o
+# sono leve estava liberado). ATENCAO: ligado sem callback, o IDF RECUSA todo
+# aparelho - o tab5_usb sempre passa um que devolve true.
+CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK=y
 
 # --- console -------------------------------------------------------------
 # UART como principal e USB-Serial-JTAG como secundario (o default do P4).
@@ -83,7 +107,8 @@ CONFIG_USB_HOST_DWC_DMA_CAP_MEMORY_IN_PSRAM=y
 # USB_SERIAL_JTAG port, please change the primary config to
 # ESP_CONSOLE_USB_SERIAL_JTAG".
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
-CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+# (Sem console secundario: com o primario ja no USB-Serial-JTAG o IDF ignora
+# o SECONDARY_USB_SERIAL_JTAG e fica em SECONDARY_NONE - a linha so enganava.)
 
 # --- FreeRTOS ------------------------------------------------------------
 # Tick de 1000Hz: vTaskDelay ganha resolucao de 1ms em vez de 10ms.
@@ -133,6 +158,11 @@ CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
 # descobrir se o SDIO do C6 esta segurando o clock la em cima.
 # CONFIG_PM_PROFILING=y
 
+# Callbacks de sono leve (ADR-004 fase 1): hal/tab5_energia_medidas conta quantos
+# sonos e quanto tempo dormiu ('energia medidas'). Sao curtos, so somam contadores;
+# nao mudam quando o chip dorme.
+CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y
+
 
 # --- estatisticas de tarefas ----------------------------------------------
 # Habilitam o app "Tarefas". Sem a primeira, o ulRunTimeCounter do TaskStatus_t
@@ -150,8 +180,9 @@ CONFIG_FREERTOS_VTASKLIST_INCLUDE_COREID=y
 CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y
 
 # --- otimizacao ----------------------------------------------------------
-# Equivalente ao "build_type = debug" do PlatformIO, que com espidf quebra
-# o build. -Og mantem o codigo depuravel. Troque por _PERF quando for medir.
+# -O2 (_PERF): o codigo mais rapido. O sistema depura pelo console proprio e
+# pelo core dump, que funcionam com ele. (O -Og, mais facil de seguir no gdb,
+# so se um dia for preciso depurar por JTAG.)
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
 # --- tarefa main ---------------------------------------------------------
@@ -204,6 +235,12 @@ CONFIG_CACHE_L2_CACHE_256KB=y
 # por ele que o host confirma o enlace depois de gravar firmware novo no
 # coprocessador, cancelando a reversao automatica.
 CONFIG_ESP_HOSTED_HOST_FEAT_PEER_DATA=y
+
+# A FSM da estacao do esp_hosted 3.1.0 conectaria sozinha no STA_START e na queda.
+# Quem decide a conexao e o hal/tab5_wifi (rede escolhida, tentativas, retomada):
+# as duas politicas ficam desligadas, para nao haver dois donos do connect.
+CONFIG_ESP_HOSTED_HOST_FEAT_WIFI_STA_AUTO_CONNECT_ON_START=n
+CONFIG_ESP_HOSTED_HOST_FEAT_WIFI_STA_AUTO_RECONNECT_ON_DISCONNECT=n
 
 # --- pilhas das tarefas do esp_hosted na PSRAM ------------------------------
 # As 6 tarefas do esp_hosted (sdio_rx_buf, sdio_read, sdio_write,
@@ -278,8 +315,7 @@ CONFIG_LCD_DSI_ISR_CACHE_SAFE=y
 # stack e sobrescrito - antes que o dano se espalhe.
 #
 # Custo: ~60 bytes a menos de stack utilizavel POR TAREFA (a folga que ja
-# temos - a maior stack aqui e a do console, 12288 bytes - absorve isso sem
-# dor), e um watchpoint de hardware a menos para quem usar JTAG/gdb. Este
+# temos - as pilhas aqui sao de varios KB - absorve isso sem dor), e um watchpoint de hardware a menos para quem usar JTAG/gdb. Este
 # projeto depura pelo console proprio (ver console.cpp), nao por JTAG, entao
 # o watchpoint nao faz falta para mais nada.
 #
@@ -439,6 +475,9 @@ CONFIG_ESP_HOSTED_HOST_PKT_STATS_INTERVAL_SEC=3600
 # (o ritmo de economia, kernel/core.cpp MEDIDA_MS); com o padrao de 5 s o
 # watchdog vencia a cada volta ("task_wdt: - ui (CPU 1)" a cada 10 s no log).
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
+# Prazo vencido gera PANICO -> core dump -> reinicio. Antes so imprimia na
+# serial, e a serial nao vai para o log do cartao.
+CONFIG_ESP_TASK_WDT_PANIC=y
 
 # CORE DUMP NA FLASH (particao 'coredump', partitions.csv): o travamento deixa
 # o retrato gravado, e o boot seguinte anota no log do cartao a tarefa, o PC
@@ -464,7 +503,12 @@ CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
 # Uma conexao WebSocket fica aberta o tempo todo; com SSH, MQTT e NTP usando
 # tambem, 10 sockets ficavam apertados (o httpd reserva 3).
-CONFIG_LWIP_MAX_SOCKETS=16
+# 20 (era 16): o portal no PC abre varias janelas ao mesmo tempo (cada app, e
+# ate 3 consoles do Terminal), cada uma com seus pedidos e WebSockets. O httpd
+# fica com 10 abertos (tab5_web.cpp) + 3 dele = 13; sobram 7 (o codigo reserva 5 como minimo, ver tab5_web.cpp) para o MQTT, o
+# NTP, o SSH, o DNS e as varreduras da rede. Vale para todas as variantes (um
+# sdkconfig.defaults so).
+CONFIG_LWIP_MAX_SOCKETS=20
 
 # JANELA TCP (06/11/2026): a padrao de 5760 B (4 pacotes) limitava o download a
 # janela / ida-e-volta = 5760 / ~75 ms = ~77 KB/s - exatamente o medido da
@@ -475,6 +519,11 @@ CONFIG_LWIP_MAX_SOCKETS=16
 CONFIG_LWIP_TCP_WND_DEFAULT=11520
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=11520
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+
+# SO_LINGER {1,0} (analise de rede, fase 2): ao fechar uma porta que abriu, o
+# aparelho manda RST em vez do aperto de mao de fechamento (nao deixa a conexao
+# pendurada em FIN_WAIT nos 24 testes de porta de cada aparelho).
+CONFIG_LWIP_SO_LINGER=y
 
 # --- CODIGO DO IDF FORA DA IRAM (plano de otimizacao, Fase 1, 12/11/2026) -------
 # A IRAM e a mesma SRAM interna do heap: cada KB de codigo que sai dela vira

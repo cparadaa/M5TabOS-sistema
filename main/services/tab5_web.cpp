@@ -4,6 +4,7 @@
 #include <atomic>
 #include <stdio.h>
 #include <string.h>
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -19,6 +20,16 @@
 #include "tab5_rede.hpp"
 #include "tab5_wifi.hpp"
 #include "tab5_web_portal.hpp"
+#include "sdkconfig.h"
+
+// SOCKETS: o httpd abre ate WEB_SOCKETS_ABERTOS conexoes e guarda mais 3 dele
+// (escuta e controle). O lwIP tem CONFIG_LWIP_MAX_SOCKETS no total; ficam
+// WEB_SOCKETS_OUTROS para o resto do sistema (MQTT, NTP, SSH, DNS, varreduras).
+#define WEB_SOCKETS_ABERTOS  10
+#define WEB_SOCKETS_INTERNOS 3
+#define WEB_SOCKETS_OUTROS   5
+static_assert(WEB_SOCKETS_ABERTOS + WEB_SOCKETS_INTERNOS + WEB_SOCKETS_OUTROS <= CONFIG_LWIP_MAX_SOCKETS,
+              "sockets do httpd + internos + dos outros servicos passam de CONFIG_LWIP_MAX_SOCKETS");
 
 static const char* TAG = "web";
 
@@ -69,6 +80,19 @@ static ws_t s_ws[WS_MAX] = { { -1, nullptr, nullptr, nullptr }, { -1, nullptr, n
 
 static void travar(void)    { xSemaphoreTake(s_trava, portMAX_DELAY); }
 static void destravar(void) { xSemaphoreGive(s_trava); }
+
+// Anota quem pediu por ultimo. So AVISA a interface quando o IP e outro: e o
+// unico dado de pedido que os apps mostram ("quem esta conectado"). Pedido do
+// mesmo cliente nao muda nada na tela, e avisar a cada um acordava a interface
+// e fazia Terminal, Mesh e Editor redesenharem sem motivo. Abrir/fechar parte
+// e ligar/desligar avisam por conta propria (tab5_web_abrir/fechar/parar).
+static void anotar_cliente(const char* ip)
+{
+  const bool mudou = strcmp(s_ultimo_ip, ip) != 0;
+  if (mudou) { snprintf(s_ultimo_ip, sizeof(s_ultimo_ip), "%s", ip); }
+  s_ultimo_ms = tab5_agora_ms();
+  if (mudou) { sistema_avisar(AVISO_WEB); }
+}
 
 // ---------------------------------------------------------------------------
 // O PORTEIRO
@@ -234,9 +258,7 @@ static esp_err_t pre_aperto(httpd_req_t* req)
   }
   destravar();
   if (!aceito) { ESP_LOGW(TAG, "WebSocket %s: %s", c, r ? "sem vaga" : "nenhuma parte aberta com ele"); return ESP_FAIL; }
-  snprintf(s_ultimo_ip, sizeof(s_ultimo_ip), "%s", ip);
-  s_ultimo_ms = tab5_agora_ms();
-  sistema_avisar(AVISO_WEB);
+  anotar_cliente(ip);
   ESP_LOGI(TAG, "WebSocket aberto: %s (%s, fd %d)", c, dono, fd);
   return ESP_OK;
 }
@@ -288,8 +310,7 @@ static esp_err_t porteiro(httpd_req_t* req)
   if (req->method != HTTP_GET && httpd_req_get_hdr_value_len(req, "X-Tab5") == 0) {
     return recusar(req, "403 Forbidden", "falta o cabecalho X-Tab5");
   }
-  snprintf(s_ultimo_ip, sizeof(s_ultimo_ip), "%s", ip);
-  s_ultimo_ms = tab5_agora_ms();
+  anotar_cliente(ip);
 
   // O DESPACHO: as rotas da raiz (o portal), ou /<prefixo>/<rota relativa>
   // da parte aberta.
@@ -299,7 +320,6 @@ static esp_err_t porteiro(httpd_req_t* req)
   const tab5_web_rota_t* raiz = tab5_web_portal_rotas(&nr);
   for (int i = 0; i < nr; ++i) {
     if (raiz[i].metodo == (httpd_method_t)req->method && !strcmp(raiz[i].uri, c)) {
-      sistema_avisar(AVISO_WEB);
       return raiz[i].fn(req);
     }
   }
@@ -326,7 +346,6 @@ static esp_err_t porteiro(httpd_req_t* req)
     }
     return recusar(req, "404 Not Found", "esse app nao esta aberto no Tab5");
   }
-  sistema_avisar(AVISO_WEB);
   return fn(req);
 }
 
@@ -357,8 +376,12 @@ static void publicar(void)
   notif_publicar(s_notif, n, NOTIF_INFO, r);
 }
 
-// A cada 15 s: a parte que ninguem pediu nada ha WEB_OCIOSO_MS fecha; o
-// Wi-Fi caiu, desliga tudo.
+// A cada 15 s: a parte que ninguem usou ha WEB_OCIOSO_MS fecha; o Wi-Fi caiu,
+// desliga tudo. USO = pedido HTTP a ela ou quadro numa WebSocket dela (as
+// paginas mandam um "vivo" a cada 60 s enquanto visiveis). WebSocket aberta e
+// calada NAO conta: aba escondida/esquecida deixa a parte vencer. Ao fechar, as
+// WebSocket dela sao derrubadas (tab5_web_fechar -> fechar_ws_de): o httpd
+// fecha cada uma na tarefa dele e o close_fn chama o ws_fechou da rota.
 static void ao_relogio(void*)
 {
   if (s_estado.load() != WEB_LIGADO) { return; }
@@ -372,10 +395,7 @@ static void ao_relogio(void*)
   int nf = 0;
   travar();
   for (int i = 0; i < WEB_PARTES_MAX; ++i) {
-    if (!s_partes[i].dono || agora - s_partes[i].ultimo_ms <= WEB_OCIOSO_MS) { continue; }
-    bool conectada = false;   // pagina aberta com WebSocket: e uso, mesmo sem tecla
-    for (int w = 0; w < WS_MAX; ++w) { conectada |= s_ws[w].fd >= 0 && s_ws[w].dono == s_partes[i].dono; }
-    if (!conectada) { fechar[nf++] = s_partes[i].dono; }
+    if (s_partes[i].dono && agora - s_partes[i].ultimo_ms > WEB_OCIOSO_MS) { fechar[nf++] = s_partes[i].dono; }
   }
   destravar();
   for (int i = 0; i < nf; ++i) {
@@ -404,7 +424,11 @@ static bool subir(void)
   cfg.stack_size       = WEB_PILHA;
   cfg.task_priority    = 3;            // abaixo da interface (4)
   cfg.max_uri_handlers = 2;
-  cfg.max_open_sockets = 6;            // CONFIG_LWIP_MAX_SOCKETS (16) menos as 3 do httpd, com folga
+  // O portal tem varias janelas (apps e ate 3 consoles do Terminal), cada uma
+  // com pedidos e WebSockets abertos: 6 sockets faltavam. O httpd ainda guarda
+  // 3 sockets internos; o resto do sistema (MQTT, NTP, SSH, DNS) fica com o que
+  // sobra (ver o static_assert abaixo e CONFIG_LWIP_MAX_SOCKETS no sdkconfig.defaults).
+  cfg.max_open_sockets = WEB_SOCKETS_ABERTOS;
   cfg.close_fn         = ao_fechar_socket;   // a tabela das WebSocket
   cfg.lru_purge_enable = true;         // o navegador abre varias e larga abertas
   cfg.uri_match_fn     = httpd_uri_match_wildcard;
@@ -609,6 +633,27 @@ bool tab5_web_ws_enviar(int fd, const void* d, size_t n, bool texto)
   // esperaria por ela mesma: ai manda direto no socket.
   if (s_tarefa && xTaskGetCurrentTaskHandle() == s_tarefa) { return httpd_ws_send_frame_async(srv, fd, &q) == ESP_OK; }
   return httpd_ws_send_data(srv, fd, &q) == ESP_OK;
+}
+
+esp_err_t tab5_web_pagina(httpd_req_t* req, const char* inicio, const char* fim, const char* tipo)
+{
+  // O ETag muda a cada build (o hash do ELF cobre as paginas embutidas); calculado
+  // uma vez. Fica em memoria estatica: o httpd guarda o ponteiro ate enviar.
+  static char etag[24];
+  if (!etag[0]) {
+    const uint8_t* h = esp_app_get_description()->app_elf_sha256;
+    snprintf(etag, sizeof(etag), "\"%02x%02x%02x%02x%02x%02x%02x%02x\"",
+             h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+  }
+  httpd_resp_set_type(req, tipo);
+  httpd_resp_set_hdr(req, "ETag", etag);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-cache");   // guarda, mas revalida a cada abertura
+  char inm[64];
+  if (httpd_req_get_hdr_value_str(req, "If-None-Match", inm, sizeof(inm)) == ESP_OK && strstr(inm, etag)) {
+    httpd_resp_set_status(req, "304 Not Modified");   // o navegador ja tem esta versao
+    return httpd_resp_send(req, nullptr, 0);
+  }
+  return httpd_resp_send(req, inicio, fim - inicio - 1);   // TEXT poe um '\0' no fim
 }
 
 int tab5_web_corpo(httpd_req_t* req, char* buf, size_t tam)

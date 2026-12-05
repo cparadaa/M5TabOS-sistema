@@ -585,10 +585,15 @@ const fundo_def_t MEU_FUNDO = {
     .perfil = { .radio = true },               // SOMA no perfil efetivo enquanto roda
     .ao_iniciar = preparar,                    // opcional, na interface
     .ao_parar   = liberar,                     // opcional, depois que o laço saiu
+    // opcionais (zero = o padrão): .classe (FUNDO_TRABALHO ou FUNDO_MIDIA),
+    // .ocioso_s (sem atividade por tanto tempo, o sistema fecha; padrão 300 s),
+    // .travado_s (sem sinal de vida, "não responde"; padrão 60 s).
+    // FUNDO_NUNCA em qualquer um dos dois desliga a regra.
 };
 
 // na janela:
-sistema_fundo_iniciar(&MEU_FUNDO);
+sistema_fundo_iniciar(&MEU_FUNDO);             // true só se ligou na hora
+fundo_resultado_t r = sistema_fundo_ligar(&MEU_FUNDO);   // sem vaga/memória: FUNDO_NA_FILA
 sistema_fundo_parar(&MEU_FUNDO);               // espera o laço sair (até 3 s)
 bool rodando = sistema_fundo_ativo(&MEU_FUNDO);
 ```
@@ -607,6 +612,32 @@ pedido, e tudo que precisa sobreviver é salvo no `ao_parar()` - ele roda
 sempre, inclusive quando quem parou foi o usuário com a janela fechada. Parte
 de fundo que pode ficar ociosa (música pausada) se encerra sozinha depois de
 um tempo. O contrato completo está no cabeçalho de `kernel/fundo.h`.
+
+**O supervisor** cuida do conjunto (desenho e números em
+`docs/SUPERVISOR_FUNDO.md`):
+
+- **Classes e vagas**: trabalho tem 4 vagas compartilhadas; a mídia (Música)
+  tem uma própria e só fecha por falta de PSRAM.
+- **Admissão e fila**: o sistema mede a memória na hora de ligar (vaga, nível,
+  RAM interna, maior bloco) e de novo depois do `ao_iniciar()`. Se não cabe,
+  `sistema_fundo_ligar()` devolve `FUNDO_NA_FILA` (ou `FUNDO_SEM_MEMORIA`,
+  `FUNDO_SEM_VAGA`, `FUNDO_RECUSOU`, `FUNDO_JA_RODANDO`) e o pedido espera até
+  120 s; a pastilha mostra "na fila". Você **não declara** quanto o fundo gasta.
+- **Ocioso**: chame `fundo_atividade(f)` quando fizer trabalho útil (gravou um
+  ponto, tocou um bloco). Sem isso por `ocioso_s` o sistema fecha e avisa "sem
+  uso". Uma parte que não fica ociosa de verdade declara `FUNDO_NUNCA`.
+  `fundo_estado()` **não** conta como atividade: serve só para o texto da
+  pastilha (a Música publica o tempo todo, mesmo pausada).
+- **Travado**: qualquer chamada `fundo_*` é sinal de vida. Sem sinal por
+  `travado_s` a pastilha vira "não responde" (só aviso). Um comando que pode
+  levar mais que isso numa única chamada declara `travado_s` maior ou
+  `FUNDO_NUNCA`.
+- **Pouca memória**: em ATENÇÃO o trabalho novo vai para a fila, o app da tela
+  recebe `AVISO_MEMORIA` e quem guarda cache registra
+  `tab5_memoria_ao_apertar(fn)` no boot (a função roda na interface: rápida,
+  sem esperar nada). Em CRÍTICO o sistema fecha um fundo por vez, sem esperar,
+  como se o usuário tivesse tocado no X: ociosos primeiro, depois o mais novo.
+  O `ao_parar()` precisa salvar o que importa mesmo com `malloc` falhando.
 
 As regras do loop:
 
@@ -641,8 +672,10 @@ avisar nada.
 static int s_notif = -1;
 
 // Registrar: pode chamar a cada subida/abertura - e idempotente pelo NOME
-// (mesmo nome devolve a mesma vaga, COM o estado que ela tinha). O nome tem
-// que ser literal/estatico.
+// (mesmo nome devolve a mesma vaga, COM o estado que ela tinha). O nome e
+// copiado. Servico fixo guarda o id para sempre; quem tem nome que vem e vai
+// (ex.: um aviso avulso) faz registrar -> publicar -> notif_soltar(id), e o
+// proprio aviso segura a vaga enquanto existir (ver notificacao.h).
 s_notif = notif_registrar("Meu servico");
 notif_silenciar(s_notif, !minha_preferencia_de_som);   // opcional, por fonte
 notif_associar_app(s_notif, "MeuApp");   // opcional: o app que o toque abre
@@ -650,6 +683,8 @@ notif_associar_app(s_notif, "MeuApp");   // opcional: o app que o toque abre
 // Publicar o ESTADO ATUAL (nao um evento). De qualquer tarefa.
 notif_publicar(s_notif, 3, NOTIF_INFO, "3 novas");
 notif_limpar(s_notif);                                 // nada a dizer
+// Recado avulso, que ninguem vai limpar depois: com prazo, some sozinho.
+notif_publicar_prazo(s_notif, 1, NOTIF_INFO, "Copia pronta", 20000);
 ```
 
 As regras, e por quê:

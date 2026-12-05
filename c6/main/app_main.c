@@ -345,19 +345,116 @@ static void enfileirar(uint32_t msg_id, const uint8_t *dados, size_t n)
     enfileirar2(msg_id, dados, n, NULL, 0);
 }
 
+/* ---------------------------------------------------------------------------
+ * COM O P4 DORMINDO: ACORDA, GUARDA OU DESCARTA
+ * ---------------------------------------------------------------------------
+ * Toda mensagem para o P4 acorda o enlace (e custa ~30 mA ate ele dormir de
+ * novo). Entao, com o P4 dormindo, a tarefa c6saida separa:
+ *   - ACORDA: o que o P4 precisa ver agora (ESP-NOW direto para nos, PRONTO);
+ *   - GUARDA: o que pode esperar (difusao, ESTADO, INFO...). Fica na GUARDA e
+ *     sai junto com o proximo despertar, ou depois de GUARDA_PRAZO_MS;
+ *   - DESCARTA: fluxo (farejo, CSI, FTM, 802.15.4): o velho nao serve.
+ * Sem o recurso de host dormindo, p4_dormindo() e sempre falso: tudo sai direto,
+ * como antes. */
+#define GUARDA_BYTES     2048
+#define GUARDA_PRAZO_MS  60000
+
+/* Por que o P4 foi acordado (INFO: acordou_*). Vale o PRIMEIRO motivo marcado. */
+enum { MOT_NENHUM, MOT_IP, MOT_ESPNOW, MOT_GUARDA, MOT_MSG, MOT_P4 };
+enum { SAIDA_ACORDA, SAIDA_GUARDA, SAIDA_DESCARTA };
+
+/* Definidos no bloco do sono (mais abaixo), com versao vazia sem o recurso. */
+static bool p4_dormindo(void);
+static void motivo_marcar(uint8_t motivo);
+static void filtro_descartar(void);
+
+static RingbufHandle_t   s_fila_guarda = NULL;           /* so a tarefa c6saida mexe */
+static uint16_t          s_guarda_n = 0;            /* mensagens na guarda */
+static int64_t           s_guarda_desde_us = 0;     /* quando entrou a mais velha */
+static volatile uint16_t s_guardados = 0, s_guardados_perdas = 0;
+
+static int saida_classe(uint32_t id, const uint8_t *c, size_t n)
+{
+    switch (id) {
+    case C6_MSG_RECEBIDO:     return (n > 6 && !(c[6] & 1)) ? SAIDA_ACORDA : SAIDA_GUARDA;  /* direto x difusao */
+    case C6_MSG_RECEBIDO_CRU: return (n > 8 && !(c[8] & 1)) ? SAIDA_ACORDA : SAIDA_GUARDA;
+    case C6_MSG_PRONTO:       return SAIDA_ACORDA;
+    case C6_MSG_FAREJO: case C6_MSG_CSI: case C6_MSG_FTM: case C6_MSG_154:
+                              return SAIDA_DESCARTA;   /* fluxo: velho nao serve */
+    default:                  return SAIDA_GUARDA;     /* ESTADO, VISITA, INFO, PM */
+    }
+}
+
+static void guarda_guardar(uint32_t id, const uint8_t *c, size_t n)
+{
+    if (!s_fila_guarda || 4 + n > xRingbufferGetMaxItemSize(s_fila_guarda)) { s_guardados_perdas++; return; }
+    uint8_t *it = NULL;
+    /* Cheia: joga fora a mais velha ate caber. */
+    while (xRingbufferSendAcquire(s_fila_guarda, (void **)&it, 4 + n, 0) != pdTRUE || !it) {
+        size_t m = 0;
+        void *velha = xRingbufferReceive(s_fila_guarda, &m, 0);
+        if (!velha) { s_guardados_perdas++; return; }
+        vRingbufferReturnItem(s_fila_guarda, velha);
+        if (s_guarda_n) { s_guarda_n--; }
+        s_guardados_perdas++;
+    }
+    memcpy(it, &id, 4);
+    if (n) { memcpy(it + 4, c, n); }
+    xRingbufferSendComplete(s_fila_guarda, it);
+    if (s_guarda_n++ == 0) { s_guarda_desde_us = esp_timer_get_time(); }
+}
+
+/* Manda tudo o que esta guardado, na ordem. O envio acorda o P4. */
+static void guarda_entregar(void)
+{
+    size_t m = 0;
+    uint8_t *it;
+    while (s_fila_guarda && (it = (uint8_t *)xRingbufferReceive(s_fila_guarda, &m, 0)) != NULL) {
+        uint32_t id;
+        memcpy(&id, it, 4);
+        eh_cp_feat_peer_data_send(id, it + 4, m - 4);
+        vRingbufferReturnItem(s_fila_guarda, it);
+        if (s_guarda_n) { s_guarda_n--; }
+        s_guardados++;
+    }
+}
+
 static void vTarefaSaida(void *arg)
 {
     (void)arg;
     for (;;) {
+        /* Com mensagens guardadas acorda a cada 1 s para conferir o prazo. */
         size_t n = 0;
-        uint8_t *it = (uint8_t *)xRingbufferReceive(s_saida, &n, portMAX_DELAY);
-        if (!it) { continue; }
-        if (n > 4) {
+        uint8_t *it = (uint8_t *)xRingbufferReceive(s_saida, &n, s_guarda_n ? pdMS_TO_TICKS(1000) : portMAX_DELAY);
+        if (it && n > 4) {
             uint32_t msg_id;
             memcpy(&msg_id, it, 4);
-            eh_cp_feat_peer_data_send(msg_id, it + 4, n - 4);
+            const uint8_t *corpo = it + 4;
+            const size_t   ncorpo = n - 4;
+            const int classe = (s_fila_guarda && p4_dormindo()) ? saida_classe(msg_id, corpo, ncorpo) : SAIDA_ACORDA;
+            if (classe == SAIDA_GUARDA) {
+                guarda_guardar(msg_id, corpo, ncorpo);
+            } else if (classe == SAIDA_ACORDA) {
+                /* Quem vai acordar o P4 marca o motivo (sem efeito com ele acordado). */
+                if (p4_dormindo()) {
+                    motivo_marcar((msg_id == C6_MSG_RECEBIDO || msg_id == C6_MSG_RECEBIDO_CRU) ? MOT_ESPNOW : MOT_MSG);
+                }
+                guarda_entregar();   /* o que esta guardado e mais velho: sai primeiro */
+                eh_cp_feat_peer_data_send(msg_id, corpo, ncorpo);
+            }
+            /* SAIDA_DESCARTA: nada a fazer. */
         }
-        vRingbufferReturnItem(s_saida, it);
+        if (it) { vRingbufferReturnItem(s_saida, it); }
+
+        /* P4 acordado (voltou): esvazia a guarda. Dormindo: so passado o prazo. */
+        if (s_guarda_n) {
+            if (!p4_dormindo()) {
+                guarda_entregar();
+            } else if (esp_timer_get_time() - s_guarda_desde_us > (int64_t)GUARDA_PRAZO_MS * 1000) {
+                motivo_marcar(MOT_GUARDA);
+                guarda_entregar();
+            }
+        }
     }
 }
 
@@ -453,6 +550,7 @@ static esp_err_t garantir_par(const uint8_t mac[ESP_NOW_ETH_ALEN])
 
 /* No contexto da tarefa de WiFi: decide o dialeto, so copia e sai. */
 static volatile bool s_repassar_cru = false;   /* C6_AJ_CRU */
+static volatile uint8_t s_host_proto = 0;      /* versao do P4 (corpo do HOST_ESPNOW); 0 = P4 antigo */
 
 static void ao_receber(const esp_now_recv_info_t *info, const uint8_t *dados, int n)
 {
@@ -489,22 +587,37 @@ static void ao_receber(const esp_now_recv_info_t *info, const uint8_t *dados, in
         tam = p->size;
         de = p->src_addr;   /* o autor (pode ter vindo repassado por outro) */
         marca |= 2;         /* bit 1: veio no formato Espressif */
+        /* Dirigido a nos dentro do pacote (mesmo que o quadro tenha ido em
+         * difusao): conta como direto, e nao como difusao. */
+        if (memcmp(p->dest_addr, s_meu_mac, ESP_NOW_ETH_ALEN) == 0) { marca &= (uint8_t)~1; }
         s_ouviu_espressif_us = esp_timer_get_time();
     } else {
         s_ouviu_cru_us = esp_timer_get_time();
     }
     if (tam <= 0) { return; }
 
-    uint8_t cab[7];
+    /* v4: o canal em que chegou e o RSSI - o P4 guarda "este aparelho mora no
+     * canal N" e, fora do canal do roteador, fala com ele por visita. */
+    uint8_t cab[C6_RECEBIDO_CAB_V4];
     memcpy(cab, de, ESP_NOW_ETH_ALEN);
     cab[6] = marca;
+    cab[7] = info->rx_ctrl ? (uint8_t)info->rx_ctrl->channel : 0;
+    cab[8] = info->rx_ctrl ? (uint8_t)info->rx_ctrl->rssi : 0;
     const int c = tam > ESP_NOW_MAX_DATA_LEN ? ESP_NOW_MAX_DATA_LEN : tam;
-    enfileirar2(MSG_C6_RECEBIDO, cab, sizeof(cab), texto, (size_t)c);
+    /* P4 antigo (nao disse que entende o v4): o cabecalho de 7 bytes de antes. */
+    const size_t ncab = s_host_proto >= 4 ? C6_RECEBIDO_CAB_V4 : 7;
+    enfileirar2(MSG_C6_RECEBIDO, cab, ncab, texto, (size_t)c);
 }
+
+/* Da VISITA A OUTRO CANAL (mais abaixo): o callback de envio precisa dos dois. */
+static volatile bool s_visita_tx = false;   /* uma visita com envio em andamento */
+static void visita_avisar(uint8_t etapa, uint8_t canal, uint8_t status, esp_err_t erro, bool consultar);
 
 static void ao_enviar(const esp_now_send_info_t *info, esp_now_send_status_t st)
 {
-    (void)info; (void)st;   /* o estado vai pelo retorno do esp_now_send (ver vTarefaEnvio) */
+    (void)info;   /* o estado do envio comum vai pelo retorno do esp_now_send (ver vTarefaEnvio) */
+    /* Na visita, o ACK (ou a falta dele) do quadro mandado no outro canal. */
+    if (s_visita_tx) { visita_avisar(C6_VIS_ENVIO, 0, (uint8_t)st, ESP_OK, false); }
 }
 
 /* ENVIO EM TAREFA PROPRIA: as copias do formato Espressif tem espera entre
@@ -516,56 +629,200 @@ typedef struct {
     /* Do tamanho do v2.0 (1470): o CRU pode mandar quadro grande para quem fala
      * v2.0; o texto (dois dialetos) continua cortado em 250. */
     uint8_t  texto[ESP_NOW_MAX_DATA_LEN_V2];
+    /* C6_AJ_VISITA: canal 1..13 = este pedido e uma VISITA (0 = envio comum).
+     * n = 0 na visita = so escutar. */
+    uint8_t  visita_canal;
+    uint16_t visita_ms;
 } envio_t;
 static QueueHandle_t s_envio = NULL;
+
+/* ---------------------------------------------------------------------------
+ * VISITA A OUTRO CANAL SEM SOLTAR O ROTEADOR
+ * ---------------------------------------------------------------------------
+ * O IDF 5.5 tem duas funcoes de ESP-NOW que saem do canal de casa por pouco
+ * tempo e voltam sozinhas, sem desassociar: esp_now_switch_channel_tx (manda
+ * um quadro no canal pedido e espera la) e esp_now_remain_on_channel (so
+ * escuta). O esp_hosted nao leva isso ao P4 - por isso mora aqui.
+ *
+ * Medido (docs/ESPNOW_CANAIS.md): 39 visitas seguidas de 50 ms com a estacao
+ * associada, nenhuma queda e nenhum ping perdido.
+ *
+ * UMA VISITA POR VEZ, e ela so acaba quando o driver avisa (evento de fim):
+ * esta tarefa espera o aviso antes do proximo quadro, e no fim manda
+ * C6_VIS_ENCERRADA - e so depois dele o P4 pede a proxima. */
+static bool associado(void);
+static bool s_visita_evt = false;              /* eventos do driver ja registrados */
+static SemaphoreHandle_t s_visita_fim = NULL;  /* o driver avisou que a espera acabou */
+#define VISITA_FOLGA_MS   300   /* alem da espera pedida, antes de desistir do aviso */
+#define VISITA_ESPERA_MIN 10    /* espera dos quadros que nao sao o ultimo */
+
+/* consultar = false nos callbacks da tarefa de WiFi: la nao se chama esp_wifi_*. */
+static void visita_avisar(uint8_t etapa, uint8_t canal, uint8_t status, esp_err_t erro, bool consultar)
+{
+    c6_visita_t v = { 0 };
+    v.etapa = etapa;
+    v.canal = canal;
+    v.status = status;
+    v.erro = (int32_t)erro;
+    v.t_us = (uint32_t)esp_timer_get_time();
+    v.associado = 2;
+    if (consultar) {
+        wifi_second_chan_t sec;
+        esp_wifi_get_channel(&v.canal_agora, &sec);
+        v.associado = associado() ? 1 : 0;
+    }
+    enfileirar(C6_MSG_VISITA, (const uint8_t *)&v, sizeof(v));
+}
+
+/* Roda no laco de eventos do sistema, nao na tarefa de WiFi. So o FIM da
+ * espera interessa (TX_DONE e so "o quadro saiu", e nem vem para ESP-NOW). */
+static void visita_evento(void *arg, esp_event_base_t base, int32_t id, void *dados)
+{
+    (void)arg; (void)base;
+    if (id == WIFI_EVENT_ACTION_TX_STATUS) {
+        const wifi_event_action_tx_status_t *st = (const wifi_event_action_tx_status_t *)dados;
+        if (st->status == WIFI_ACTION_TX_DONE) { return; }
+        s_visita_tx = false;
+        if (s_visita_fim) { xSemaphoreGive(s_visita_fim); }
+    } else if (id == WIFI_EVENT_ROC_DONE) {
+        if (s_visita_fim) { xSemaphoreGive(s_visita_fim); }
+    }
+}
+
+/* Um quadro no canal da visita, e espera o driver voltar para casa.
+ * true = o driver aceitou o pedido. */
+static bool visita_um_quadro(const envio_t *e, const uint8_t *dados, size_t n, uint16_t espera_ms)
+{
+    /* O pedido leva os dados no fim (data[0]). O driver copia: o DPP do
+     * proprio IDF (esp_dpp.c) libera o pedido logo depois da chamada. */
+    esp_now_switch_channel_t *cfg = calloc(1, sizeof(*cfg) + n);
+    if (!cfg) { return false; }
+    cfg->type = WIFI_OFFCHAN_TX_REQ;
+    cfg->channel = e->visita_canal;
+    cfg->sec_channel = WIFI_SECOND_CHAN_NONE;
+    cfg->wait_time_ms = espera_ms;
+    memcpy(cfg->dest_mac, e->mac, ESP_NOW_ETH_ALEN);
+    cfg->data_len = (uint16_t)n;
+    memcpy(cfg->data, dados, n);
+    xSemaphoreTake(s_visita_fim, 0);   /* aviso velho de uma visita que passou do prazo */
+    s_visita_tx = true;
+    const esp_err_t r = esp_now_switch_channel_tx(cfg);
+    free(cfg);
+    if (r != ESP_OK) {
+        s_visita_tx = false;
+        visita_avisar(C6_VIS_PEDIDO, e->visita_canal, 0, r, false);
+        return false;
+    }
+    xSemaphoreTake(s_visita_fim, pdMS_TO_TICKS(espera_ms + VISITA_FOLGA_MS));
+    s_visita_tx = false;
+    return true;
+}
+
+static uint8_t s_quadro[ESP_NOW_MAX_DATA_LEN];   /* so a tarefa de envio usa */
+
+/* Monta em s_quadro o texto no formato do componente esp-now da Espressif
+ * (o dos Cardputer). canal vai no cabecalho. Devolve o tamanho. */
+static size_t montar_espressif(const envio_t *e, uint8_t canal)
+{
+    /* Cabecalho + texto no MESMO limite de 250 bytes (ESP-NOW v1.0, o que os
+     * ESP32/S3 falam). */
+    const size_t cab = sizeof(pacote_espressif_t);
+    size_t t = e->n;
+    if (cab + t > ESP_NOW_MAX_DATA_LEN) { t = ESP_NOW_MAX_DATA_LEN - cab; }
+    memset(s_quadro, 0, cab);
+    pacote_espressif_t *p = (pacote_espressif_t *)s_quadro;
+    p->version = ESPRESSIF_VERSAO;
+    p->type = ESPNOW_DATA_TYPE_DATA;
+    p->size = (uint8_t)t;
+    uint16_t m = (uint16_t)esp_random();
+    if (m == 0) { m = 1; }
+    p->frame_head.magic = m;
+    p->frame_head.channel = canal;
+    p->frame_head.broadcast = (memcmp(e->mac, DIFUSAO, ESP_NOW_ETH_ALEN) == 0);
+    p->frame_head.retransmit_count = ESPRESSIF_REPETE;
+    memcpy(p->dest_addr, e->mac, ESP_NOW_ETH_ALEN);
+    memcpy(p->src_addr, s_meu_mac, ESP_NOW_ETH_ALEN);
+    memcpy(p->payload, e->texto, t);
+    magico_visto(m);   /* o nosso proprio eco repassado nao volta como mensagem */
+    return cab + t;
+}
+
+/* Que dialetos mandar: o ouvido nos ultimos 10 min, ou os dois. */
+static void dialetos(bool *espressif, bool *cru)
+{
+    const int64_t agora = esp_timer_get_time();
+    *espressif = s_ouviu_espressif_us && (agora - s_ouviu_espressif_us) < DIALETO_VALIDADE_US;
+    *cru       = s_ouviu_cru_us       && (agora - s_ouviu_cru_us)       < DIALETO_VALIDADE_US;
+    if (!*espressif && !*cru) { *espressif = *cru = true; }   /* ninguem ouvido: os dois */
+}
+
+static void visitar(const envio_t *e)
+{
+    if (!s_visita_evt) {
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_ACTION_TX_STATUS, visita_evento, NULL);
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_ROC_DONE, visita_evento, NULL);
+        s_visita_evt = true;
+    }
+    if (!s_visita_fim) { s_visita_fim = xSemaphoreCreateBinary(); }
+    bool algum = false;
+    if (!s_visita_fim) {
+        visita_avisar(C6_VIS_PEDIDO, e->visita_canal, 0, ESP_ERR_NO_MEM, false);
+    } else if (e->n == 0) {
+        /* So escutar: o que chegar sai pelo ao_receber de sempre. */
+        esp_now_remain_on_channel_t roc = {
+            .type = WIFI_ROC_REQ, .channel = e->visita_canal,
+            .sec_channel = WIFI_SECOND_CHAN_NONE, .wait_time_ms = e->visita_ms,
+        };
+        xSemaphoreTake(s_visita_fim, 0);
+        const esp_err_t r = esp_now_remain_on_channel(&roc);
+        if (r == ESP_OK) {
+            algum = true;
+            xSemaphoreTake(s_visita_fim, pdMS_TO_TICKS(e->visita_ms + VISITA_FOLGA_MS));
+        } else {
+            visita_avisar(C6_VIS_PEDIDO, e->visita_canal, 0, r, false);
+        }
+    } else if (garantir_par(e->mac) == ESP_OK) {
+        /* Os mesmos dialetos do envio comum, mas UMA copia de cada: cada copia
+         * e uma ida ao canal. O ULTIMO quadro leva a espera pedida (e nela que
+         * a resposta chega); os outros, a minima. */
+        bool espressif, cru;
+        dialetos(&espressif, &cru);
+        if (cru) {
+            algum |= visita_um_quadro(e, e->texto, e->n, espressif ? VISITA_ESPERA_MIN : e->visita_ms);
+        }
+        if (espressif) {
+            const size_t t = montar_espressif(e, e->visita_canal);
+            algum |= visita_um_quadro(e, s_quadro, t, e->visita_ms);
+        }
+    }
+    visita_avisar(C6_VIS_ENCERRADA, e->visita_canal, algum ? 1 : 0, ESP_OK, true);
+}
 
 static void vTarefaEnvio(void *arg)
 {
     (void)arg;
     static envio_t e;
-    static uint8_t quadro[ESP_NOW_MAX_DATA_LEN];
     for (;;) {
         if (xQueueReceive(s_envio, &e, portMAX_DELAY) != pdTRUE) { continue; }
+        if (e.visita_canal) { visitar(&e); continue; }
         bool ok = (garantir_par(e.mac) == ESP_OK);
         if (e.cru) {
             if (ok) { esp_now_send(e.mac, e.texto, e.n); }
             continue;
         }
 
-        const int64_t agora = esp_timer_get_time();
-        bool espressif = s_ouviu_espressif_us && (agora - s_ouviu_espressif_us) < DIALETO_VALIDADE_US;
-        bool cru       = s_ouviu_cru_us       && (agora - s_ouviu_cru_us)       < DIALETO_VALIDADE_US;
-        if (!espressif && !cru) { espressif = cru = true; }   /* ninguem ouvido: os dois */
-
+        bool espressif, cru;
+        dialetos(&espressif, &cru);
         bool algum = false;
         if (ok && cru) {
             algum |= (esp_now_send(e.mac, e.texto, e.n) == ESP_OK);
         }
         if (ok && espressif) {
-            /* Cabecalho + texto no MESMO limite de 250 bytes (ESP-NOW v1.0, o
-             * que os ESP32/S3 falam). */
-            const size_t cab = sizeof(pacote_espressif_t);
-            size_t t = e.n;
-            if (cab + t > ESP_NOW_MAX_DATA_LEN) { t = ESP_NOW_MAX_DATA_LEN - cab; }
-            memset(quadro, 0, cab);
-            pacote_espressif_t *p = (pacote_espressif_t *)quadro;
-            p->version = ESPRESSIF_VERSAO;
-            p->type = ESPNOW_DATA_TYPE_DATA;
-            p->size = (uint8_t)t;
-            uint16_t m = (uint16_t)esp_random();
-            if (m == 0) { m = 1; }
-            p->frame_head.magic = m;
             uint8_t canal = 0; wifi_second_chan_t sec;
             esp_wifi_get_channel(&canal, &sec);
-            p->frame_head.channel = canal;
-            p->frame_head.broadcast = (memcmp(e.mac, DIFUSAO, ESP_NOW_ETH_ALEN) == 0);
-            p->frame_head.retransmit_count = ESPRESSIF_REPETE;
-            memcpy(p->dest_addr, e.mac, ESP_NOW_ETH_ALEN);
-            memcpy(p->src_addr, s_meu_mac, ESP_NOW_ETH_ALEN);
-            memcpy(p->payload, e.texto, t);
-            magico_visto(m);   /* o nosso proprio eco repassado nao volta como mensagem */
+            const size_t t = montar_espressif(&e, canal);
             for (int k = 0; k < ESPRESSIF_REPETE; ++k) {
-                algum |= (esp_now_send(e.mac, quadro, cab + t) == ESP_OK);
+                algum |= (esp_now_send(e.mac, s_quadro, t) == ESP_OK);
                 vTaskDelay(pdMS_TO_TICKS(10));
             }
         }
@@ -589,6 +846,20 @@ static void espnow_aplicar_janela(void)
     esp_now_set_wake_window(s_en_janela);
 }
 
+/* O PRONTO: quem pediu o ESP-NOW espera por ele (e repete o pedido ate ver). */
+static void enviar_pronto(void)
+{
+    uint8_t canal = 0; wifi_second_chan_t sec;
+    esp_wifi_get_channel(&canal, &sec);
+    uint8_t msg[ESP_NOW_ETH_ALEN + 3];
+    memcpy(msg, s_meu_mac, ESP_NOW_ETH_ALEN);
+    msg[6] = canal;
+    msg[7] = C6_PROTO_VERSAO;
+    msg[8] = caps_reais();
+    enfileirar(MSG_C6_PRONTO, msg, sizeof(msg));
+    ESP_LOGI(TAG, "ESP-NOW no ar (formato Espressif + texto puro): canal %u", (unsigned)canal);
+}
+
 static void ligar_espnow(void)
 {
     /* O ESP-NOW sobrevive a esp_wifi_stop/start, mas NAO a um esp_wifi_deinit:
@@ -607,27 +878,22 @@ static void ligar_espnow(void)
             ESP_LOGW(TAG, "esp_now_init: %s - o WiFi ja subiu mesmo?", esp_err_to_name(r));
             return;
         }
+        esp_wifi_get_mac(WIFI_IF_STA, s_meu_mac);
+        /* O PRONTO sai ANTES do callback: um RECEBIDO nao pode passar na frente dele
+         * (o P4 so aceita RECEBIDO depois de ver o PRONTO). */
+        enviar_pronto();
         esp_now_register_recv_cb(ao_receber);
         esp_now_register_send_cb(ao_enviar);
         garantir_par(DIFUSAO);
-        esp_wifi_get_mac(WIFI_IF_STA, s_meu_mac);
         if (!s_envio) {
             s_envio = xQueueCreate(4, sizeof(envio_t));
             if (s_envio) { xTaskCreate(vTarefaEnvio, "c6envio", 4096, NULL, 4, NULL); }
         }
         s_espnow_no_ar = true;
         espnow_aplicar_janela();
+    } else {
+        enviar_pronto();   /* ja no ar: o host repetiu o pedido */
     }
-    /* PRONTO sempre (o host repete o pedido ate ver este aviso). */
-    uint8_t canal = 0; wifi_second_chan_t sec;
-    esp_wifi_get_channel(&canal, &sec);
-    uint8_t msg[ESP_NOW_ETH_ALEN + 3];
-    memcpy(msg, s_meu_mac, ESP_NOW_ETH_ALEN);
-    msg[6] = canal;
-    msg[7] = C6_PROTO_VERSAO;
-    msg[8] = caps_reais();
-    enfileirar(MSG_C6_PRONTO, msg, sizeof(msg));
-    ESP_LOGI(TAG, "ESP-NOW no ar (formato Espressif + texto puro): canal %u", (unsigned)canal);
 }
 
 /* ---------------------------------------------------------------------------
@@ -758,7 +1024,10 @@ static void fechar_lote(void)
     s_fj_ativa ^= 1;
     portEXIT_CRITICAL(&s_fj_mux);
 
-    if (tb->usados) {
+    if (tb->usados && p4_dormindo()) {
+        /* P4 dormindo: lote velho nao serve, e mandar acordaria o enlace. */
+        filtro_descartar();
+    } else if (tb->usados) {
         uint8_t canal = 0; wifi_second_chan_t sec;
         esp_wifi_get_channel(&canal, &sec);
         c6_farejo_lote_t *cab = (c6_farejo_lote_t *)msg;
@@ -973,7 +1242,7 @@ static void pedir_farejo(const uint8_t *dados, size_t n)
  * comportamento e o de antes. */
 #if CONFIG_ESP_HOSTED_CP_FEAT_HOST_PS
 #include "eh_cp_feat_host_ps.h"
-#include "eh_cp.h"   /* eh_cp_rx_get / eh_cp_rx_register: o filtro de STA */
+#include "eh_cp.h"   /* eh_cp_get_traffic_tx_cb / eh_cp_set_traffic_tx_cb: o filtro de STA */
 #include "eh_cp_feat_host_ps_apis.h"
 #include "driver/gpio.h"
 #include "hal/gpio_ll.h"
@@ -994,6 +1263,33 @@ static TaskHandle_t         s_sono_tarefa = NULL;
 static esp_timer_handle_t   s_sono_armar = NULL;
 static volatile bool        s_sono_cmd_armado = false;
 static volatile bool        s_sono_cmd_disparou = false;   /* a ISR do CMD, nao um ARP */
+/* UMA TRAVA PARA O ESTADO DO SONO: o armar (esp_timer), o "dormiu" e o "vai
+ * acordar" (tarefas do esp_hosted) mexem no mesmo conjunto. Criada em
+ * sono_iniciar, ANTES de habilitar o host_ps. */
+static SemaphoreHandle_t    s_sono_mtx = NULL;
+
+/* POR QUE O P4 FOI ACORDADO. Quem entrega algo com ele dormindo marca; vale o
+ * primeiro. No "vai acordar" o motivo e somado e zerado (sem marca = "outro":
+ * eventos do proprio esp_hosted). */
+static volatile uint8_t     s_motivo = MOT_NENHUM;
+static volatile uint16_t    s_acordou_ip = 0, s_acordou_espnow = 0, s_acordou_guarda = 0;
+static volatile uint16_t    s_acordou_msg = 0, s_acordou_p4 = 0, s_acordou_outro = 0;
+
+static bool p4_dormindo(void) { return eh_cp_feat_host_ps_is_host_power_saving() != 0; }
+static void motivo_marcar(uint8_t motivo) { if (s_motivo == MOT_NENHUM) { s_motivo = motivo; } }
+
+static void motivo_contar(void)
+{
+    switch (s_motivo) {
+    case MOT_IP:     s_acordou_ip++;     break;
+    case MOT_ESPNOW: s_acordou_espnow++; break;
+    case MOT_GUARDA: s_acordou_guarda++; break;
+    case MOT_MSG:    s_acordou_msg++;    break;
+    case MOT_P4:     s_acordou_p4++;     break;
+    default:         s_acordou_outro++;  break;
+    }
+    s_motivo = MOT_NENHUM;
+}
 
 static esp_err_t IRAM_ATTR sono_saiu(int64_t dormiu_us, void *arg)
 {
@@ -1028,18 +1324,23 @@ static void sono_cmd_desarmar(void)
 static void sono_cmd_armar(void *arg)
 {
     (void)arg;
-    if (s_sono_estado != C6_SONO_DORMINDO || s_sono_cmd_armado) { return; }
-    const gpio_config_t io = {
-        .pin_bit_mask = 1ULL << SONO_CMD_GPIO,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .intr_type = GPIO_INTR_LOW_LEVEL,
-    };
-    if (gpio_config(&io) != ESP_OK) { return; }
-    gpio_isr_handler_add(SONO_CMD_GPIO, sono_cmd_isr, NULL);
-    gpio_wakeup_enable(SONO_CMD_GPIO, GPIO_INTR_LOW_LEVEL);
-    esp_sleep_enable_gpio_wakeup();
-    s_sono_cmd_armado = true;
+    xSemaphoreTake(s_sono_mtx, portMAX_DELAY);
+    /* Conferido SOB a trava: se o "vai acordar" ja passou, nao arma mais. */
+    if (s_sono_estado == C6_SONO_DORMINDO && !s_sono_cmd_armado) {
+        const gpio_config_t io = {
+            .pin_bit_mask = 1ULL << SONO_CMD_GPIO,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_ENABLE,
+            .intr_type = GPIO_INTR_LOW_LEVEL,
+        };
+        if (gpio_config(&io) == ESP_OK) {
+            gpio_isr_handler_add(SONO_CMD_GPIO, sono_cmd_isr, NULL);
+            gpio_wakeup_enable(SONO_CMD_GPIO, GPIO_INTR_LOW_LEVEL);
+            esp_sleep_enable_gpio_wakeup();
+            s_sono_cmd_armado = true;
+        }
+    }
+    xSemaphoreGive(s_sono_mtx);
 }
 
 /* RETRATO DAS TRAVAS COM O HOST DORMINDO: o P4 nao fala com o C6 nessa hora,
@@ -1056,11 +1357,14 @@ static void pm_retratar(void *arg)
 /* O host avisou e o esp_hosted ja desmontou o escravo: daqui pode dormir. */
 static void sono_host_dormiu(void)
 {
+    xSemaphoreTake(s_sono_mtx, portMAX_DELAY);
+    s_motivo = MOT_NENHUM;
     s_sono_estado = C6_SONO_DORMINDO;
     s_sono_entradas = s_sono_entradas + 1;
     if (s_sono_trava && !s_sono_trava_solta) { s_sono_trava_solta = true; esp_pm_lock_release(s_sono_trava); }
     if (s_sono_armar) { esp_timer_stop(s_sono_armar); esp_timer_start_once(s_sono_armar, SONO_ARMAR_MS * 1000ULL); }
     if (s_pm_retrato) { esp_timer_stop(s_pm_retrato); esp_timer_start_once(s_pm_retrato, 5000000ULL); }
+    xSemaphoreGive(s_sono_mtx);
 }
 
 /* O enlace vai voltar (pelo P4 ou por trafego para ele): acordado antes de
@@ -1068,11 +1372,24 @@ static void sono_host_dormiu(void)
  * no caminho do pulso e de novo quando o host confirma). */
 static void sono_host_vai_acordar(void)
 {
+    xSemaphoreTake(s_sono_mtx, portMAX_DELAY);
+    const bool dormia = (s_sono_estado == C6_SONO_DORMINDO);
+    /* 1o a trava do PM: nada de light sleep durante a remontagem. */
+    if (s_sono_trava && s_sono_trava_solta) { esp_pm_lock_acquire(s_sono_trava); s_sono_trava_solta = false; }
+    /* 2o ACORDADO: o armar (que confere sob esta trava) nao arma mais, e o rx_filtro para de filtrar. */
+    s_sono_estado = C6_SONO_ACORDADO;
+    /* 3o desarmar o que ja estiver armado. */
     if (s_sono_armar) { esp_timer_stop(s_sono_armar); }
     sono_cmd_desarmar();
-    if (s_sono_trava && s_sono_trava_solta) { esp_pm_lock_acquire(s_sono_trava); s_sono_trava_solta = false; }
-    if (s_sono_estado == C6_SONO_DORMINDO) { s_sono_despertares = s_sono_despertares + 1; }
-    s_sono_estado = C6_SONO_ACORDADO;
+    if (dormia) { s_sono_despertares = s_sono_despertares + 1; motivo_contar(); }
+    xSemaphoreGive(s_sono_mtx);
+}
+
+/* O P4 ja esta de pe: acorda a c6saida (item vazio, de 4 bytes: ela ignora) para
+ * esvaziar a guarda. */
+static void sono_host_acordou(void)
+{
+    enfileirar(0, (const uint8_t *)"", 0);
 }
 
 static void responder_arps(void);   /* o filtro, logo abaixo */
@@ -1085,6 +1402,7 @@ static void vTarefaSono(void *arg)
         responder_arps();
         if (s_sono_estado != C6_SONO_DORMINDO || s_sono_cmd_armado || !s_sono_cmd_disparou) { continue; }
         s_sono_cmd_disparou = false;
+        motivo_marcar(MOT_P4);
         ESP_LOGI(TAG, "sono: o P4 baixou o CMD - remontando o enlace");
         eh_cp_feat_host_ps_wakeup_host(SONO_ACORDAR_MS);
     }
@@ -1098,10 +1416,11 @@ static void vTarefaSono(void *arg)
  *   - qualquer outro ARP, e todo broadcast/multicast: descarta;
  *   - o resto (unicast para o P4: MQTT, TCP) segue - e acorda o host.
  * Com o host acordado, tudo segue direto, como antes. */
-static eh_cp_rx_cb_t        s_rx_padrao = NULL;
+static eh_cp_traffic_cb_t   s_rx_padrao = NULL;     /* o "tx" do CP: do Wi-Fi para o host */
 static volatile uint32_t    s_ip_host = 0;           /* ordem da rede */
 static uint8_t              s_mac_sta[6];
 static volatile uint32_t    s_filt_arp = 0, s_filt_desc = 0, s_filt_acordou = 0;
+static volatile uint32_t    s_filt_ip_alheio = 0, s_filt_v6_grupo = 0;
 static QueueHandle_t        s_arp_fila = NULL;
 typedef struct { uint8_t mac[6]; uint8_t ip[4]; } arp_ped_t;
 
@@ -1134,10 +1453,25 @@ static esp_err_t rx_filtro(void *buffer, uint16_t len, void *eb)
             rx_soltar(buffer, eb);
             return ESP_OK;
         }
+        if (tipo == 0x0800) {
+            /* Destino IPv4 (Ethernet 14 + IP 16 = bytes 30..33), na mesma ordem do s_ip_host.
+             * Pega o multicast convertido em unicast, o broadcast dirigido e o IP alheio. */
+            uint32_t dst = 0;
+            const uint32_t meu = s_ip_host;
+            if (len >= 34 && (b[14] >> 4) == 4) { memcpy(&dst, b + 30, 4); }
+            if (meu && dst != meu) { s_filt_ip_alheio = s_filt_ip_alheio + 1; rx_soltar(buffer, eb); return ESP_OK; }
+        } else if (tipo == 0x86DD) {
+            /* IPv6 de grupo (ff00::/8, destino nos bytes 38..53): RA, NS, mDNS. */
+            if (len < 54 || b[38] == 0xFF) { s_filt_v6_grupo = s_filt_v6_grupo + 1; rx_soltar(buffer, eb); return ESP_OK; }
+        }
+        /* Outros protocolos seguem como hoje (o EAPOL, por garantia). */
         s_filt_acordou = s_filt_acordou + 1;
+        motivo_marcar(MOT_IP);
     }
     return s_rx_padrao ? s_rx_padrao(buffer, len, eb) : (rx_soltar(buffer, eb), ESP_OK);
 }
+
+static void filtro_descartar(void) { s_filt_desc = s_filt_desc + 1; }
 
 /* Na c6sono (nao no callback do Wi-Fi): a resposta ao ARP pelo IP do P4. */
 static void responder_arps(void)
@@ -1175,18 +1509,28 @@ static void sono_iniciar(void)
     esp_timer_create(&ta, &s_sono_armar);
     const esp_timer_create_args_t tr = { .callback = pm_retratar, .name = "sono_pm" };
     esp_timer_create(&tr, &s_pm_retrato);
+    s_sono_mtx = xSemaphoreCreateMutex();   /* antes do host_ps: os callbacks ja a usam */
+    if (!s_sono_mtx) {
+        /* Sem memoria para a trava: sem sono do P4 (o C6 segue como sem o recurso). */
+        ESP_LOGE(TAG, "sono: sem memoria para a trava - sono do host desligado");
+        return;
+    }
     xTaskCreate(vTarefaSono, "c6sono", 3072, NULL, 5, &s_sono_tarefa);
     esp_pm_sleep_cbs_register_config_t cb = { .exit_cb = sono_saiu };
     esp_pm_light_sleep_register_cbs(&cb);
     static const host_power_save_callbacks_t cbs = {
         .host_power_save_on_ready_cb    = sono_host_dormiu,
         .host_power_save_off_prepare_cb = sono_host_vai_acordar,
+        .host_power_save_off_ready_cb   = sono_host_acordou,
     };
     eh_cp_feat_host_ps_cp__enable(&cbs);
     s_arp_fila = xQueueCreate(4, sizeof(arp_ped_t));
     esp_wifi_get_mac(WIFI_IF_STA, s_mac_sta);
-    s_rx_padrao = eh_cp_rx_get(ESP_STA_IF);
-    if (s_rx_padrao) { eh_cp_rx_register(ESP_STA_IF, rx_filtro); }
+    /* esp_hosted 3.1.0: o nucleo do CP instala o padrao no init (eh_cp_init, pelo construtor, ANTES
+     * do app_main) e so o zera no eh_cp_deinit, que este firmware nunca chama. Entao instalar o
+     * filtro aqui, uma vez, basta. Se um dia o CP for reiniciado, reinstalar neste mesmo ponto. */
+    s_rx_padrao = eh_cp_get_traffic_tx_cb(ESP_STA_IF);
+    if (s_rx_padrao) { eh_cp_set_traffic_tx_cb(ESP_STA_IF, rx_filtro); }
     s_sono_estado = C6_SONO_ACORDADO;
     ESP_LOGI(TAG, "sono: pronto (CMD = GPIO%d, despertar do host = IO%d)", SONO_CMD_GPIO,
              CONFIG_ESP_HOSTED_CP_FEAT_HOST_PS_HOST_WAKEUP_GPIO);
@@ -1200,6 +1544,17 @@ static void sono_iniciar(void)
 #define s_filt_arp         0
 #define s_filt_desc        0
 #define s_filt_acordou     0
+#define s_filt_ip_alheio   0
+#define s_filt_v6_grupo    0
+#define s_acordou_ip       0
+#define s_acordou_espnow   0
+#define s_acordou_guarda   0
+#define s_acordou_msg      0
+#define s_acordou_p4       0
+#define s_acordou_outro    0
+static bool p4_dormindo(void) { return false; }
+static void motivo_marcar(uint8_t motivo) { (void)motivo; }
+static void filtro_descartar(void) {}
 static void sono_trava_criar(void) {}
 static void sono_iniciar(void) {}
 #endif
@@ -1243,7 +1598,8 @@ static void responder_info(void)
     i.csi_modo = s_csi_modo;
     i.saida_perdas = s_saida_perdas;
     i.flags = (esp_core_dump_image_check() == ESP_OK ? C6_INFO_F_COREDUMP : 0)
-            | (s_pendente ? C6_INFO_F_EM_PROVA : 0);
+            | (s_pendente ? C6_INFO_F_EM_PROVA : 0)
+            | C6_INFO_F_MOTIVOS;
 #if CONFIG_IEEE802154_ENABLED
     i.z154_estado = s_z154_lig ? 1 : (s_z154_habilitado ? 2 : 0);
 #endif
@@ -1259,6 +1615,16 @@ static void responder_info(void)
     i.filtro_arp = s_filt_arp;
     i.filtro_descartes = s_filt_desc;
     i.filtro_acordou = s_filt_acordou;
+    i.acordou_ip = s_acordou_ip;
+    i.acordou_espnow = s_acordou_espnow;
+    i.acordou_guarda = s_acordou_guarda;
+    i.acordou_msg = s_acordou_msg;
+    i.acordou_p4 = s_acordou_p4;
+    i.acordou_outro = s_acordou_outro;
+    i.filtro_ip_alheio = s_filt_ip_alheio;
+    i.filtro_v6_grupo = s_filt_v6_grupo;
+    i.guardados = s_guardados;
+    i.guardados_perdas = s_guardados_perdas;
     enfileirar(C6_MSG_INFO, (const uint8_t *)&i, sizeof(i));
 }
 
@@ -1640,6 +2006,8 @@ static void do_host(uint32_t msg_id, const uint8_t *dados, size_t n, void *ctx)
     }
 
     case MSG_HOST_ESPNOW:
+        /* Corpo de 1 byte = versao do P4; sem corpo = P4 antigo (RECEBIDO de 7 bytes). */
+        s_host_proto = (n >= 1 && dados) ? dados[0] : 0;
         ligar_espnow();
         break;
 
@@ -1692,6 +2060,32 @@ static void do_host(uint32_t msg_id, const uint8_t *dados, size_t n, void *ctx)
             break;
         case C6_AJ_IP:   if (n >= 5) { uint32_t ip; memcpy(&ip, dados + 1, 4); s_ip_host = ip; } break;
 #endif
+        case C6_AJ_VISITA: {
+            /* 1B canal + 2B espera + 6B MAC + bytes. Estatico: ver MSG_HOST_ENVIAR. */
+            /* Recusa tambem manda o ENCERRADA: o P4 espera por ele antes da
+             * proxima visita, e sem aviso ficaria esperando o prazo inteiro. */
+            if (n < 10 || !s_espnow_no_ar || !s_envio) {
+                visita_avisar(C6_VIS_ENCERRADA, n >= 2 ? dados[1] : 0, 0, ESP_ERR_INVALID_STATE, false);
+                break;
+            }
+            static envio_t v;
+            v.visita_canal = dados[1];
+            v.visita_ms = (uint16_t)(dados[2] | (dados[3] << 8));
+            if (v.visita_canal < 1 || v.visita_canal > 13) {
+                visita_avisar(C6_VIS_ENCERRADA, v.visita_canal, 0, ESP_ERR_INVALID_ARG, false);
+                break;
+            }
+            memcpy(v.mac, dados + 4, ESP_NOW_ETH_ALEN);
+            size_t tam = n - 10;
+            if (tam > ESP_NOW_MAX_DATA_LEN) { tam = ESP_NOW_MAX_DATA_LEN; }
+            if (tam) { memcpy(v.texto, dados + 10, tam); }
+            v.n = (uint16_t)tam;
+            v.cru = false;
+            if (xQueueSend(s_envio, &v, 0) != pdTRUE) {
+                visita_avisar(C6_VIS_ENCERRADA, v.visita_canal, 0, ESP_ERR_NO_MEM, false);
+            }
+            break;
+        }
         default: break;   /* chave nova de um P4 mais novo: ignora */
         }
         break;
@@ -1770,6 +2164,7 @@ void app_main(void)
 
     s_saida = xRingbufferCreate(SAIDA_RING_BYTES, RINGBUF_TYPE_NOSPLIT);
     if (s_saida) {
+        s_fila_guarda = xRingbufferCreate(GUARDA_BYTES, RINGBUF_TYPE_NOSPLIT);   /* sem ela, tudo sai direto */
         xTaskCreate(vTarefaSaida, "c6saida", 4096, NULL, 5, NULL);
     }
     /* A trava antes da c6farejo: e ela que roda o vigia dos extras do radio. */

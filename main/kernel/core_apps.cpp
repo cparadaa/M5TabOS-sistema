@@ -10,6 +10,7 @@
 #include "trabalho.hpp"
 #include "pool_tarefas.h"
 #include "registro.h"
+#include "energia.hpp"
 #include <string.h>
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -103,7 +104,13 @@ void fechar_app(void)
              s_app->nome, (t2 - t0) / 1000, (t1 - t0) / 1000, (t2 - t1) / 1000);
   }
   s_nav_travada     = false;  // rede de seguranca: app esquecido nao prende ninguem
-  sistema_manter_acordado(SISTEMA_ACORDADO_APP, false);   // idem: o pedido era do app
+  // O pedido de tela acesa era do app ("app:<nome>"): solta. Depois varre todo
+  // "app:" - rede de seguranca contra pedido de outro app que ficou esquecido.
+  char dono_app[ENERGIA_DONO_MAX];
+  snprintf(dono_app, sizeof(dono_app), ENERGIA_DONO_APP "%s", s_app->nome);
+  energia_pedir(ENERGIA_TELA_ACESA, dono_app, false, 0);
+  const int sobrou = energia_soltar_prefixo(ENERGIA_TELA_ACESA, ENERGIA_DONO_APP);
+  if (sobrou > 0) { ESP_LOGW(TAG, "fechar '%s': soltei %d pedido(s) de tela acesa de outro app", s_app->nome, sobrou); }
   rolagem_zerar(&s_rol);
   s_app = nullptr;
 
@@ -126,7 +133,7 @@ void fechar_app(void)
   }
   registro_app_atual(nullptr);
 
-  tab5_power_aplicar(perfil_da_home());
+  aplicar_perfil(perfil_da_home());
   s_sujo_layout = true;
 }
 
@@ -185,7 +192,7 @@ static void recusar_app(const app_t* app)
   s_app_recusado = app;
   rolagem_zerar(&s_rol);
   orientacao_ao_fechar();                 // a tela de motivo e em pe
-  tab5_power_aplicar(perfil_da_home());   // nada do perfil do app fica ligado
+  aplicar_perfil(perfil_da_home());   // nada do perfil do app fica ligado
   s_sujo_layout = true;
 }
 
@@ -216,7 +223,7 @@ void concluir_abertura_do_sd(void)
       s_app_montou_sd = false;
     }
     s_app = nullptr;      // volta para a home: a abertura falhou de verdade
-    tab5_power_aplicar(perfil_da_home());
+    aplicar_perfil(perfil_da_home());
     s_sujo_layout = true;
     return;
   }
@@ -276,7 +283,7 @@ bool abrir_app(const app_t* app)
 
   tab5_perfil_t perfil = app->perfil;
   sistema_impor_preferencias(perfil);
-  tab5_power_aplicar(perfil);
+  aplicar_perfil(perfil);
 
   // Cartao montado antes do ao_abrir(), pelo mesmo motivo de sempre: o app
   // pode querer ler configuracao ou abrir arquivo de log logo na abertura.
@@ -307,7 +314,7 @@ bool abrir_app(const app_t* app)
 
   if (app->ao_abrir && !app->ao_abrir()) {
     ESP_LOGE(TAG, "'%s' recusou abrir", app->nome);
-    tab5_power_aplicar(perfil_da_home());
+    aplicar_perfil(perfil_da_home());
     return false;
   }
 

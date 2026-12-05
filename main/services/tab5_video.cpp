@@ -17,7 +17,7 @@
 #include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_pm.h"
+#include "energia.hpp"      // energia_pedir: a trava de clock mora no gerente
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"   // tarefa com pilha na PSRAM
@@ -831,14 +831,13 @@ static ppa_client_handle_t s_ppa_conv = nullptr;
 // com uma trava ESP_PM_CPU_FREQ_MAX; sem ela, fica no piso do perfil e a
 // decodificacao levava 4x mais (279 ms por quadro de 360p em vez de 71).
 // Tocando: segura. Pausado ou no fim: solta (bateria).
-static esp_pm_lock_handle_t s_pm_trava = nullptr;
-static bool                 s_pm_segura = false;
+// A trava mora no gerente de energia (kernel/energia), com dono "video".
+static bool s_pm_segura = false;
 
 static void clock_maximo(bool sim)
 {
-  if (!s_pm_trava && esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "video", &s_pm_trava) != ESP_OK) { s_pm_trava = nullptr; return; }
   if (sim == s_pm_segura) { return; }
-  if (sim) { esp_pm_lock_acquire(s_pm_trava); } else { esp_pm_lock_release(s_pm_trava); }
+  energia_pedir(ENERGIA_CPU_MAX, "video", sim, 0);
   s_pm_segura = sim;
 }
 

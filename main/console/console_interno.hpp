@@ -11,6 +11,33 @@
 #include "console.hpp"
 #include "idioma.h"      // tr()
 #include "tab5_sd.hpp"   // com_cartao
+#include "esp_heap_caps.h"   // lista_tmp
+
+// LISTA TEMPORARIA NA PSRAM (R3): a copia que um comando imprime existe so
+// enquanto ele roda e e devolvida no fim. Antes cada uma era um vetor
+// estatico ocupado para sempre (as favoritas do WebRadio, ~69 KB; os
+// aparelhos do LAN, ~42 KB), mesmo sem ninguem usar o console.
+// Uso:
+//   lista_tmp<tipo_t> l(MAX);
+//   if (!l.ok()) { console_sem_memoria(); return; }
+//   const int n = servico_ler(l.dados(), l.max());   ...   l[i]
+template <typename T>
+class lista_tmp {
+ public:
+  explicit lista_tmp(int max)
+    : m_p((T*)heap_caps_calloc((size_t)max, sizeof(T), MALLOC_CAP_SPIRAM)), m_max(m_p ? max : 0) {}
+  ~lista_tmp() { heap_caps_free(m_p); }
+  lista_tmp(const lista_tmp&) = delete;
+  lista_tmp& operator=(const lista_tmp&) = delete;
+  bool ok() const { return m_p != nullptr; }
+  T*   dados() { return m_p; }
+  int  max() const { return m_max; }
+  T&   operator[](int i) { return m_p[i]; }
+ private:
+  T*  m_p;
+  int m_max;
+};
+static inline void console_sem_memoria(void) { printf("%s", tr("sem memoria para a lista\n")); }
 
 // ---------------------------------------------------------------------------
 // Comuns (definidos em console.cpp)
@@ -55,7 +82,9 @@ void c_tarefas(int argc, char** argv);
 void c_mem(int argc, char** argv);
 void c_energia(int argc, char** argv);
 void c_musica(int argc, char** argv);
+void c_webradio(int argc, char** argv);
 void c_video(int argc, char** argv);
+void c_som(int argc, char** argv);
 void c_fundo(int argc, char** argv);
 void c_log(int argc, char** argv);
 void c_boasvindas(int, char**);
@@ -86,7 +115,7 @@ void c_ui(int, char**);
 
 // CARTAO
 void c_arquivos(int argc, char** argv);
-void cmd_cartao(void);
+void cmd_cartao(int argc, char** argv);
 int  cmd_lista(int argc, char** argv);
 int  cmd_ler(int argc, char** argv);
 int  cmd_despejar(int argc, char** argv);
@@ -105,6 +134,7 @@ void c_ping(int argc, char** argv);
 void c_ip(int, char**);
 void c_dns(int argc, char** argv);
 void c_arp(int argc, char** argv);
+void c_lan(int argc, char** argv);
 void c_traceroute(int argc, char** argv);
 void c_tcp(int argc, char** argv);
 void c_http(int argc, char** argv);

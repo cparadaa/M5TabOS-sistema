@@ -3,7 +3,7 @@
 #include "tarefa_app.h"
 #include "tab5_power.hpp"
 #include "tab5_mutex.hpp"
-#include "recursos.h"   // a camera declara o que usa: o sistema decide a suspensao
+#include "tab5_uso.hpp"   // a camera declara o que usa: o sistema decide a suspensao
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -211,7 +211,7 @@ static void encaixar(int l, int a, bool em_pe, float* escala, int* rw, int* rh)
 // A TAREFA DE CAPTURA. DQBUF bloqueia ate o sensor entregar o proximo frame
 // (livre-rodante, ~30fps) - por isso mora em tarefa_app_t, e nao na tarefa de
 // interface: se o sensor travar, quem fica preso e SO esta tarefa (ver o
-// aviso grande em kernel/tarefa_app.h sobre "abandonada de proposito" - o
+// aviso grande em hal/tarefa_app.h sobre "abandonada de proposito" - o
 // mesmo raciocinio que ja vale para Mesh/GPS vale aqui).
 static void laco_captura(tarefa_app_t* t)
 {
@@ -739,7 +739,7 @@ void tab5_camera_parar(const char* quem)
 
 bool tab5_camera_pausar(const char* quem)
 {
-  if (s_pausa.ativa || !quem || !sistema_recurso_de(RECURSO_CAMERA, quem)) { return false; }
+  if (s_pausa.ativa || !quem || !tab5_uso_de(TAB5_USO_CAMERA, quem)) { return false; }
   s_pausa = { };
   travar();
   s_pausa.destino = s_cam.destino;
@@ -795,16 +795,16 @@ static bool iniciar_interno(const char* quem)
   if (s_refs > 0) { ++s_refs; }   // ja ligada: so mais um interessado
   else            { ok = iniciar_hardware(); if (ok) { s_refs = 1; } }
   destravar_ctrl();
-  // A CAMERA E UM RECURSO (kernel/recursos.h): com ela ligada a suspensao
+  // A CAMERA E UM RECURSO (porta tab5_uso.hpp, ligada ao kernel/recursos.h): com ela ligada a suspensao
   // segura o clock e nao entra no sono leve - por quem pediu, seja app, Berry,
   // console ou o navegador. Quem usa nao precisa saber da suspensao.
-  if (ok) { sistema_recurso_usar(RECURSO_CAMERA, quem ? quem : "camera"); }
+  if (ok) { tab5_uso_declarar(TAB5_USO_CAMERA, quem ? quem : "camera", true); }
   return ok;
 }
 
 static void parar_interno(const char* quem)
 {
-  sistema_recurso_soltar(RECURSO_CAMERA, quem ? quem : "camera");
+  tab5_uso_declarar(TAB5_USO_CAMERA, quem ? quem : "camera", false);
   travar_ctrl();
 
   if (s_refs > 0) {

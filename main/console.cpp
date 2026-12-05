@@ -1,6 +1,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
+#include "esp_attr.h"
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
   #include "driver/usb_serial_jtag.h"
   #include "driver/usb_serial_jtag_vfs.h"
@@ -36,9 +37,9 @@ void ceder(int i)
 
 
 // ---------------------------------------------------------------------------
-// SESSAO (console.hpp): quem digita - a serial ou o Terminal na tela. As
-// duas rodam AO MESMO TEMPO (um ping longo no Terminal nao trava a serial),
-// cada uma na sua tarefa: a sessao e achada pela tarefa que pergunta.
+// SESSAO (console.hpp): quem digita - a serial ou um dos Terminais (ate 3). Todas
+// rodam AO MESMO TEMPO (um ping longo no Terminal nao trava a serial), cada uma
+// na sua tarefa: a sessao e achada pela tarefa que pergunta.
 // ---------------------------------------------------------------------------
 // A serial pergunta lendo a propria porta: quem roda o comando e a tarefa do
 // console, a mesma que le os bytes. O que chegou ate o prazo fica em
@@ -47,7 +48,7 @@ static char   s_ser_linha[192];
 static size_t s_ser_n = 0;
 static bool   s_ser_perguntou = false;   // a pergunta desta linha ja saiu
 
-static int serial_ler_linha(const char* pergunta, char* out, size_t n, bool oculto, uint32_t espera_ms)
+static int serial_ler_linha(console_sessao_t*, const char* pergunta, char* out, size_t n, bool oculto, uint32_t espera_ms)
 {
   if (pergunta && pergunta[0] && !s_ser_perguntou) { printf("%s", pergunta); fflush(stdout); }
   s_ser_perguntou = true;
@@ -97,13 +98,13 @@ console_sessao_t* sessao(void)
   return r;
 }
 
-bool console_interrompido(void) { const console_sessao_t* s = sessao(); return s->interrompido && s->interrompido(); }
+bool console_interrompido(void) { console_sessao_t* s = sessao(); return s->interrompido && s->interrompido(s); }
 
 int console_ler_linha(const char* pergunta, char* out, size_t n, bool oculto, uint32_t espera_ms)
 {
   console_sessao_t* s = sessao();
   if (!s->ler_linha || console_interrompido()) { return -1; }
-  return s->ler_linha(pergunta, out, n, oculto, espera_ms);
+  return s->ler_linha(s, pergunta, out, n, oculto, espera_ms);
 }
 
 // Caminho do jeito do shell: absoluto como veio, relativo a partir da pasta
@@ -194,6 +195,10 @@ typedef struct {
   const char* detalhe;    // para que serve e cuidados - so no 'help <comando>'
   void (*fn)(int argc, char** argv);
   const char* exemplos;   // linhas prontas para copiar: "linha\to que faz"
+  // true = so UMA sessao por vez roda este comando: ele guarda estado proprio
+  // (variavel estatica, maquina Berry, medida entre comandos) que duas sessoes
+  // misturariam. A outra recebe "ocupado no console N" na hora.
+  bool exclusivo;
 } comando_t;
 
 static void c_ajuda(int argc, char** argv);
@@ -347,6 +352,9 @@ static const comando_t COMANDOS[] = {
     "mem mapa\tblocos por regiao e tamanho (fragmentacao)\n"
     "mem marca\ttira uma foto do heap (ponto de partida)\n"
     "mem delta\to que cresceu desde a marca (cacar vazamento)\n"
+    "mem nivel\tnivel de memoria (normal/atencao/critico), limites e malloc que falhou\n"
+    "mem encher <KB> [psram]\tso para teste: ocupa memoria (interna; ou PSRAM) para forcar um nivel\n"
+    "mem soltar\tdevolve o que o 'mem encher' pegou\n"
     "mem integridade\tconfere o heap: alguem escreveu fora do proprio bloco?\n"
     "mem tudo\tos tres juntos\n"
     "mem estresse [n] [linha]\tconfere uma linha da PSRAM zerando 1,8 MB a cada volta"),
@@ -356,15 +364,18 @@ static const comando_t COMANDOS[] = {
     "bloco' pequeno = fragmentacao."),
     c_mem,
     N_("mem\tquanto de RAM sobra\n"
-    "mem extrato\tqual servico consumiu RAM no boot") },
+    "mem extrato\tqual servico consumiu RAM no boot"), true },
   { "energia", "", G_SISTEMA,
     N_("bateria, corrente, clock e os ultimos 30 min"),
     N_("energia\ttensao, corrente, % e historico por minuto\n"
-    "energia quem\tos recursos em uso: quem segura a suspensao e por que\n"
+    "energia quem\tmodo, quem segura o sono, os recursos em uso e as travas de PM\n"
+    "energia medidas [zerar]\tsono leve, corrente e toque->luz medidos (zerar abre janela nova)\n"
+    "energia caixa\ta caixa-preta: ultimo passo de cada ponto (diagnostico do reinicio por watchdog)\n"
     "energia travas [seg]\tquem impede o light sleep (espera seg antes)\n"
     "energia repouso <mhz>\tforca o repouso agora nesse clock\n"
     "energia teto <mhz>\tlimita o CPU com a tela acesa (o maximo desfaz)\n"
     "energia sono [on|off]\tsono leve do P4 em repouso (contrato de economia)\n"
+    "energia tortura [n]\t2 tarefas alternando o pedido SEM_SONO (confere as contas)\n"
     "energia ensaio comecar [min] [fases]\tmede na bateria quanto cada servico gasta em repouso (fases 1 = so a base)\n"
     "energia ensaio [parar]\to resultado do ensaio (ou para e devolve os ajustes)"),
     N_("Os valores vem do cache que a interface atualiza 1x/s - o console nunca\n"
@@ -394,6 +405,26 @@ static const comando_t COMANDOS[] = {
     "Music (ou Música, Musicas...) da raiz do cartao."),
     c_musica,
     N_("musica tocar 0\ttoca a primeira musica da pasta de musica") },
+  { "webradio", "", G_SISTEMA,
+    N_("radio online: tocar uma estacao pela URL, pausar, parar, estado"),
+    N_("webradio\to estado: fase, estacao, titulo, formato, anel e contadores\n"
+    "webradio tocar <url> [nome]\ttoca a estacao (http ou https; MP3 ou AAC)\n"
+    "webradio tocar <n>\ttoca o resultado n da ultima busca\n"
+    "webradio buscar nome|tag|pais|top [termo]\tbusca no Radio Browser (ate 12 s)\n"
+    "webradio lista\tmostra os ultimos resultados da busca\n"
+    "webradio favoritas\tlista as favoritas\n"
+    "webradio fav <n>\ttoca a favorita n\n"
+    "webradio favoritar [n]\tfavorita a que toca (ou o resultado n)\n"
+    "webradio desfavoritar <n>\ttira a favorita n\n"
+    "webradio ultima\ttoca a ultima estacao\n"
+    "webradio pausar\tcala e desconecta; de novo, reconecta ao vivo\n"
+    "webradio parar\tpara e solta o alto-falante e a rede"),
+    N_("O mesmo servico do app Radio. Reconecta sozinho se a conexao cair e desiste\n"
+    "apos 5 min sem conseguir. Segue playlists (.pls, .m3u); nao toca HLS (.m3u8).\n"
+    "A busca usa o Radio Browser pela internet; favoritas e ultima ficam em\n"
+    "/sdcard/apps/Radio."),
+    c_webradio,
+    N_("webradio tocar http://exemplo.com/radio.mp3 \"Minha radio\"\ttoca uma estacao pela URL") },
   { "video", "", G_SISTEMA,
     N_("o tocador de video do sistema: abrir, pausar, ir para, estado"),
     N_("video\to que toca, posicao, quadros por segundo e quantos foram pulados\n"
@@ -406,14 +437,27 @@ static const comando_t COMANDOS[] = {
     "manda no tempo: se a decodificacao atrasa, os quadros sao pulados."),
     c_video,
     N_("video abrir /sdcard/Videos/teste.avi\ttoca o video de teste") },
+  { "som", "", G_SISTEMA,
+    N_("o codec de som: volume no DAC e deteccao de fone"),
+    N_("som\to estado: fone (bit cru do HP_DET), amplificador, volume e atenuacao\n"
+    "som fone\to mesmo texto (use com e sem fone para conferir a polaridade)"),
+    N_("O volume vai para o DAC do ES8388. Com fone, o alto-falante desliga."),
+    c_som,
+    N_("som fone\tmostra se o fone foi detectado") },
   { "fundo", "", G_SISTEMA,
     N_("partes de apps que seguem rodando com a janela fechada"),
     N_("fundo\to que esta rodando e ha quanto tempo\n"
-    "fundo parar <nome>\tpede para uma delas parar"),
+    "fundo parar <nome>\tpede para uma delas parar\n"
+    "fundo teste <1..6>\t(so teste) pede n fundos falsos Teste1..Teste6: 4 rodam, o resto fica na fila\n"
+    "fundo teste ocioso\t(so teste) fundo sem atividade: fecha sozinho em ~20 s\n"
+    "fundo teste trava\t(so teste) fundo que para de dar sinal por 30 s: \"nao responde\" apos ~10 s\n"
+    "fundo teste rodizio\t(so teste) liga e para 20 fundos de nomes diferentes: o registro de avisos nao pode esgotar\n"
+    "fundo teste parar\t(so teste) para todos os Teste*"),
     N_("Parte de fundo e o pedaco de um app que continua com a janela fechada\n"
     "(ex.: o cronometro do Exemplo). A parada acontece na interface, no proximo ciclo."),
     c_fundo,
-    N_("fundo parar Exemplo\tpara o cronometro do Exemplo") },
+    N_("fundo parar Exemplo\tpara o cronometro do Exemplo\n"
+    "fundo teste 6\tprova a fila do supervisor: 4 rodam e 2 esperam"), true },
   { "travamento", "", G_SISTEMA,
     N_("o ultimo travamento guardado na flash (core dump)"),
     N_("travamento\ttarefa, PC, RA e os enderecos da pilha"),
@@ -427,7 +471,8 @@ static const comando_t COMANDOS[] = {
     N_("log <etiqueta>\tmostra o nivel atual\n"
     "log <etiqueta> <nivel>\tnada erro aviso info debug verboso (ou 0-5)\n"
     "log * <nivel>\ttodos os modulos de uma vez"),
-    N_("O sistema silencia alguns modulos barulhentos no boot (eh_sdio, sdmmc_io).\n"
+    N_("O sistema silencia alguns modulos barulhentos no boot (eh_sdio, sdmmc_io; e, so\n"
+    "abaixo de aviso, eh_auto_init, eh_wifi_itwt, eh_mcu_transport, eh_host_port_sdio, eh_wifi).\n"
     "Isto devolve o log cru deles sem regravar. Ex.: log eh_sdio debug.\n"
     "Reiniciar volta tudo ao normal."),
     c_log,
@@ -455,7 +500,7 @@ static const comando_t COMANDOS[] = {
     "10 s por comando. Os apps Berry ficam em /sdcard/apps/Berry (ver docs/BERRY.md)."),
     c_berry,
     N_("berry 1+2*3\tmostra 7\n"
-    "berry rodar teste.be\troda /sdcard/teste.be") },
+    "berry rodar teste.be\troda /sdcard/teste.be"), true },
 #endif
   { "pendrive", "", G_SISTEMA,
     N_("liga o cartao como disco USB no computador, sem tocar na tela"),
@@ -473,6 +518,7 @@ static const comando_t COMANDOS[] = {
     "usb ler <arquivo>\tle o arquivo inteiro do pendrive e mede KB/s\n"
     "usb espaco\ttamanho e espaco livre (pode demorar)\n"
     "usb ejetar\tdesmonta para tirar com seguranca (depois de gravar nele)\n"
+    "usb medidas [zerar]\tcada etapa do 5V ao /usb montado (por que nao reconheceu)\n"
     "usb ligar|desligar\to ajuste: os 5V do conector e a pilha USB"),
     N_("Pendrive FAT32 ou exFAT monta sozinho em /usb (NTFS e os do Mac nao).\n"
     "A Musica toca dele: 'musica lista /usb', 'musica tocar 0 /usb'."),
@@ -519,7 +565,7 @@ static const comando_t COMANDOS[] = {
     c_tela,
     N_("tela medir\tzera; use o aparelho; depois rode tela\n"
     "tela relogio 80\tvolta ao relogio de fabrica do painel\n"
-    "tela prioridade padrao\tdesliga a prioridade para comparar") },
+    "tela prioridade padrao\tdesliga a prioridade para comparar"), true },
   { "brilho", "", G_TELA,
     N_("testa o backlight sem gravar"),
     N_("brilho\tvalor atual e o gravado\n"
@@ -598,9 +644,11 @@ static const comando_t COMANDOS[] = {
   // --- CARTAO ---
   { "cartao", "", G_CARTAO,
     N_("espaco livre e o conteudo de cada pasta de app"),
-    N_("cartao\tespaco, gravador do sistema e ate 10 arquivos por pasta"),
+    N_("cartao\tespaco, gravador do sistema e ate 10 arquivos por pasta\n"
+       "cartao medidas [zerar]\tespera/posse do controlador SDMMC, montagens, kHz e erros\n"
+       "cartao ocioso [segundos]\tquanto o cartao fica montado sem uso (5-240 s, padrao 30)"),
     N_("O panorama do SD. Para uma pasta especifica, use 'lista'."),
-    [](int, char**) { cmd_cartao(); },
+    [](int c, char** v) { cmd_cartao(c, v); },
     N_("cartao\tquanto espaco sobra no SD") },
   { "lista", "", G_CARTAO,
     N_("lista uma pasta"),
@@ -649,7 +697,7 @@ static const comando_t COMANDOS[] = {
     "wifi esquecer <ssid>\ttira a rede do wifi.txt\n"
     "wifi ligar | desligar\tliga ou desliga o Wi-Fi (como no Ajustes)"),
     N_("Use \"aspas\" se o nome ou a senha tiver espaco. A senha e gravada cifrada.\n"
-    "'wifi <ssid> [senha]' (sem 'gravar') tambem grava. 'wifi redes' e a mesma procura\n"
+    "Gravar so com 'wifi gravar' (palavra desconhecida e recusada). 'wifi redes' e a mesma procura\n"
     "de Ajustes > Wi-Fi e exige o WiFi ligado ao menos uma vez neste boot."),
     c_wifi,
     N_("wifi\testou conectado? em que rede?\n"
@@ -673,11 +721,13 @@ static const comando_t COMANDOS[] = {
     "espnow enviar <texto>\tdifunde uma mensagem\n"
     "espnow para <MAC> <texto>\tmanda DIRETO para um aparelho\n"
     "espnow todos [<MAC>] <texto>\tmanda em todos os canais (1-13)\n"
+    "espnow visita <canal> [ms] [texto]\tvisita um canal e volta (sem texto, so escuta)\n"
+    "espnow ronda\tescuta os canais 1-13 sem soltar o Wi-Fi\n"
     "espnow msgs [n]\tas ultimas n mensagens, com os bytes em hexa"),
     N_("Dois aparelhos so se ouvem no mesmo canal. O canal mostrado e lido do C6\n"
     "agora, nao o que o servico acha. Exige o firmware proprio do C6.\n"
-    "'espnow todos' solta o roteador: o Wi-Fi cai durante a varredura (alguns\n"
-    "segundos) e volta sozinho."),
+    "'espnow todos' so solta o roteador se nao der para visitar (C6 v4, conectado,\n"
+    "sem canal fixo): ai o Wi-Fi cai durante a varredura e volta sozinho."),
     c_espnow,
     N_("espnow canal 1\tfixa no canal 1 (o mesmo do outro aparelho)\n"
     "espnow enviar ola Cardputer\tmensagem de teste\n"
@@ -691,6 +741,7 @@ static const comando_t COMANDOS[] = {
     "c6 gravar sim\tgrava apps/Sistema/tab5_c6.bin no C6\n"
     "c6 dormir\tdesmonta o enlace e deixa o C6 dormir associado (prova; Bluetooth desligado)\n"
     "c6 acordar\ttraz o enlace de volta pela linha CMD\n"
+    "c6 teste falhar\tteste: dorme e religa com o C6 preso em reset (connect falha, nova tentativa, deinit sem INIT); depois solta\n"
     "c6 sono\to estado e os contadores dos dois lados\n"
     "c6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\n"
     "c6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\n"
@@ -741,6 +792,22 @@ static const comando_t COMANDOS[] = {
     "arp varrer\tpergunta os 254 enderecos do /24 (~15 s)"),
     N_("A varredura acha ate aparelho que nao responde ping: todo mundo responde ARP."),
     c_arp, N_("arp varrer\tos aparelhos da sua rede, com o MAC") },
+  { "lan", "", G_REDE,
+    N_("analisa a rede: resumo, redes em volta, aparelhos (IP, MAC, marca, nome, tipo)"),
+    N_("lan\to estado da analise\n"
+    "lan analisar\tcomeca a analise (nao bloqueia, ~30 s)\n"
+    "lan parar\tcancela a analise\n"
+    "lan resumo\tIP, gateway, DNS, ponto de acesso, IP publico\n"
+    "lan redes\tas redes Wi-Fi em volta, por ponto de acesso\n"
+    "lan aparelhos\tos aparelhos achados (com portas e detalhe)\n"
+    "lan portas [sim]\tverifica 24 portas de cada aparelho (so com 'sim')\n"
+    "lan qualidade [ver]\tteste de ping, DNS, caminho e velocidade; 'ver' mostra o resultado\n"
+    "lan historico\tnovos, sumidos e mudou de IP desde a analise anterior\n"
+    "lan relatorios\tos relatorios guardados no cartao\n"
+    "lan apagar <id>|tudo\tapaga relatorios do cartao"),
+    N_("Analise so redes suas ou com permissao. O Tab5 pergunta ARP, mDNS e NetBIOS aos\n"
+    "aparelhos da rede em que esta conectado. Relatorios em /sdcard/apps/Rede."),
+    c_lan, N_("lan analisar\tcomeca; depois 'lan aparelhos' lista quem esta na rede") },
   { "traceroute", "tracert", G_REDE,
     N_("o caminho ate um servidor, salto a salto"),
     N_("traceroute <ip|nome> [saltos]\tate 20 saltos; 3 sondas de 1 s cada"),
@@ -751,7 +818,7 @@ static const comando_t COMANDOS[] = {
     N_("a porta de um servidor esta aberta?"),
     N_("tcp <host> <porta>\tconecta e fecha (5 s de prazo)"),
     N_("Separa 'o servidor caiu' (recusou / sem resposta) de 'o servico nao responde'."),
-    c_tcp, N_("tcp 10.0.0.23 8989\to GitLab de casa responde?") },
+    c_tcp, N_("tcp 192.168.1.10 22\to servidor SSH responde?") },
   { "http", "curl wget", G_REDE,
     N_("busca uma pagina (HTTP e HTTPS)"),
     N_("http <url>\tstatus, tipo e o comeco do texto (4 KB)\n"
@@ -774,7 +841,7 @@ static const comando_t COMANDOS[] = {
     "/terminal/ do navegador mostram a mesma (nano, top e vim funcionam); 'exit'\n"
     "volta aos comandos. A chave do servidor (SHA256) fica guardada na primeira\n"
     "vez (apps/SSH/known_hosts); se mudar, recusa. Ainda nao: chave privada."),
-    c_ssh, N_("ssh pi@192.168.1.10 uname -a\to Linux do Raspberry") },
+    c_ssh, N_("ssh pi@192.168.1.10 uname -a\to Linux do Raspberry"), true },
   { "web", "pc", G_REDE,
     N_("usa o Tab5 pelo navegador do PC"),
     N_("web\to endereco, a senha e os apps abertos\n"
@@ -803,7 +870,7 @@ static const comando_t COMANDOS[] = {
     c_radio,
     N_("radio csi\tCSI por 10 s: perto de 100 records (1 a cada 100 ms)\n"
     "radio 154 15 20\t802.15.4 no canal 15 por 20 s: os tres pings em 4/4\n"
-    "radio ftm\to caminho do FTM ate o roteador") },
+    "radio ftm\to caminho do FTM ate o roteador"), true },
 
   // --- MESHTASTIC ---
   { "mesh", "", G_MESH,
@@ -811,7 +878,9 @@ static const comando_t COMANDOS[] = {
     N_("mesh\tficha completa: enlace, saude, nos e mensagens\n"
     "mesh nos\tlista curta: numero e nome de cada no\n"
     "mesh msgs [N]\tultimas N mensagens de todas as conversas\n"
+    "mesh envios\ta tabela de envios: na fila, enviando, entregue, falhou\n"
     "mesh enviar <texto>\tdifunde no canal principal (LongFast)\n"
+    "mesh enviar canal <N> <texto>\tdifunde no canal N (0 a 7)\n"
     "mesh enviar para <no> <texto>\tmensagem direta (numero hex ou nome curto)\n"
     "mesh casa [lat lon]\tmostra ou grava a posicao de referencia\n"
     "mesh pausar\tpara de falar com o radio (o 5V continua)\n"
@@ -842,10 +911,14 @@ static const comando_t COMANDOS[] = {
     "grove trocar\tdepois de plugar outro modulo") },
   { "i2c", "", G_BANCADA,
     N_("procura dispositivos I2C num par de pinos"),
-    N_("i2c <sda> <scl>\tvarre os enderecos (ex.: i2c 49 50)"),
+    N_("i2c <sda> <scl>\tvarre os enderecos (ex.: i2c 49 50)\n"
+    "i2c medidas [zerar]\tI2C interno: trilhos por tarefa, divergencias, tempo do M5.update\n"
+    "i2c trilhos\tregistradores dos dois expansores e os bits da saida\n"
+    "i2c tortura [N]\tduas tarefas mexem nos trilhos ao mesmo tempo (sem nada no USB-A)"),
     N_("Para identificar hardware novo. Teste o par nos dois sentidos (49 50 e\n"
     "50 49). So roda na tela inicial: o barramento externo e o mesmo do GPS e\n"
-    "do teclado."),
+    "do teclado. 'medidas', 'trilhos' e 'tortura' sao do barramento INTERNO\n"
+    "(ADR-003) e so medem; a tortura alterna o 5V do USB-A: tire o que estiver nele."),
     [](int c, char** v) { cmd_i2c(c, v); },
     N_("i2c 49 50\tprocura no conector lateral\n"
     "i2c 50 49\to mesmo par, invertido") },
@@ -874,7 +947,7 @@ static const comando_t COMANDOS[] = {
     N_("Abra o IMU junto e compare os numeros: os dois leitores\n"
     "devem ver sempre o mesmo valor, nunca um meio atualizado."),
     cmd_concorrencia,
-    N_("concorrencia iniciar\tdepois abra o IMU e compare") },
+    N_("concorrencia iniciar\tdepois abra o IMU e compare"), true },
   { "simulacao", "", G_TESTES,
     N_("tres apps de mentira pedindo GPS e IMU juntos"),
     N_("simulacao\testado e leituras de cada um\n"
@@ -883,7 +956,7 @@ static const comando_t COMANDOS[] = {
     N_("Teste mais forte que 'concorrencia': tres cadencias diferentes, cada uma\n"
     "na sua tarefa, como apps reais abertos ao mesmo tempo."),
     cmd_simulacao,
-    N_("simulacao iniciar\tdepois abra apps de verdade e compare") },
+    N_("simulacao iniciar\tdepois abra apps de verdade e compare"), true },
 
   // --- fora da lista: ajuda e atalhos antigos ---
   { "help",   "ajuda ?", G_OCULTO, "", "", "", c_ajuda },
@@ -893,6 +966,33 @@ static const comando_t COMANDOS[] = {
   { "enviar", "", G_OCULTO, "", "", "", c_enviar },
 };
 static const int N_COMANDOS = (int)(sizeof(COMANDOS) / sizeof(COMANDOS[0]));
+
+// COMANDOS EXCLUSIVOS (comando_t::exclusivo): o DONO de cada um e a sessao que o
+// roda agora (nullptr = livre). Um ponteiro por comando, na RAM interna (e
+// lido dentro de secao critica, nao pode ser PSRAM); so se mexe nele sob
+// s_ativas_mux (a secao e de poucas instrucoes).
+static console_sessao_t* s_donos[N_COMANDOS];
+
+// Tenta tornar 'eu' dono do comando 'i'. Devolve a sessao que o roda se OUTRA
+// ja e a dona (e nada muda); nullptr = pode rodar. 'novo' diz se a posse
+// passou a ser nossa agora (false: ja era nossa - comando dentro de comando -
+// e quem chamou primeiro e que solta).
+static console_sessao_t* exclusivo_pegar(int i, console_sessao_t* eu, bool* novo)
+{
+  taskENTER_CRITICAL(&s_ativas_mux);
+  console_sessao_t* dono = s_donos[i];
+  *novo = (dono == nullptr);
+  if (!dono) { s_donos[i] = eu; }
+  taskEXIT_CRITICAL(&s_ativas_mux);
+  return dono == eu ? nullptr : dono;
+}
+
+static void exclusivo_soltar(int i)
+{
+  taskENTER_CRITICAL(&s_ativas_mux);
+  s_donos[i] = nullptr;
+  taskEXIT_CRITICAL(&s_ativas_mux);
+}
 
 static bool casa_nome(const comando_t& c, const char* s)
 {
@@ -938,6 +1038,8 @@ static const par_t CMD_EN[] = {
   { "foto", "photo" },           { "concorrencia", "concurrency" }, { "simulacao", "simulation" },
   { "redes", "networks" },       { "nos", "nodes" },            { "enviar", "send" },
   { "mem", "memory" },
+  { "webradio", "webradio" },
+  { "lan", "lan" },
 };
 
 static const par_t SUB_EN[] = {
@@ -956,7 +1058,9 @@ static const par_t SUB_EN[] = {
   { "ren", "rename" },           { "reler", "reload" },         { "verificar", "check" },
   { "rodar", "run" },            { "medir", "measure" },        { "zerar", "reset" },
   { "padrao", "default" },       { "tudo", "all" },             { "todos", "all" },             { "uma", "one" },
-  { "sim", "yes" },              { "nao", "no" },               { "quem", "who" },
+  { "analisar", "analyze" },     { "resumo", "summary" },       { "aparelhos", "devices" },
+  { "portas", "ports" },         { "qualidade", "quality" },    { "historico", "history" },
+  { "relatorios", "reports" },   { "sim", "yes" },              { "nao", "no" },               { "quem", "who" },
   { "travas", "locks" },         { "teto", "ceiling" },         { "tempos", "times" },
   { "perfil", "profile" },       { "prioridade", "priority" },  { "mapa", "map" },
   { "integridade", "integrity" },{ "estresse", "stress" },      { "espaco", "space" },
@@ -972,6 +1076,10 @@ static const par_t SUB_EN[] = {
   { "por", "add" },              { "tirar", "remove" },
   { "restaurar", "restore" },    { "excluir", "remove" },       { "antigos", "older" },
   { "esvaziar", "empty" },       { "abrir", "open" },           { "ir", "seek" },
+  // mem nivel/encher/soltar e fundo teste (supervisor do segundo plano)
+  { "nivel", "level" },          { "encher", "fill" },          { "soltar", "release" },
+  { "teste", "test" },           { "ocioso", "unused" },        { "trava", "hang" },
+  { "rodizio", "rotate" },
 };
 
 template <size_t N>
@@ -1336,7 +1444,22 @@ static void executar(char* linha)
   }
   char trad[4][24];   // subcomandos em ingles trocados pelos em portugues (posicoes 1 a 4)
   traduzir_subcomandos(*c, argc, argv, trad);
+
+  // Comando exclusivo: se outra sessao ja o roda, avisa na hora e nao roda.
+  const int idx = (int)(c - COMANDOS);
+  bool dono_agora = false;
+  if (c->exclusivo) {
+    const console_sessao_t* outro = exclusivo_pegar(idx, sessao(), &dono_agora);
+    if (outro) {
+      char quem[12];   // "serial" ou o numero do Terminal (1 a 3)
+      if (outro->numero > 0) { snprintf(quem, sizeof(quem), "%d", outro->numero); }
+      else                   { snprintf(quem, sizeof(quem), "serial"); }
+      printf(tr("ocupado no console %s\n"), quem);
+      return;
+    }
+  }
   c->fn(argc, argv);
+  if (dono_agora) { exclusivo_soltar(idx); }
 }
 
 void console_executar(console_sessao_t* sessao, const char* linha)
@@ -1344,7 +1467,7 @@ void console_executar(console_sessao_t* sessao, const char* linha)
   char buf[192];
   snprintf(buf, sizeof(buf), "%s", linha ? linha : "");
   // A sessao desta tarefa enquanto o comando roda. Sem vaga (nao acontece:
-  // sao duas sessoes), roda com a da serial.
+  // a serial e ate 3 Terminais), roda com a da serial.
   const TaskHandle_t eu = xTaskGetCurrentTaskHandle();
   int k = -1;
   if (sessao && sessao != &s_serial) {

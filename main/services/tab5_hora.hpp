@@ -33,6 +33,7 @@
 #include <stddef.h>
 #include <time.h>
 #include "esp_timer.h"
+#include "tab5_tempo.hpp"   // tab5_agora_ms
 struct tm;   // forward-declarado so para o ponteiro de tab5_hora_local() -
              // quem usa struct tm de verdade inclui <ctime> por conta propria.
 
@@ -97,11 +98,7 @@ void tab5_hora_local(uint32_t epoch_utc, struct tm* out);
 void tab5_hora_nome_do_dia(uint32_t epoch_utc, const char* prefixo, const char* sufixo,
                            char* out, size_t tam);
 
-// RELOGIO MONOTONO, em ms desde o boot - para medir intervalos, nunca para
-// mostrar hora. Um so para o sistema inteiro (eram oito copias locais, metade
-// pelo tick do FreeRTOS e metade pelo esp_timer). Da a volta em ~49 dias:
-// compare sempre por diferenca (agora - antes), nunca por maior/menor.
-static inline uint32_t tab5_agora_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+// RELOGIO MONOTONO (tab5_agora_ms): mora no HAL, em tab5_tempo.hpp.
 
 // SEGUNDOS DESDE A CHAMADA ANTERIOR, arredondados, para quem acumula tempo a
 // cada medida (bateria, ensaio de energia, cochilo do Wi-Fi). Em repouso o

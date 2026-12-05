@@ -114,7 +114,6 @@ static inline uint32_t fnv(const char* s, uint32_t h = TAB5_FNV1A_INICIO) { retu
 // ---------------------------------------------------------------------------
 // tab5_musica_nomes.cpp
 bool musica_utf8_por(char* out, size_t tam, size_t* k, uint32_t c);   // false = nao coube
-bool musica_utf8_valido(const char* s);
 
 // tab5_musica_decod.cpp
 bool     musica_arquivo_aberto(void);

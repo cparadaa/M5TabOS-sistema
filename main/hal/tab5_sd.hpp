@@ -23,18 +23,42 @@
 #include <stdio.h>
 #include "esp_err.h"
 
-// O CONTROLADOR SDMMC E DIVIDIDO: o cartao usa o slot 0 e o ESP32-C6 (Wi-Fi,
-// pelo esp_hosted) usa o slot 1 do MESMO controlador do P4. O IDF so serializa
-// as TRANSACOES; montar ou desmontar um slot (sdmmc_host_init, init_slot,
-// deinit_slot, card_init) mexe em clock, timeouts, contagem de slots, fila e
-// mutex do controlador sem trava nenhuma contra o outro slot. Duas montagens
-// ao mesmo tempo (o cartao e a volta do C6 dormindo) davam abort no driver
-// (2026-11-13). Quem monta ou desmonta QUALQUER slot segura esta trava:
-// o tab5_sd (cartao e pendrive), o tab5_wifi (subida do esp_hosted) e o
-// tab5_c6_sono (descida e volta do enlace). Nao e recursiva.
-// Ordem das travas: a do chamador (cartao, sono do C6) primeiro, esta depois.
-void tab5_sd_controlador_travar(void);
-void tab5_sd_controlador_soltar(void);
+// O controlador SDMMC e dividido com o C6: quem cuida dele e hal/tab5_sdmmc (ADR-002).
+// Este modulo so segura s_mutex/s_cru_mutex; a trava do gerente vem depois delas.
+
+// ---------------------------------------------------------------------------
+// MEDIDAS DO CARTAO (ADR-002, passo 0) - so diagnostico, nada muda
+// ---------------------------------------------------------------------------
+// As medidas sao de uma JANELA: do boot (ou do ultimo zerar) ate agora.
+// 'cartao medidas' mostra, 'cartao medidas zerar' comeca uma janela nova.
+// As do controlador por slot estao em hal/tab5_sdmmc.hpp.
+
+// As do cartao (montagens, velocidade).
+typedef struct {
+  uint32_t janela_ms;               // tamanho da janela
+  int      sd_khz;                  // a velocidade que a proxima montagem pede (s_sd_khz)
+  int      real_khz;                // a real da montagem de pe (0 = desmontado agora)
+  uint32_t montagens;               // montagens de verdade tentadas
+  uint32_t montagens_falhas;
+  uint32_t montagem_total_ms;       // soma (para a media)
+  uint32_t montagem_maior_ms;
+  uint32_t montagens_passageiras;   // falhas logo apos o controlador ser mexido (nao contam)
+  int      falhas_40;               // falhas seguidas em 40 MHz (2 mudam para 20 MHz)
+} tab5_sd_medidas_t;
+
+void tab5_sd_medidas(tab5_sd_medidas_t* out);   // bloqueia como montar(): fora da interface
+void tab5_sd_medidas_zerar(void);
+
+// OCIOSIDADE DO CARTAO (ADR-002 fase 2): depois que o ultimo usuario solta, o
+// cartao fica montado mais estes segundos antes de desmontar de verdade. Mais
+// tempo = menos montagens (cada uma ~65 ms e cache frio) e o LDO ligado mais
+// tempo. Quem guarda o valor e services/ajustes ("sd_ocioso"); o kernel aplica
+// no boot. Vale a partir da proxima vez que o prazo for armado.
+#define TAB5_SD_OCIOSO_MIN_S     5
+#define TAB5_SD_OCIOSO_MAX_S     240
+#define TAB5_SD_OCIOSO_PADRAO_S  30
+void     tab5_sd_ocioso_definir(uint32_t segundos);   // fora da faixa: encosta no limite
+uint32_t tab5_sd_ocioso_s(void);
 
 // Onde o cartao aparece no sistema de arquivos.
 #define TAB5_SD_RAIZ   "/sdcard"
@@ -144,6 +168,35 @@ bool tab5_sd_substituir(const char* app, const char* arquivo, const void* dados,
 // emprestado ao computador (ou o diario ainda por aplicar) RECUSA: apagar nao
 // vai para o diario. false = nao apagou.
 bool tab5_sd_apagar(const char* app, const char* arquivo);
+
+// TAMANHO em bytes de um arquivo da pasta do app, sem abri-lo. -1 = nao existe
+// (ou nao deu para medir: sem cartao, ou emprestado ao computador / diario por
+// aplicar - ai nao ha como saber). Bloqueia como as portas acima.
+long tab5_sd_tamanho_de(const char* app, const char* arquivo);
+
+// LISTA os arquivos (nao as pastas escondidas) da pasta do app: chama fn(nome,
+// ctx) para cada entrada, com o cartao montado e a trava presa. O callback NAO
+// pode chamar outras portas do tab5_sd (travaria): junte os nomes e use-os
+// depois. Devolve quantas entradas listou, ou -1 se nao deu (sem cartao,
+// emprestado, pasta inexistente). Bloqueia como as portas acima.
+int tab5_sd_listar(const char* app, void (*fn)(const char* nome, void* ctx), void* ctx);
+
+// Para arquivos FORA de apps/ (a Musica: playlists e capas na pasta de musica).
+// 'caminho' e ABSOLUTO e tem que comecar com TAB5_SD_RAIZ "/" (recusa "..",
+// e recusa o que estiver dentro de TAB5_SD_APPS - esses usam as portas por app).
+// As pastas que faltarem no caminho sao criadas. Troca atomica como tab5_sd_substituir.
+// Com o cartao EMPRESTADO ao computador (ou o diario ainda por aplicar) RECUSA (false):
+// nao vai para o diario - quem grava na raiz (a Musica) precisa do cartao para funcionar.
+// Bloqueia: worker, nunca a tarefa de interface.
+bool tab5_sd_substituir_caminho(const char* caminho, const void* dados, size_t n, uint8_t flags = 0);
+bool tab5_sd_apagar_caminho(const char* caminho);
+// LER um arquivo fora de apps/ gravado por tab5_sd_substituir_caminho: completa
+// antes uma troca interrompida por queda de energia (o ".tmp" sem o arquivo).
+// Cartao ja montado por quem chama. NULL = nao abriu. Mesmas regras de caminho.
+FILE* tab5_sd_abrir_caminho(const char* caminho, const char* modo);
+
+// Drive do FatFs do cartao montado, ou -1 (para hal/tab5_fat).
+int tab5_sd_drive(void);
 
 // Diagnostico: bytes esperando, linhas gravadas e perdidas desde o boot.
 void tab5_sd_anexos_estado(uint32_t* pendentes, uint32_t* gravadas, uint32_t* perdidas);

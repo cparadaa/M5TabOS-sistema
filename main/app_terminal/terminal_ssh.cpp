@@ -13,6 +13,7 @@
 #include "painel_web.hpp"
 #include "idioma.h"
 #include "tab5_ui.hpp"
+#include "kit.hpp"
 #include "tab5_tema.hpp"
 #include "tab5_tela.hpp"
 #include "tab5_teclado.hpp"
@@ -26,7 +27,7 @@
 
 #define DONO_WEB "Terminal"   // a parte do servidor web (o mesmo de tab5_terminal_web_ligar)
 
-static const int TOPO_A = 56;    // a linha de estado
+static const int TOPO_A = KIT_CABECALHO_A;   // a linha de estado (e a faixa da seta de voltar)
 static const int TECLAS_A = 56;  // a fileira de teclas extras
 static const int MX = 8;
 static const int MAX_COLS = 240, MAX_LINHAS = 80;
@@ -265,7 +266,7 @@ static void desenhar_topo(lgfx::LovyanGFX& d, const tab5_ssh_sessao_info_t& i)
   d.setTextDatum(middle_left);
   char t[128];
   if (s_pc) {
-    tab5_botao(d, s_a.x + 8, s_a.y + 6, 140, TOPO_A - 12, tr("< Voltar"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
+    kit_chevron_voltar(d, s_a.x + TEMA_MARGEM + 10, s_a.y + TOPO_A / 2, TEMA_DESTAQUE);
   } else {
     if (i.estado == TAB5_SSH_ABERTA) { snprintf(t, sizeof(t), "%s@%s  %dx%d", i.usuario, i.host, i.cols, i.linhas); }
     else                             { snprintf(t, sizeof(t), "%s@%s", i.usuario, i.host); }
@@ -345,7 +346,7 @@ void ssh_tela_tocar(int x, int y)
   tab5_ssh_sessao_info_t i;
   tab5_ssh_sessao_info(&i);
   if (y < TOPO_A) {
-    if (s_pc && x < 160) { s_pc = false; sistema_pedir_redesenho_completo(); return; }
+    if (s_pc && x < KIT_VOLTAR_L) { s_pc = false; sistema_pedir_redesenho_completo(); return; }
     if (x >= s_a.largura - BL - 8) { s_pc = !s_pc; tecvirt_fechar(&s_kb); sistema_pedir_redesenho_completo(); return; }
     if (!s_pc && x >= s_a.largura - 2 * BL - 16) {
       if (s_encerrar_ms && tab5_agora_ms() - s_encerrar_ms < 3000) { s_encerrar_ms = 0; tab5_ssh_sessao_fechar(); }

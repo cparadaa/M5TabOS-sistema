@@ -274,12 +274,14 @@ em Berry - o exemplo de um app de uso real.
 | `espnow.pronto()` | está no ar? |
 | `espnow.enviar(texto)` | difusão no canal (todos ouvem); `true` se entrou na fila |
 | `espnow.enviar_para(mac, texto)` | direto para um MAC (`"AA:BB:CC:DD:EE:01"`); `false` se o MAC é inválido |
-| `espnow.enviar_todos(texto [, mac])` | repete o envio nos canais 1 a 13 (difusão, ou direto se vier `mac`) e volta ao canal de antes. **O Wi-Fi cai por alguns segundos** e volta sozinho |
-| `espnow.n()`, `espnow.msg(i)` | quantas mensagens guardadas e a de índice `i` (0 = a mais antiga): `{"texto", "minha", "quando", "de", "envio", "espressif"}`. `envio` (as minhas): 1 saindo, 2 saiu pela antena, 3 falhou. `espressif`: chegou no formato do componente esp-now (senão, texto puro) |
+| `espnow.enviar_todos(texto [, mac])` | repete o envio nos canais 1 a 13 (difusão, ou direto se vier `mac`) e volta ao canal de antes. o Wi-Fi só cai se `visita_possivel()` for `false`; senão vai por visitas, sem soltar o roteador |
+| `espnow.n()`, `espnow.msg(i)` | quantas mensagens guardadas e a de índice `i` (0 = a mais antiga): `{"texto", "minha", "quando", "de", "envio", "espressif", "canal", "rssi"}` (`canal` e `rssi` das recebidas; 0 = não sabido). `envio` (as minhas): 1 saindo, 2 saiu pela antena, 3 falhou. `espressif`: chegou no formato do componente esp-now (senão, texto puro) |
 | `espnow.total()` | só sobe a cada mensagem - compare para saber se chegou algo |
 | `espnow.janela(sim)` | `true` com a conversa na tela (receptor ligado, o que chega não vira aviso na barra); `false` ao fechar |
 | `espnow.marcar_lidas()`, `espnow.nao_lidas()` | o contador de não lidas |
 | `espnow.canal()`, `espnow.canal_fixo()`, `espnow.fixar_canal(c)` | o canal em uso; o fixo (0 = segue o roteador); fixar (0, ou 1 a 13) |
+| `espnow.visita_possivel()`, `espnow.ronda()` | dá para escutar os outros canais sem soltar o Wi-Fi (conectado, C6 v4, sem canal fixo)? `ronda()` escuta os canais 1-13 agora e não bloqueia |
+| `espnow.pares()` | lista dos aparelhos ouvidos: `[{"mac", "canal", "rssi", "ms"}]` (`ms` = há quanto tempo; `canal` 0 = não sabido) |
 | `espnow.mac()`, `espnow.vistos()`, `espnow.ultimo()` | o meu MAC, quantos aparelhos já foram ouvidos, ms desde a última recebida (-1 = nada) |
 
 ## Módulo `mesh`

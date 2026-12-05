@@ -1,6 +1,7 @@
 #include "tab5_tela.hpp"
 
 #include "tab5_painel_dsi_interno.hpp"
+#include "driver/ledc.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -206,4 +207,10 @@ void tab5_tela_rolagem_custo(uint64_t* px, uint64_t* us)
 {
   if (px) { *px = s_rol_px; }
   if (us) { *us = s_rol_us; }
+}
+
+esp_err_t tab5_tela_pwm_hz(uint32_t hz)
+{
+  // Canal 7 do M5GFX no Tab5 -> timer (7 >> 1) & 3 = 3, modo lento.
+  return ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_3, hz);
 }

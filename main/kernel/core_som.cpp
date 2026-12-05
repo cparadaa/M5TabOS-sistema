@@ -6,6 +6,7 @@
 #include "tab5_mutex.hpp"
 #include "tab5_hora.hpp"
 #include "notificacao.h"
+#include "tab5_codec.hpp"
 #include <math.h>
 #include <string.h>
 #include "esp_heap_caps.h"
@@ -30,9 +31,8 @@ static const char *TAG = "core";
 // o canal I2S, uma vez aberto pelo primeiro tone()/playWav() da sessao, fica
 // ligado (e a trava de clock junto) para sempre, tocando som ou nao.
 //
-// Nao vale a pena remendar a biblioteca vendorizada: um patch se perde na
-// proxima atualizacao do componente. A correcao fica inteira do lado de ca,
-// pela API publica: se o alto-falante esta ligado (isRunning()) mas ocioso
+// A correcao fica do lado de ca, pela API publica (a copia propria do
+// M5Unified em components/ so mexe na pilha da spk_task, ver ORIGEM.txt): se o alto-falante esta ligado (isRunning()) mas ocioso
 // (!isPlaying()) por SPEAKER_OCIOSO_MS seguidos, chamamos M5.Speaker.end() -
 // que de fato deleta o canal I2S (i2s_del_channel), soltando a trava. O
 // proximo tone()/playWav() reabre sozinho: begin() ja e preguicoso por
@@ -78,18 +78,14 @@ uint32_t       s_speaker_ocioso_desde = 0;  // 0 = tocando ou desligado
 // primeiro uso - ver o aviso grande em ajustes.h/app_config.cpp) tanto
 // acordada quanto em repouso (o INA226 e o IMU ja fazem I2C em repouso, ver
 // vTaskInterface mais abaixo).
-// BIP COM O CODEC FRIO. Medido no aparelho: o primeiro bip depois de o
-// alto-falante ter sido desligado (SPEAKER_OCIOSO_MS) saia mudo, mesmo no
-// volume maximo; o segundo, dentro da janela de 4 s, tocava. O begin() liga o
-// ES8388 e o amplificador, mas o DAC so fica audivel depois da rampa
-// "click-free" do codec - um tom de 80-90 ms inteiro cabe dentro dela.
+// BIP COM O CODEC FRIO. O codec leva TAB5_CODEC_AQUECER_MS para ficar audivel
+// depois de ligado (o porque, medido, esta em hal/tab5_codec.hpp).
 //
 // Solucao sem bloquear a interface: com o codec frio, toca um bloco unico
 // "silencio + tom" (o silencio cobre o aquecimento). Fica em PSRAM e so e
 // alocado no primeiro uso. Dois blocos alternados, para um segundo pedido
 // poder trocar o som em curso sem reescrever o que o alto-falante esta lendo.
-// SOM_AQUECER_MS e o ajuste: se ainda perder o comeco, aumente.
-static const uint32_t SOM_AQUECER_MS = 180;
+static const uint32_t SOM_AQUECER_MS = TAB5_CODEC_AQUECER_MS;
 static const uint32_t SOM_FS         = 8000;   // tons ate ~2 kHz: sobra
 static const size_t   SOM_AMOSTRAS   = SOM_FS * 3 / 10;   // 300 ms
 static int16_t*       s_som_bloco[2] = {nullptr, nullptr};
@@ -113,7 +109,7 @@ static volatile bool s_som_reservado = false;   // o pendrive pediu os pinos
 static volatile bool s_som_parado    = false;   // a interface ja desligou o alto-falante
 // Dado pela interface quando o alto-falante parou: quem pediu ESPERA NELE, e
 // acorda no instante da confirmacao (era um laco perguntando a cada 10 ms -
-// o mesmo padrao que o kernel/parada.hpp aposentou nos servicos).
+// o mesmo padrao que o hal/parada.hpp aposentou nos servicos).
 SemaphoreHandle_t s_som_parou = nullptr;   // criado em sistema_iniciar
 
 // SOM EM FLUXO (ver app.h) - musica da parte de fundo de um app, no canal 0
@@ -143,16 +139,30 @@ static Trava s_som_trava;   // playRaw do fluxo x end()
 // spk_task com 43 ms: o engasgo ao sair e voltar ao app. Aqui:
 //   prioridade 6  acima da interface (4) e da Musica (5): ela so copia e mistura
 //   DMA 512 x 8   ~85 ms de folga (+~9 KB de RAM interna: DMA e pilha)
-// Antes de qualquer begin(), uma vez; o end()/begin() do vigia mantem a config.
+//   44100 Hz      a taxa dos MP3 (a maior parte da musica): passam amostra
+//                 por amostra. A spk_task reamostra por interpolacao linear,
+//                 sem filtro - subir 44,1 -> 48 kHz abafava os agudos. AAC e
+//                 video a 48 kHz descem com perda que quase nao se ouve.
+// CODEC PROPRIO: o volume mestre da biblioteca fica fixo em 255 e o volume do
+// usuario vai para o DAC do ES8388 (hal/tab5_codec), mantendo os 16 bits. Com
+// saida mono a biblioteca SOMA L+R: magnification 8 com mestre 255 da ganho
+// ~0,98 = media (L+R)/2, sem cortar. O callback liga o codec e so liga o
+// alto-falante se nao houver fone.
+// Depois do M5.begin() (que poe o callback padrao) e antes de qualquer
+// begin() do alto-falante, uma vez; o end()/begin() do vigia mantem a config.
 void som_configurar(void)
 {
   auto c = M5.Speaker.config();
+  c.sample_rate   = 44100;
   c.task_priority = 6;
   c.dma_buf_len   = 512;
   c.dma_buf_count = 8;
+  c.magnification = 8;
   M5.Speaker.config(c);
-  ESP_LOGI(TAG, "alto-falante: tarefa prio %u, DMA %u x %u (~%u ms de folga)",
-           (unsigned)c.task_priority, (unsigned)c.dma_buf_len, (unsigned)c.dma_buf_count,
+  M5.Speaker.setVolume(255);
+  M5.Speaker.setCallback(nullptr, tab5_codec_cb);
+  ESP_LOGI(TAG, "alto-falante: %lu Hz, tarefa prio %u, DMA %u x %u (~%u ms de folga)",
+           (unsigned long)c.sample_rate, (unsigned)c.task_priority, (unsigned)c.dma_buf_len, (unsigned)c.dma_buf_count,
            (unsigned)(c.dma_buf_len * c.dma_buf_count * 1000u / (c.sample_rate ? c.sample_rate : 48000u)));
 }
 
@@ -292,6 +302,8 @@ void sistema_beep(float hz, uint32_t ms)
 
 void atualizar_beep_e_ociosidade_do_som(uint32_t t)
 {
+  tab5_codec_vigiar(t);   // volume no DAC e fone (a interface e quem fala I2C)
+
   if (notif_houve_novidade_sonora()) {
     sistema_beep(1568.0f, 90);   // Sol5 - curto e agudo, "notificacao", nao "confirmacao"
   }

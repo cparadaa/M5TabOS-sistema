@@ -32,7 +32,7 @@
 // lista), o despacho e o registro do app. O resto foi para app_config_*.cpp; o
 // que as partes compartilham esta em app_config_interno.hpp:
 //   app_config_icones.cpp   icones da lista e o icone do app na tela inicial
-//   app_config_rede.cpp     paginas Wi-Fi, Bluetooth, ESP-NOW, Meshtastic e MQTT
+//   app_config_rede.cpp     paginas Wi-Fi, Bluetooth, ESP-NOW
 //   app_config_paginas.cpp  paginas Data e hora, Acesso pelo PC, Idioma, Tela, Teclado, Grove, Sobre e USB
 
 #include "tab5_hora.hpp"
@@ -41,11 +41,8 @@
 #include "ajustes.h"
 #include "idioma.h"
 #include "tab5_wifi.hpp"
-#include "tab5_mesh_mqtt.hpp"
 #include "tab5_ble.hpp"
 #include "tab5_espnow.hpp"
-#include "tab5_mesh.hpp"
-#include "tab5_mesh_ble.hpp"
 #include "tab5_teclado.hpp"
 #include "tab5_grove.hpp"
 #include "tab5_tela.hpp"
@@ -65,7 +62,6 @@
 // ---------------------------------------------------------------------------
 // MEDIDAS
 // ---------------------------------------------------------------------------
-static const int PM_L     = 88;       // largura dos botoes - e +
 static const int TRILHO_A  = 12;       // espessura do trilho
 static const int BOTAO_R   = 16;       // raio da bolinha do deslizante (32 px)
 static const int TOQUE_EXTRA = 16;     // folga de toque alem das pontas do trilho (na altura vale a linha toda)
@@ -80,25 +76,23 @@ static const int LADO_L      = 400;   // a lista, a esquerda
 static const int PAG_X       = LADO_L + 1;   // onde a pagina comeca (deitado)
 
 // Paginas
-static const int VOLTAR_L = 200, VOLTAR_A = 64;
+static const int VOLTAR_L = KIT_VOLTAR_L, VOLTAR_A = KIT_VOLTAR_A;
 
 // ---------------------------------------------------------------------------
 // AS PAGINAS - a lista de baixo sai daqui
 // ---------------------------------------------------------------------------
 typedef enum {
   PAG_INICIO = -1,
-  PAG_WIFI = 0, PAG_BLUETOOTH, PAG_ESPNOW, PAG_MESH, PAG_MQTT, PAG_TELA, PAG_ENERGIA, PAG_HORA, PAG_IDIOMA, PAG_TECLADO, PAG_GROVE, PAG_USB, PAG_PC, PAG_SOBRE,
+  PAG_WIFI = 0, PAG_BLUETOOTH, PAG_ESPNOW, PAG_TELA, PAG_ENERGIA, PAG_HORA, PAG_IDIOMA, PAG_TECLADO, PAG_GROVE, PAG_USB, PAG_PC, PAG_SOBRE,
   PAG_N
 } pagina_t;
 
 typedef void (*icone_fn)(lgfx::LovyanGFX& d, int x, int y, int l);
 typedef void (*estado_fn)(char* out, size_t tam);
 static void est_energia(char*, size_t);
-static void est_mesh(char*, size_t);
 static void est_tela(char*, size_t);
 static void est_usb(char*, size_t);
 static void est_sobre(char*, size_t);
-static void est_mqtt(char*, size_t);
 static void est_hora(char*, size_t);
 static void est_idioma(char*, size_t);
 static void est_pc(char*, size_t);
@@ -123,8 +117,6 @@ static const pagina_def_t PAGINAS[] = {
   { N_("Wi-Fi"),          ic_wifi,    est_wifi,    pag_wifi,    toque_wifi   },
   { N_("Bluetooth"),      ic_bt,      est_bt,      pag_bt,      toque_bt     },
   { N_("ESP-NOW"),        ic_espnow,  est_espnow,  pag_espnow,  toque_espnow },
-  { N_("Meshtastic"),     ic_mesh,    est_mesh,    pag_mesh,    toque_mesh   },
-  { N_("Malha pela internet"), ic_nuvem, est_mqtt, pag_mqtt,    toque_mqtt   },
   { N_("Tela"),           ic_tela,    est_tela,    pag_tela,    toque_tela   },
   { N_("Energia"),        ic_energia, est_energia, nullptr,     nullptr      },   // abre o app Energia (fora da home)
   { N_("Data e hora"),    ic_hora,    est_hora,    pag_hora,    toque_hora   },
@@ -152,8 +144,6 @@ static constexpr linha_t LINHAS[] = {
   { L_PAGINA,     PAG_WIFI,      nullptr          },
   { L_PAGINA,     PAG_BLUETOOTH, nullptr          },
   { L_PAGINA,     PAG_ESPNOW,    nullptr          },
-  { L_PAGINA,     PAG_MESH,      nullptr          },
-  { L_PAGINA,     PAG_MQTT,      nullptr          },
   { L_GRUPO,      0,             N_("TELA E SOM") },
   { L_DESLIZANTE, 0,             N_("Brilho")     },
   { L_DESLIZANTE, 1,             N_("Volume")     },
@@ -204,16 +194,13 @@ static lista_t   s_lista;
 static char      s_sub[PAG_N][48];     // a linha de estado de cada PAGINA, como desenhada
 static int       s_ub = -1, s_uv = -1; // brilho/volume desenhados (para perceber mudanca vinda de fora)
 char      s_assin[512];         // "assinatura" da pagina aberta: mudou, redesenha
-char      s_aviso[96];          // recado curto numa pagina ("escolhido para o Mesh")
+char      s_aviso[96];          // recado curto numa pagina ("Nenhum aparelho visto ainda")
 
 // Bluetooth: a lista de aparelhos vistos
 lista_t   s_l_bt;
 uint32_t  s_bt_ver = 0;
 
-// Meshtastic: o editor de PIN
-bool  s_pin_editando = false;
-// O teclado virtual do sistema - um so, para a senha do Wi-Fi e o PIN (nunca
-// abertos ao mesmo tempo: trocar de pagina fecha).
+// O teclado virtual do sistema, para a senha do Wi-Fi (trocar de pagina fecha).
 tecvirt_t s_cfg_kb;
 
 static void abrir_pagina(int p);
@@ -231,9 +218,12 @@ int       s_fim = 0;
 // pagina e fixa e a lista rola por dentro; deitado a PAGINA rola inteira (a
 // coluna e baixa demais para botoes e lista juntos), entao a lista entra com
 // a altura de todos os itens e conta no fim da pagina.
+// A lista das paginas (redes Wi-Fi, aparelhos Bluetooth) tem a altura INTEIRA
+// dela e quem rola e a pagina (s_rol_pag), em pe e deitado. Antes, em pe, a
+// lista ficava com a sobra do fim da tela e rolava por dentro: na pagina do
+// Wi-Fi sobrava uma caixinha de ~1 rede, que mal dava para arrastar (19/11).
 area_t janela_da_lista(const area_t& a, int y0, int n, int item_a)
 {
-  if (!deitado(sistema_area())) { return { a.x, a.y + y0, a.largura, a.altura - y0 }; }
   const int h = n > 0 ? n * item_a : item_a;
   fim(a.y + y0 + h);
   return { a.x, a.y + y0, a.largura, h };
@@ -251,84 +241,21 @@ area_t area_pagina(void)
 // TEXTO E BOTOES
 // ---------------------------------------------------------------------------
 
-// Paragrafo quebrado na largura - o mesmo quebrador dos baloes de conversa.
-int paragrafo(lgfx::LovyanGFX& d, int x, int y, int largura, const char* s)
-{
-  d.setFont(tab5_fonte_suave(false, 24));
-  d.setTextSize(1);
-  char linhas[6][CONVERSA_LINHA_BYTES];
-  const int n = conversa_quebrar_linhas(d, s, largura, linhas, 6);
-  d.setTextDatum(top_left);
-  d.setTextColor(cor_sub(d), TEMA_FUNDO);
-  for (int k = 0; k < n; ++k) { d.drawString(linhas[k], x, y + k * 32); }
-  tab5_fonte_corpo(d);
-  fim(y + n * 32);
-  return y + n * 32;
-}
-
-
-// Chevron ">" desenhado (a fonte teria outro peso a cada tamanho).
-void chevron(lgfx::LovyanGFX& d, int cx, int cy, uint16_t cor)
-{
-  for (int k = 0; k < 3; ++k) {
-    d.drawLine(cx - 6 + k, cy - 12, cx + 6 + k, cy, cor);
-    d.drawLine(cx + 6 + k, cy, cx - 6 + k, cy + 12, cor);
-  }
-}
-
-// Cabecalho de pagina: VOLTAR e o titulo.
+// Cabecalho de pagina: o "<" azul e o titulo ao lado, sem caixa nem linha -
+// o mesmo ar da lista principal. O toque de voltar (ao_tocar) e o retangulo
+// VOLTAR_L x VOLTAR_A no canto: pega o "<" e o comeco do titulo.
 static void cabecalho(lgfx::LovyanGFX& d, const area_t& a, const char* titulo)
 {
-  // Deitado a lista esta sempre a esquerda: sem VOLTAR, so o titulo.
+  // Deitado a lista esta sempre a esquerda: sem voltar, so o titulo.
   const bool voltar = !deitado(sistema_area());
-  if (voltar) { tab5_botao(d, a.x + 16, a.y + 16, VOLTAR_L, VOLTAR_A, tr("< VOLTAR"), TEMA_DESTAQUE); }
+  const int cy = a.y + 16 + VOLTAR_A / 2;
+  if (voltar) { kit_chevron_voltar(d, a.x + MARGEM + 10, cy, TEMA_DESTAQUE); }
   tab5_titulo(d, TEMA_LETRA_TITULO);
   d.setTextDatum(middle_left);
   d.setTextColor(TEMA_TEXTO, TEMA_FUNDO);
-  d.drawString(titulo, a.x + (voltar ? 16 + VOLTAR_L + 28 : MARGEM), a.y + 16 + VOLTAR_A / 2);
+  d.drawString(titulo, a.x + (voltar ? MARGEM + 44 : MARGEM), cy);
   d.setTextDatum(top_left);
   tab5_fonte_corpo(d);
-  d.drawFastHLine(a.x, a.y + CONTEUDO_Y - 16, a.largura, cor_linha(d));
-}
-
-// Linha de informacao: rotulo pequeno em cima, valor embaixo. 76 px.
-int info(lgfx::LovyanGFX& d, const area_t& a, int y, const char* rotulo,
-         const char* valor, uint16_t cor)
-{
-  tab5_escrever(d, rotulo, a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  tab5_escrever(d, valor, a.x + MARGEM, a.y + y + 28, 32, false, cor, TEMA_FUNDO);
-  fim(a.y + y + 84);
-  return y + 84;
-}
-
-// Botao da largura da pagina.
-int botao_largo(lgfx::LovyanGFX& d, const area_t& a, int y, const char* txt, uint16_t cor)
-{
-  tab5_botao(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM, BTN_A, txt, cor);
-  fim(a.y + y + BTN_A);
-  return y + BTN_A + 20;
-}
-
-// Par - / valor / + (tempo de tela, relogio, canal).
-static const int PM_VALOR_L = 260;
-void menos_mais(lgfx::LovyanGFX& d, const area_t& a, int y, const char* valor)
-{
-  const int x = a.x + MARGEM;
-  tab5_botao(d, x, a.y + y, PM_L + 40, BTN_A, "-", TEMA_ALERTA);
-  tab5_escrever(d, valor, x + PM_L + 40 + PM_VALOR_L / 2 + 20, a.y + y + BTN_A / 2, 34, true, TEMA_TEXTO, TEMA_FUNDO, middle_center);
-  tab5_botao(d, x + PM_L + 40 + PM_VALOR_L + 40, a.y + y, PM_L + 40, BTN_A, "+", TEMA_SUCESSO);
-  fim(a.y + y + BTN_A);
-}
-int menos_mais_toque(int tx, int ty, int y)
-{
-  if (tab5_dentro(tx, ty, MARGEM, y, PM_L + 40, BTN_A)) { return -1; }
-  if (tab5_dentro(tx, ty, MARGEM + PM_L + 40 + PM_VALOR_L + 40, y, PM_L + 40, BTN_A)) { return +1; }
-  return 0;
-}
-
-static void est_mqtt(char* o, size_t t)
-{
-  snprintf(o, t, "%s", mesh_mqtt_servidor_nome(ajustes_mqtt_servidor()));
 }
 
 void fuso_texto(int16_t m, char* o, size_t t)
@@ -388,16 +315,6 @@ void est_espnow(char* o, size_t t)
   const uint8_t f = tab5_espnow_canal_fixo();
   if (f) { snprintf(o, t, tr("Canal fixo %u (sem roteador)"), (unsigned)f); }
   else   { snprintf(o, t, tr("Canal do roteador (%u)"), (unsigned)tab5_espnow_canal()); }
-}
-
-static const char* nome_via_mesh(uint8_t via)
-{
-  return via == AJUSTES_MESH_BLUETOOTH ? tr("Bluetooth") : via == AJUSTES_MESH_INTERNET ? tr("Internet") : tr("Cabo Grove");
-}
-
-static void est_mesh(char* o, size_t t)
-{
-  snprintf(o, t, "%s - %s", nome_via_mesh(ajustes_mesh_via()), tr(tab5_mesh_enlace_descricao()));
 }
 
 static void est_tela(char* o, size_t t)
@@ -545,7 +462,7 @@ static void linha_pagina(lgfx::LovyanGFX& d, int i, int x0, int y, int largura)
     // chevron, a marca do item aberto.
     d.fillRect(cx0, y + 12, 6, ITEM_A - 24, p == s_pag ? TEMA_DESTAQUE : cor_cartao);
   } else {
-    chevron(d, x0 + largura - MARGEM - 12, y + ITEM_A / 2, TEMA_TEXTO_3);
+    kit_chevron(d, x0 + largura - MARGEM - 12, y + ITEM_A / 2, TEMA_TEXTO_3);
   }
   // Divisoria entre linhas do MESMO cartao (nao depois da ultima).
   if (!fecha_cartao(i)) { d.drawFastHLine(tx, y + ITEM_A - 1, cx0 + cl - tx, TEMA_LINHA); }
@@ -675,6 +592,7 @@ static void desenhar_inicio(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 void conteudo_limpo(lgfx::LovyanGFX& d, const area_t& a)
 {
   tab5_tela_limpar(a.x, a.y + CONTEUDO_Y, a.largura, a.altura - CONTEUDO_Y, TEMA_FUNDO);
+  kit_comecar();   // a pagina vai ser desenhada de novo: os alvos de toque tambem
 }
 
 // ---------------------------------------------------------------------------
@@ -683,14 +601,10 @@ void conteudo_limpo(lgfx::LovyanGFX& d, const area_t& a)
 static void abrir_pagina(int p)
 {
   if (p == PAG_ENERGIA) { sistema_abrir_app("Energia"); return; }   // um app, nao uma pagina
-  if (s_pin_editando) { s_pin_editando = false; tecvirt_fechar(&s_cfg_kb); }
   s_pag = p;
   s_assin[0] = 0;
   s_aviso[0] = 0;
   if (s_wf_senha) { s_wf_senha = false; memset(s_wf_txt, 0, sizeof(s_wf_txt)); tecvirt_fechar(&s_cfg_kb); }
-  if (s_mq_campo >= 0) { s_mq_campo = -1; memset(s_mq_txt, 0, sizeof(s_mq_txt)); tecvirt_fechar(&s_cfg_kb); }
-  s_mq_ed = false;
-  memset(&s_mq_p, 0, sizeof(s_mq_p));
   if (p == PAG_WIFI) {
     lista_definir(&s_l_wifi, ROLAGEM_INICIO, 0, wf_item_altura, wf_item_desenhar, nullptr);
     s_wf_ver = 0;
@@ -729,11 +643,60 @@ static bool ao_abrir(void)
 
 static void ao_fechar(void)
 {
-  if (s_mq_campo >= 0) { s_mq_campo = -1; memset(s_mq_txt, 0, sizeof(s_mq_txt)); tecvirt_fechar(&s_cfg_kb); }
-  memset(&s_mq_p, 0, sizeof(s_mq_p));   // a senha digitada nao fica na RAM
-  if (s_pin_editando) { s_pin_editando = false; tecvirt_fechar(&s_cfg_kb); }
   if (s_wf_senha) { s_wf_senha = false; memset(s_wf_txt, 0, sizeof(s_wf_txt)); tecvirt_fechar(&s_cfg_kb); }
 }
+
+// A PAGINA ROLANDO, em 'dir' (deitado: a coluna da direita; em pe: a area
+// inteira). O titulo, os cartoes e as listas rolam juntos (s_rol_pag).
+static void desenhar_pagina(lgfx::LovyanGFX& d, const area_t& dir, bool tudo)
+{
+  // TECLADO ABERTO (senha do Wi-Fi): o campo e o teclado sao posicionados
+  // pelo topo da pagina - com ela rolada, sairiam do lugar. Volta ao topo.
+  if (tecvirt_aberto(&s_cfg_kb) && s_rol_pag.atual != 0) {
+    rolagem_zerar(&s_rol_pag);
+    tudo = true;
+  }
+  // Rolou desde a ultima passada: desloca os pixels que ja estao certos e
+  // pinta so a faixa exposta (o mesmo do kernel); sem como deslocar, tudo.
+  const area_t* recorte = &dir;
+  rolagem_passada_t rp = {};
+  bool completa = tudo;
+  if (!tudo && rolagem_pendente(&s_rol_pag)) {
+    rp = rolagem_deslocar(&s_rol_pag, dir, TEMA_FUNDO);
+    if (rp.deslocou) { recorte = &rp.exposta; }
+    else             { tab5_tela_limpar(dir.x, dir.y, dir.largura, dir.altura, TEMA_FUNDO); }
+    completa = true;
+  }
+  area_t pa = dir;
+  pa.y -= s_rol_pag.atual;
+  // Com teclado a pagina nao rola e tem a altura da tela: o teclado e posto no
+  // pe dela (tecvirt_posicionar) - com a altura da pagina longa, sairia da tela.
+  if (s_pag_h > pa.altura && !tecvirt_aberto(&s_cfg_kb)) { pa.altura = s_pag_h; }
+  // Devolve o recorte que achou (o do kernel: a area do app), em vez de
+  // apaga-lo - o resto deste desenho continua sem poder pintar as barras.
+  int32_t cx, cy, cl, ca;
+  d.getClipRect(&cx, &cy, &cl, &ca);
+  d.setClipRect(recorte->x, recorte->y, recorte->largura, recorte->altura);
+  s_fim = 0;
+  kit_altura_zerar();   // o kit mede o proprio fim; zerado junto com s_fim
+  if (completa) { cabecalho(d, pa, tr(PAGINAS[s_pag].nome)); }
+  if (PAGINAS[s_pag].desenhar) { PAGINAS[s_pag].desenhar(d, pa, completa); }
+  d.setClipRect(cx, cy, cl, ca);
+  fim(kit_altura_usada());   // o que as pecas do kit desenharam conta no fim da pagina
+  // A altura sai do que a pagina desenhou numa passada inteira (as de lista
+  // contam a lista inteira - ver janela_da_lista).
+  if (tudo && s_fim > 0) {
+    const int h = s_fim - pa.y + 32;
+    if (h != s_pag_h) {
+      s_pag_h = h;
+      if (rolagem_limite(&s_rol_pag, h, dir.altura)) { sistema_pedir_redesenho_completo(); }
+    }
+  }
+  // A BARRINHA, como a das listas (o deslocamento a arrastou junto: refaz).
+  if (completa) { rolagem_barra(d, &s_rol_pag, dir, TEMA_FUNDO); }
+  rolagem_sincronizar(&s_rol_pag);
+}
+
 
 // DEITADO: a lista a esquerda e a pagina ao lado, rolando.
 static void desenhar_deitado(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
@@ -749,7 +712,6 @@ static void desenhar_deitado(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   const area_t janela = { a.x, dir.y, LADO_L, dir.altura };
   lista_desenhar(&s_lista, d, janela, TEMA_FUNDO, tudo);
 
-  // ---- a pagina ----
   if (s_pag == PAG_INICIO) {
     if (tudo) {
       tab5_escrever(d, tr("Escolha uma opção"), dir.x + dir.largura / 2, dir.y + dir.altura / 2, 28, false,
@@ -757,56 +719,18 @@ static void desenhar_deitado(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
     }
     return;
   }
-  // Rolou desde a ultima passada: desloca os pixels que ja estao certos e
-  // pinta so a faixa exposta (o mesmo do kernel); sem como deslocar, tudo.
-  const area_t* recorte = &dir;
-  rolagem_passada_t rp = {};
-  bool completa = tudo;
-  if (!tudo && rolagem_pendente(&s_rol_pag)) {
-    rp = rolagem_deslocar(&s_rol_pag, dir, TEMA_FUNDO);
-    if (rp.deslocou) { recorte = &rp.exposta; }
-    else             { tab5_tela_limpar(dir.x, dir.y, dir.largura, dir.altura, TEMA_FUNDO); }
-    completa = true;
-  }
-  area_t pa = dir;
-  pa.y -= s_rol_pag.atual;
-  if (s_pag_h > pa.altura) { pa.altura = s_pag_h; }
-  // Devolve o recorte que achou (o do kernel: a area do app), em vez de
-  // apaga-lo - o resto deste desenho continua sem poder pintar as barras.
-  int32_t cx, cy, cl, ca;
-  d.getClipRect(&cx, &cy, &cl, &ca);
-  d.setClipRect(recorte->x, recorte->y, recorte->largura, recorte->altura);
-  s_fim = 0;
-  if (completa) { cabecalho(d, pa, tr(PAGINAS[s_pag].nome)); }
-  if (PAGINAS[s_pag].desenhar) { PAGINAS[s_pag].desenhar(d, pa, completa); }
-  d.setClipRect(cx, cy, cl, ca);
-  // A altura sai do que a pagina desenhou numa passada inteira (as de lista
-  // contam a lista inteira - ver janela_da_lista).
-  if (tudo && s_fim > 0) {
-    const int h = s_fim - pa.y + 32;
-    if (h != s_pag_h) {
-      s_pag_h = h;
-      if (rolagem_limite(&s_rol_pag, h, dir.altura)) { sistema_pedir_redesenho_completo(); }
-    }
-  }
-  // A BARRINHA, como a das listas (o deslocamento a arrastou junto: refaz).
-  if (completa) { rolagem_barra(d, &s_rol_pag, dir, TEMA_FUNDO); }
-  rolagem_sincronizar(&s_rol_pag);
+  desenhar_pagina(d, dir, tudo);
 }
 
 static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
 {
-  // O NO PEDIU O PIN: em qualquer pagina de Ajustes, vai para a do
-  // Meshtastic, que abre o teclado (o pareamento espera ~30 s).
-  if (mesh_ble_esperando_pin() && s_pag != PAG_MESH) { abrir_pagina(PAG_MESH); }
   pintura_iniciar(&s_cfg_p);
   const bool tudo = pintura_completa(&s_cfg_p);
   if (deitado(a)) { desenhar_deitado(d, a, tudo); return; }
   s_dx_pag = 0;
   s_dy_pag = 0;
   if (s_pag == PAG_INICIO) { desenhar_inicio(d, a, tudo); return; }
-  if (tudo) { cabecalho(d, a, tr(PAGINAS[s_pag].nome)); }
-  if (PAGINAS[s_pag].desenhar) { PAGINAS[s_pag].desenhar(d, a, tudo); }
+  desenhar_pagina(d, a, tudo);
 }
 
 static void ao_tocar(int tx, int ty)
@@ -831,20 +755,20 @@ static void ao_tocar(int tx, int ty)
     if (i >= 0 && i < LINHAS_N && LINHAS[i].tipo == L_PAGINA) { abrir_pagina(LINHAS[i].valor); }
     return;
   }
-  if (!s_pin_editando && !s_wf_senha && s_mq_campo < 0 && tab5_dentro(tx, ty, 16, 16, VOLTAR_L, VOLTAR_A)) { abrir_pagina(PAG_INICIO); return; }
-  if (PAGINAS[s_pag].tocar) { PAGINAS[s_pag].tocar(tx, ty); }
+  if (rolagem_foi_arraste(&s_rol_pag)) { return; }   // fim de arraste nao e clique
+  const int py = ty + s_rol_pag.atual;                // na pagina rolada
+  if (!s_wf_senha && tab5_dentro(tx, py, 16, 16, VOLTAR_L, VOLTAR_A)) { abrir_pagina(PAG_INICIO); return; }
+  if (PAGINAS[s_pag].tocar) { PAGINAS[s_pag].tocar(tx, py); }
 }
 
 static void ao_tocar_nivel(int x, int y, bool pressionado)
 {
-  // Teclado aberto (senha do Wi-Fi ou PIN): os dedos sao dele.
+  // Teclado aberto (senha do Wi-Fi): os dedos sao dele.
   if (tecvirt_aberto(&s_cfg_kb)) {
     int acoes[8];
     const int n = tecvirt_nivel(&s_cfg_kb, acoes, 8);
     for (int i = 0; i < n && tecvirt_aberto(&s_cfg_kb); ++i) {
-      if (s_wf_senha)          { wf_tecla(acoes[i]); }
-      else if (s_pin_editando) { pin_tecla(acoes[i]); }
-      else if (s_mq_campo >= 0) { mq_tecla(acoes[i]); }
+      if (s_wf_senha) { wf_tecla(acoes[i]); }
     }
     return;
   }
@@ -875,17 +799,13 @@ static void ao_tocar_nivel(int x, int y, bool pressionado)
   }
   if (s_pag == PAG_INICIO) {
     if (lista_arrastar(&s_lista, x, y, pressionado)) { sistema_pedir_redesenho(); }
-  } else if (s_pag == PAG_BLUETOOTH) {
-    if (lista_arrastar(&s_l_bt, x, y, pressionado)) { sistema_pedir_redesenho(); }
-  } else if (s_pag == PAG_WIFI && !s_wf_senha) {
-    if (lista_arrastar(&s_l_wifi, x, y, pressionado)) { sistema_pedir_redesenho(); }
+  } else if (rolagem_arrastar(&s_rol_pag, y, pressionado)) {
+    sistema_pedir_redesenho();
   }
 }
 
 static void ao_teclar(const char* txt, uint8_t codigo, uint8_t)
 {
-  if (s_pag == PAG_MESH) { teclar_mesh(txt, codigo); }
-  if (s_pag == PAG_MQTT) { teclar_mqtt(txt, codigo); }
   if (s_pag == PAG_WIFI) { teclar_wifi(txt, codigo); }
 }
 

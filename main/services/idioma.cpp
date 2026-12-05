@@ -2,6 +2,7 @@
 #include "ajustes.h"
 #include "tab5_sd.hpp"
 #include "tab5_arquivos.hpp"
+#include "tab5_volumes.hpp"   // tab5_volume_ler_tudo
 
 #include <cstdio>
 #include <cstdlib>
@@ -126,17 +127,15 @@ static void entrar(const char* po, size_t tam, const char* de_onde)
   ESP_LOGI(TAG, "%s (%s): %d frases, de %s", l.nome, l.codigo, l.n, de_onde);
 }
 
-static void ler_arquivo(const tab5_arq_item_t* it)
+static void ler_arquivo(const char* pasta, const tab5_arq_item_t* it)
 {
-  if (it->tipo == TAB5_ARQ_PASTA || it->bytes == 0 || it->bytes > 512 * 1024) { return; }
-  const size_t n = (size_t)it->bytes;
-  char* buf = (char*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
-  FILE* f = buf ? tab5_sd_abrir(IDIOMAS_PASTA, it->nome, "r") : nullptr;
-  if (f) {
-    const size_t lidos = fread(buf, 1, n, f);
-    fclose(f);
-    entrar(buf, lidos, it->nome);
-  }
+  if (it->tipo == TAB5_ARQ_PASTA) { return; }
+  char caminho[160];
+  snprintf(caminho, sizeof(caminho), "%s/%s", pasta, it->nome);
+  size_t lidos = 0;
+  char* buf = (char*)tab5_volume_ler_tudo(caminho, 512 * 1024, &lidos);   // vazio ou maior que 512 KB = nullptr
+  if (!buf) { return; }
+  entrar(buf, lidos, it->nome);
   heap_caps_free(buf);   // carregar() copiou
 }
 
@@ -147,7 +146,7 @@ void idioma_iniciar(void)
   if (tab5_sd_pasta_caminho(IDIOMAS_PASTA, pasta, sizeof(pasta))) {
     tab5_arq_item_t itens[LINGUAS_MAX];
     const int n = tab5_arq_listar(pasta, itens, LINGUAS_MAX, nullptr, TAB5_ARQ_ORDEM_NOME, ".po");
-    for (int i = 0; i < n; ++i) { ler_arquivo(&itens[i]); }
+    for (int i = 0; i < n; ++i) { ler_arquivo(pasta, &itens[i]); }
   }
   const char* escolhido = ajustes_idioma();
   for (int i = 0; i < s_n; ++i) { if (!strcmp(s_l[i].codigo, escolhido)) { s_atual = i; } }

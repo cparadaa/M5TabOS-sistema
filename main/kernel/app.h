@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include "tab5_power.hpp"
 #include "tab5_sd.hpp"
+#include "tab5_teclado.hpp"   // tab5_tecla_t (sistema_tecla_remota)
 #include "fundo.h"      // parte de fundo de um app (trabalho que sobrevive a janela)
 #include "recursos.h"   // o que cada um usa: o sistema decide a suspensao
 
@@ -175,6 +176,8 @@ typedef struct {
   // painel de pe).
   // ao_retomar(): chamado DEPOIS do painel ja estar remontado - religue
   // aqui o que foi solto.
+  // Quem avisa e o gerente de energia (kernel/energia, avisos VAI_DORMIR e
+  // ACORDOU): ver docs/ADR-004-gerente-energia.md.
   //
   // Os dois sao OPCIONAIS (nullptr = nada a fazer, o caso comum). Rodam na
   // tarefa de interface, a mesma de ao_abrir/ao_fechar - seguro chamar
@@ -378,6 +381,22 @@ void sistema_som_fluxo_fechar(void);
 // evento na queue, nunca bloqueia, seguro de qualquer tarefa.
 void sistema_acordar_interface(void);
 
+// GANCHO DA VOLTA DA INTERFACE - um servico pede "me chame a cada volta ACORDADA
+// da interface" (nao ha nada de app ou de Berry aqui: o kernel so chama).
+// 'fn(t)' recebe o relogio da volta (tab5_agora_ms) e RODA NA TAREFA DA
+// INTERFACE, num ponto seguro do laco (fora do desenho do compositor). Pode
+// chamar o motor Berry (pedir/berry_rodar): isso bloqueia a interface enquanto
+// o script roda, como ja acontece com o app Berry da janela - e por isso o
+// texto que fn desenhar fica serializado com o da interface.
+// Em REPOUSO (tela apagada) nao chama. Como a volta dorme ate o proximo prazo,
+// quem precisa de hora certa acorda a interface (sistema_acordar_interface).
+// Ha 2 vagas. registrar: false = sem vaga (ou ja registrada: nada muda).
+// tirar: depois dele fn nao e chamada de novo, mas uma chamada em curso pode
+// ainda estar terminando - quem libera algo que fn usa trava por conta propria.
+// De qualquer tarefa.
+bool sistema_volta_registrar(void (*fn)(uint32_t t));
+void sistema_volta_tirar(void (*fn)(uint32_t t));
+
 // ---------------------------------------------------------------------------
 // CONTRATO DE ECONOMIA - o software acompanha o hardware no repouso
 // ---------------------------------------------------------------------------
@@ -407,6 +426,7 @@ static inline uint32_t sistema_ritmo_ms(uint32_t acordado_ms, uint32_t repouso_m
 #define ECONOMIA_SEGURA_RECURSOS (1u << 2)   // algum recurso em uso proibe o sono leve (kernel/recursos)
 void     sistema_economia_segurar(uint32_t quem, bool sim);
 uint32_t sistema_economia_seguros(void);   // os bits de quem segura agora (0 = ninguem)
+uint32_t sistema_acordado_bits(void);      // os bits SISTEMA_ACORDADO_* pedidos agora (so leitura, para o console)
 
 // ---------------------------------------------------------------------------
 // AVISOS - o servico diz o que mudou, o app interessado e redesenhado na hora
@@ -425,6 +445,7 @@ uint32_t sistema_economia_seguros(void);   // os bits de quem segura agora (0 = 
 #define AVISO_WEB         (1u << 9)   // o servidor web ligou, desligou ou atendeu um pedido - services/tab5_web
 #define AVISO_SSH         (1u << 10)  // a sessao SSH compartilhada mudou (estado ou tela) - services/tab5_ssh
 #define AVISO_VIDEO       (1u << 11)  // quadro novo, pausa, fim ou erro do video - services/tab5_video
+#define AVISO_MEMORIA     (1u << 12)  // pouca memoria: solte caches - kernel/fundo (supervisor)
 void sistema_avisar(uint32_t avisos);
 
 // Para quando a tela inteira muda de conteudo (virar pagina, trocar de nivel):
@@ -601,6 +622,15 @@ void sistema_simular_toque(int x, int y);
 // fecha ou rola a central, troca a pagina da home.
 void sistema_simular_gesto(int x0, int y0, int x1, int y1);
 void sistema_simular_abrir(const app_t* app);
+// DEDO REMOTO (o navegador): vira um dedo na tela, em x,y de TELA. O sistema o
+// trata igual ao real - clique, rolagem, toque por nivel, gestos, apps C e
+// Berry. Pode ser chamada de qualquer tarefa; acorda a tela. Com o dedo real
+// na tela o remoto e ignorado. Pressionado sem atualizar por 1 s, solta sozinho
+// (reenvie a posicao enquanto segurar).
+void sistema_dedo_remoto(int x, int y, bool pressionado);
+// TECLA REMOTA (o teclado do PC): entra como a do teclado fisico (bloqueio,
+// central de avisos, ao_teclar). Qualquer tarefa; fila de 8; acorda a tela.
+void sistema_tecla_remota(const tab5_tecla_t* ev);
 
 // ABRIR OUTRO APP PELO NOME ("Música") - o "abrir com" do Arquivos. A troca
 // acontece na volta seguinte da interface (seguro de dentro de um ao_tocar).
@@ -626,7 +656,7 @@ typedef struct {
   // Vigia do toque (core.cpp): pulsos do GT911 desde o boot, falhas de I2C,
   // relatorios presos, segundos "surdos" (pulsos sem dedo lido), e o ultimo
   // registrador de estado lido (0x814E). toque_reinicios: quantas vezes o
-  // GT911 "mudo" foi reiniciado pelo pino de reset (tab5_toque_reiniciar).
+  // GT911 "mudo" foi reiniciado pelo pino de reset (tab5_gt911_reiniciar).
   uint32_t    toque_pulsos, toque_falhas, toque_presos, toque_surdos;
   uint32_t    toque_reinicios;
   uint8_t     toque_status;
@@ -653,8 +683,12 @@ void sistema_travar_navegacao(bool travar);
 // nao solta o do outro. Um pedido que chega com a tela apagada a ACENDE (o
 // repouso em curso tambem segura o clock no piso). O do app (SISTEMA_ACORDADO_APP) o sistema solta
 // sozinho ao fechar qualquer app.
+// Por dentro, cada bit e um pedido TELA_ACESA com dono no gerente de energia
+// (kernel/energia): o do app tem dono "app:<nome>" (chame so na interface, com o
+// app na frente). 'energia quem' no console mostra quem pede.
 #define SISTEMA_ACORDADO_APP       (1u << 0)
 #define SISTEMA_ACORDADO_RECURSOS  (1u << 1)   // RECURSO_TELA_ACESA em uso (kernel/recursos) - servico declara o recurso
+#define SISTEMA_ACORDADO_NAVEGADOR (1u << 2)   // um app roda so no navegador (Berry ao vivo): a interface nao pode dormir
 void sistema_manter_acordado(uint32_t motivo, bool sim);
 
 // O app em primeiro plano EXIGE o cartao (app_t.exige_sd). Seguro de

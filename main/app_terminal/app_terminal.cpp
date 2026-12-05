@@ -28,6 +28,7 @@
 #include "tab5_terminal.hpp"
 #include "transferencia.h"
 #include "tab5_ui.hpp"
+#include "kit.hpp"
 #include "tab5_tema.hpp"
 #include "tab5_tela.hpp"
 #include "tab5_teclado.hpp"
@@ -43,7 +44,7 @@ static const int MX    = 12;    // margem do texto
 static const int BAR_A = 64;    // a linha de comando
 static const int PARAR_L = 120; // o botao "Parar" na linha, com comando rodando
 static const int PC_L  = 120;   // o botao "No PC" no fim da linha
-static const int TOPO_PC = 64;  // a tela do No PC: a faixa do "< Voltar"
+static const int TOPO_PC = KIT_CABECALHO_A;  // a tela do No PC: a faixa da seta de voltar
 // O fundo da saida fica PRETO (e nao TEMA_FUNDO), de proposito: e um terminal,
 // e as cores do texto (e as ANSI da sessao SSH) foram feitas para fundo preto.
 // Por isso este app NAO liga .fundo_tema. So a "moldura" (barra, botoes) usa o tema.
@@ -75,7 +76,7 @@ static void fonte(lgfx::LovyanGFX& d) { d.setFont(&fonts::FreeMono12pt7b); d.set
 // ---------------------------------------------------------------------------
 static int item_altura(int i, void*)
 {
-  const int n = tab5_terminal_tamanho(i);
+  const int n = tab5_terminal_tamanho(0, i);
   const int linhas = n <= 0 ? 1 : (n + s_cols - 1) / s_cols;
   return linhas * s_lh;
 }
@@ -84,7 +85,7 @@ static void item_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int, void*)
 {
   char t[TERM_LINHA_MAX + 1];
   term_tipo_t tipo = TERM_SAIDA;
-  const int n = tab5_terminal_linha(i, t, sizeof(t), &tipo);
+  const int n = tab5_terminal_linha(0, i, t, sizeof(t), &tipo);
   if (n <= 0) { return; }
   fonte(d);
   d.setTextDatum(top_left);
@@ -114,9 +115,9 @@ static void desenhar_barra(lgfx::LovyanGFX& d, const area_t& a)
   fonte(d);
   d.setTextDatum(middle_left);
   char p[TERM_ENTRADA + 180];
-  tab5_terminal_prompt(p, sizeof(p));
+  tab5_terminal_prompt(0, p, sizeof(p));
   bool oculto = false;
-  if (tab5_terminal_lendo(&oculto) && oculto) {
+  if (tab5_terminal_lendo(0, &oculto) && oculto) {
     // A senha que um comando pediu: so asteriscos, um por caractere.
     for (const char* c = s_txt; *c; ++c) { if ((*c & 0xC0) != 0x80) { strlcat(p, "*", sizeof(p)); } }
   } else {
@@ -143,7 +144,7 @@ static void desenhar_barra(lgfx::LovyanGFX& d, const area_t& a)
 }
 
 // ---------------------------------------------------------------------------
-// A TELA DO NO PC (o painel do sistema, com o "< Voltar" em cima)
+// A TELA DO NO PC (o painel do sistema, com a seta de voltar em cima)
 // ---------------------------------------------------------------------------
 static void pc_abrir(bool sim)
 {
@@ -162,14 +163,14 @@ static void desenhar_pc(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   tab5_tela_limpar(a.x, a.y, a.largura, TOPO_PC, TEMA_SUPERFICIE);
   tab5_fonte_corpo(d);
   tab5_texto(d, 2.0f);
-  tab5_botao(d, a.x + 8, a.y + 8, 140, TOPO_PC - 16, tr("< Voltar"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
+  kit_chevron_voltar(d, a.x + TEMA_MARGEM + 10, a.y + TOPO_PC / 2, TEMA_DESTAQUE);
   painel_web_desenhar(d, a.x, a.y + TOPO_PC, a.largura, a.altura - TOPO_PC, DONO_WEB);
 }
 
 static void tocar_pc(int x, int y)
 {
   const area_t a = sistema_area();
-  if (y < TOPO_PC) { if (x < 160) { pc_abrir(false); } return; }
+  if (y < TOPO_PC) { if (x < KIT_VOLTAR_L) { pc_abrir(false); } return; }
   painel_web_tocar(0, TOPO_PC, a.largura, a.altura - TOPO_PC, x, y, DONO_WEB, tab5_terminal_web_ligar);
 }
 
@@ -182,7 +183,7 @@ static void editar(int acao)
 
 static void rodar(void)
 {
-  tab5_terminal_enviar(s_txt);
+  tab5_terminal_enviar(0, s_txt);
   s_txt[0] = 0;
   s_hist = -1;
   lista_ao_inicio(&s_lista);   // a ancora e o FIM: volta para a linha mais nova
@@ -193,7 +194,7 @@ static void historico(int passo)
 {
   const int k = s_hist + passo;
   if (k < 0) { s_hist = -1; s_txt[0] = 0; }
-  else if (tab5_terminal_historico(k, s_txt, sizeof(s_txt))) { s_hist = k; }
+  else if (tab5_terminal_historico(0, k, s_txt, sizeof(s_txt))) { s_hist = k; }
   sistema_pedir_redesenho();
 }
 
@@ -254,7 +255,7 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   s_forcar = false;
   if (s_ssh) { ssh_tela_desenhar(d, a, tudo); return; }
   if (s_pc)  { desenhar_pc(d, a, tudo); return; }
-  s_ocupado = tab5_terminal_ocupado();
+  s_ocupado = tab5_terminal_ocupado(0);
 
   fonte(d);
   s_cw = d.textWidth("M");
@@ -263,8 +264,8 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   const int cols = (a.largura - 2 * MX - 8) / s_cw;   // 8: a coluna da barra de rolagem
   if (cols != s_cols) { s_cols = cols > 8 ? cols : 8; s_versao = 0xFFFFFFFF; }
 
-  const uint32_t v = tab5_terminal_versao();
-  if (v != s_versao) { s_versao = v; lista_itens_mudaram(&s_lista, tab5_terminal_linhas()); }
+  const uint32_t v = tab5_terminal_versao(0);
+  if (v != s_versao) { s_versao = v; lista_itens_mudaram(&s_lista, tab5_terminal_linhas(0)); }
 
   const area_t janela = { a.x, a.y, a.largura, bar_y(a) };
   lista_desenhar(&s_lista, d, janela, FUNDO_TERM, tudo);
@@ -280,8 +281,8 @@ static uint32_t periodo_agora(void)
   // Rodando: a saida chega a qualquer hora (10 quadros/s bastam para ler).
   // Acabou de parar ou sobrou texto: mais um quadro (o botao Parar sai).
   // Parado: so quando alguem toca ou tecla.
-  const bool o = tab5_terminal_ocupado();
-  return (o || o != s_ocupado || tab5_terminal_versao() != s_versao) ? 100 : 0;
+  const bool o = tab5_terminal_ocupado(0);
+  return (o || o != s_ocupado || tab5_terminal_versao(0) != s_versao) ? 100 : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -300,7 +301,7 @@ static void ao_tocar(int x, int y)
   const int by = bar_y(a);
   if (y >= by && y < by + BAR_A) {
     if (x >= a.largura - MX - PC_L) { pc_abrir(true); return; }
-    if (s_ocupado && x >= a.largura - 2 * MX - PC_L - PARAR_L) { tab5_terminal_interromper(); return; }
+    if (s_ocupado && x >= a.largura - 2 * MX - PC_L - PARAR_L) { tab5_terminal_interromper(0); return; }
     if (!tecvirt_aberto(&s_kb)) { tecvirt_abrir(&s_kb, TECVIRT_COMANDO); s_forcar = true; sistema_pedir_redesenho_completo(); }
     return;
   }
@@ -325,8 +326,8 @@ static void ao_teclar(const char* txt, uint8_t codigo, uint8_t mod)
   if (s_pc)  { if (codigo == TAB5_TECLA_ESC) { pc_abrir(false); } return; }
   if (mod & TAB5_TECLA_CTRL) {
     const char c = txt ? (char)(txt[0] | 0x20) : 0;   // minuscula
-    if (c == 'c') { tab5_terminal_interromper(); }
-    else if (c == 'l') { tab5_terminal_limpar(); }
+    if (c == 'c') { tab5_terminal_interromper(0); }
+    else if (c == 'l') { tab5_terminal_limpar(0); }
     else if (c == 'v') { colar(); }
     sistema_pedir_redesenho();
     return;
@@ -353,8 +354,9 @@ static void ao_teclar(const char* txt, uint8_t codigo, uint8_t mod)
 // ---------------------------------------------------------------------------
 static bool ao_abrir(void)
 {
-  if (!tab5_terminal_abrir()) { return false; }
-  lista_definir(&s_lista, ROLAGEM_FIM, tab5_terminal_linhas(), item_altura, item_desenhar, nullptr);
+  if (!tab5_terminal_abrir(0)) { return false; }
+  tab5_terminal_tela(0, true);
+  lista_definir(&s_lista, ROLAGEM_FIM, tab5_terminal_linhas(0), item_altura, item_desenhar, nullptr);
   s_versao = 0xFFFFFFFF;
   s_hist = -1;
   s_forcar = true;
@@ -374,6 +376,7 @@ static void ao_aviso(uint32_t)
 static void ao_fechar(void)
 {
   // A sessao continua (o comando que roda tambem, e a SSH): so a tela sai.
+  tab5_terminal_tela(0, false);
   tecvirt_fechar(&s_kb);
   if (s_ssh) { ssh_tela_fechar(); }
 }

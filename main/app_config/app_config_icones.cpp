@@ -1,5 +1,5 @@
 // APP: Ajustes - os icones: o quadrado colorido de cada linha da lista (Wi-Fi,
-// Bluetooth, ESP-NOW, Mesh, Tela, Teclado, Grove, USB, ...) e o icone do app na
+// Bluetooth, ESP-NOW, Tela, Teclado, Grove, USB, ...) e o icone do app na
 // tela inicial (as engrenagens que engrenam). Partido de app_config.cpp (o app);
 // o que as partes compartilham esta em app_config_interno.hpp.
 
@@ -53,21 +53,6 @@ void ic_espnow(lgfx::LovyanGFX& d, int x, int y, int l)
   for (int k = 0; k < 3; ++k) {
     d.fillCircle(x + l * (38 + 12 * k) / 100, cy, l / 28, TEMA_SOBRE_DESTAQUE);
   }
-}
-
-void ic_mesh(lgfx::LovyanGFX& d, int x, int y, int l)
-{
-  fundo_icone(d, x, y, l, TEMA_APP_LIMA);
-  const int ax = x + l / 4, ay = y + l * 3 / 4, bx = x + l / 2, by = y + l / 4;
-  const int cx = x + l * 3 / 4, cy = y + l * 3 / 4;
-  for (int k = -1; k <= 1; ++k) {
-    d.drawLine(ax, ay + k, bx, by + k, TEMA_SOBRE_DESTAQUE);
-    d.drawLine(bx, by + k, cx, cy + k, TEMA_SOBRE_DESTAQUE);
-    d.drawLine(ax, ay + k, cx, cy + k, TEMA_SOBRE_DESTAQUE);
-  }
-  d.fillCircle(ax, ay, l / 10, TEMA_SOBRE_DESTAQUE);
-  d.fillCircle(bx, by, l / 10, TEMA_SOBRE_DESTAQUE);
-  d.fillCircle(cx, cy, l / 10, TEMA_SOBRE_DESTAQUE);
 }
 
 void ic_tela(lgfx::LovyanGFX& d, int x, int y, int l)
@@ -152,16 +137,6 @@ void ic_sobre(lgfx::LovyanGFX& d, int x, int y, int l)
 // ---------------------------------------------------------------------------
 // LINHA DE ESTADO DE CADA PAGINA (o subtitulo na lista)
 // ---------------------------------------------------------------------------
-void ic_nuvem(lgfx::LovyanGFX& d, int x, int y, int l)
-{
-  fundo_icone(d, x, y, l, TEMA_APP_CIANO);
-  const int cy = y + l * 58 / 100;
-  d.fillCircle(x + l * 36 / 100, cy, l * 16 / 100, TEMA_SOBRE_DESTAQUE);
-  d.fillCircle(x + l * 56 / 100, cy - l * 8 / 100, l * 20 / 100, TEMA_SOBRE_DESTAQUE);
-  d.fillCircle(x + l * 70 / 100, cy + l * 2 / 100, l * 13 / 100, TEMA_SOBRE_DESTAQUE);
-  d.fillRect(x + l * 36 / 100, cy, l * 34 / 100, l * 15 / 100, TEMA_SOBRE_DESTAQUE);
-}
-
 void ic_hora(lgfx::LovyanGFX& d, int x, int y, int l)
 {
   fundo_icone(d, x, y, l, TEMA_APP_VERMELHO);

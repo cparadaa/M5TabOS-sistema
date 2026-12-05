@@ -53,7 +53,9 @@ bool tab5_quadro_copiar(void* destino, const void* origem, const tab5_ret_t& r);
 // retangulo do mesmo tamanho que comeca em (ox, oy) na origem. E a rolagem
 // pelo DMA: a pagina da frente, deslocada, vira a de tras. Origem e destino
 // NAO podem ser o mesmo buffer (o DMA nao trata sobreposicao).
-bool tab5_quadro_copiar_de(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy);
+// 'origem_limpa': true SO quando a origem e a pagina da frente (ja devolvida ao
+// cache-para-memoria na troca): pula a sincronizacao de cache da origem.
+bool tab5_quadro_copiar_de(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy, bool origem_limpa);
 
 // Diagnostico.
 uint32_t tab5_quadro_underruns(void);   // avisos de underrun desde o boot

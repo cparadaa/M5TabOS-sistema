@@ -60,6 +60,18 @@ static void mesh_enviar(int argc, char** argv)
            ? tr("enviado para %08lX\n") : tr("falhou (enlace mudo?) %08lX\n"), (unsigned long)alvo);
     return;
   }
+  if (argc >= 2 && eh(argv[1], "canal")) {
+    // "enviar canal <N> <texto>" - difunde no canal N (0..7). Serve para
+    // testar num canal PRIVADO, sem encher o LongFast publico de mensagens.
+    if (argc < 4) { mostrar_uso("mesh"); return; }
+    const int canal = atoi(argv[2]);
+    if (canal < 0 || canal > 7) { printf(tr("canal vai de 0 a 7\n")); return; }
+    char msg[160];
+    juntar(msg, sizeof(msg), argc, argv, 3);
+    printf(tab5_mesh_enviar(0xFFFFFFFFu, (uint8_t)canal, msg)
+           ? tr("enviado no canal %d\n") : tr("falhou no canal %d\n"), canal);
+    return;
+  }
   if (argc < 2) { mostrar_uso("mesh"); return; }
   // "enviar <texto>" difunde no canal 0 (LongFast).
   char msg[160];
@@ -122,9 +134,12 @@ static void mesh_completo(void)
 {
   printf(tr("enlace: %s\n"), tab5_mesh_no_ar() ? tr("no ar") : tr("SEM QUADRO recente"));
   {
-    static char r[640];
-    mesh_mqtt_no_resumo(r, sizeof(r));
-    printf("%s", r);
+    // Na PSRAM e por chamada (nao estatico): dois consoles podem rodar 'mesh' juntos.
+    lista_tmp<char> r(640);
+    if (r.ok()) {
+      mesh_mqtt_no_resumo(r.dados(), (size_t)r.max());
+      printf("%s", r.dados());
+    }
     mesh_cfg_t c;
     mesh_cfg_ler(&c);
     if (c.wifi_conhecido) { printf(tr("Wi-Fi do no: %s, rede \"%s\" (sem Wi-Fi o MQTT do no nao sai)\n"), c.wifi_ligado ? tr("LIGADO") : tr("desligado"), c.wifi_ssid); }
@@ -209,6 +224,7 @@ static void mesh_completo(void)
     switch (ms.envio) {
       case MESH_ENVIANDO:     snprintf(marca, sizeof(marca), " [enviando]"); break;
       case MESH_ENTREGUE:     snprintf(marca, sizeof(marca), " [entregue]"); break;
+      case MESH_SEM_ECO:      snprintf(marca, sizeof(marca), " [sem eco ainda]"); break;
       case MESH_SEM_RESPOSTA: snprintf(marca, sizeof(marca), " [sem resposta]"); break;
       case MESH_FALHOU:       snprintf(marca, sizeof(marca), " [FALHOU: %s]",
                                        mesh_erro_nome(ms.erro)); break;
@@ -225,11 +241,40 @@ static void mesh_completo(void)
   }
 }
 
+// Os envios em voo (a tabela de 32 vagas do servico): o que esta na fila do
+// Tab5, o que esperando ACK e o que ja tem desfecho.
+static void mesh_envios(void)
+{
+  lista_tmp<mesh_envio_info_t> lista(32);   // por chamada: dois consoles podem listar juntos
+  if (!lista.ok()) { console_sem_memoria(); return; }
+  const int n = tab5_mesh_envios_copiar(lista.dados(), lista.max());
+  for (int i = 0; i < n; ++i) {
+    ceder(i);
+    const mesh_envio_info_t* e = &lista[i];
+    char para[12];
+    if (e->para == 0xFFFFFFFFu) { snprintf(para, sizeof(para), "canal"); }
+    else                        { snprintf(para, sizeof(para), "%08lX", (unsigned long)e->para); }
+    char estado[48];
+    switch (e->estado) {
+      case MESH_ENVIANDO:     snprintf(estado, sizeof(estado), "%s", e->saiu ? tr("enviando") : tr("na fila")); break;
+      case MESH_ENTREGUE:     snprintf(estado, sizeof(estado), "%s", tr("entregue")); break;
+      case MESH_OUVIDO:       snprintf(estado, sizeof(estado), "%s", tr("ouvido")); break;
+      case MESH_FALHOU:       snprintf(estado, sizeof(estado), "%s: %s", tr("falhou"), mesh_erro_nome(e->erro)); break;
+      case MESH_SEM_RESPOSTA: snprintf(estado, sizeof(estado), "%s", tr("sem resposta")); break;
+      case MESH_SEM_ECO:      snprintf(estado, sizeof(estado), "%s", tr("sem eco")); break;
+      default:                snprintf(estado, sizeof(estado), "?"); break;
+    }
+    printf("  %08lX  %-8s  %-30s  %lu s\n", (unsigned long)e->id, para, estado,
+           (unsigned long)(e->idade_ms / 1000));
+  }
+  printf(tr("%d de 32 vagas ocupadas\n"), n);
+}
+
 void c_mesh(int argc, char** argv)
 {
   if (argc < 2) { mesh_completo(); return; }
   if (eh(argv[1], "no")) { mesh_admin_despejar(); return; }   // a configuracao crua do no, campo a campo
-  if (eh(argv[1], "grove")) { static char g[400]; tab5_mesh_grove_diag(g, sizeof(g)); printf("%s", g); return; }
+  if (eh(argv[1], "grove")) { char g[400]; tab5_mesh_grove_diag(g, sizeof(g)); printf("%s", g); return; }
   if (eh(argv[1], "rastro")) {
     const bool on = argc >= 3 && eh(argv[2], "on");
     tab5_mesh_rastro(on);
@@ -238,6 +283,7 @@ void c_mesh(int argc, char** argv)
   }
   const char* o = argv[1];
   if (eh(o, "nos"))    { mesh_nos(); return; }
+  if (eh(o, "envios")) { mesh_envios(); return; }
   if (eh(o, "msgs"))   { mesh_msgs(argc >= 3 ? atoi(argv[2]) : 20); return; }
   if (eh(o, "enviar")) { mesh_enviar(argc - 1, argv + 1); return; }
   if (eh(o, "casa")) {

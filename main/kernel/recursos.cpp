@@ -4,10 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
+#include "esp_attr.h"   // EXT_RAM_BSS_ATTR
 #include "esp_log.h"
 #include "app.h"
 #include "tab5_hora.hpp"
-#include "tab5_wifi.hpp"
+#include "energia.hpp"
+#include "tab5_log.hpp"   // tab5_log_descarregar_logo
+#include "tab5_mutex.hpp"
 #include "idioma.h"   // N_(): os nomes sao traduzidos na tela (tr), nao no log
 
 static const char* TAG = "recursos";
@@ -32,17 +35,29 @@ static const politica_t POLITICA[RECURSO_N] = {
   /* TELA_ACESA      */ { N_("tela acesa"),      false, false, false, true  },
 };
 
-static recurso_uso_t s_usos[RECURSOS_MAX];
+// Na PSRAM (R2): so tarefas leem e escrevem (sob o s_mux), nenhuma ISR nem
+// gancho do sono leve. O s_mux e o s_vale ficam na interna (o arquivo nao
+// entra no linker.lf por causa do portMUX).
+EXT_RAM_BSS_ATTR static recurso_uso_t s_usos[RECURSOS_MAX];
 static bool          s_vale[RECURSOS_MAX];
 static portMUX_TYPE  s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 const char* sistema_recurso_nome(recurso_t r) { return r < RECURSO_N ? POLITICA[r].nome : "?"; }
 
-// A uniao das politicas em uso, aplicada aos mecanismos de baixo. Fora da trava:
-// eles tem as proprias e sao idempotentes.
+// Um aplicar() por vez (DONO dos recursos, B4). Sem ela duas tarefas
+// calculavam a uniao em momentos diferentes e aplicavam em ordem trocada: a
+// conta velha chegava por ultimo e soltava o sono com SOM ou SERIAL_GROVE em
+// uso. A foto e tirada DENTRO da vez: quem aplica por ultimo ve tudo.
+// Ordem: s_aplicar_vez -> folha s_energia (em energia_pedir).
+// NUNCA chamar sistema_recurso com uma folha na mao (s_vez do I2C, s_energia).
+static Trava s_aplicar_vez;
+
+// A uniao das politicas em uso, aplicada aos mecanismos de baixo (que tem as
+// proprias travas e sao idempotentes), tudo dentro da s_aplicar_vez.
 static void aplicar(void)
 {
   bool sem_sono = false, radio = false, rede = false, tela = false;
+  s_aplicar_vez.travar();
   taskENTER_CRITICAL(&s_mux);
   for (int i = 0; i < RECURSOS_MAX; ++i) {
     if (!s_vale[i]) { continue; }
@@ -50,10 +65,11 @@ static void aplicar(void)
     sem_sono |= p.sem_sono; radio |= p.radio; rede |= p.rede; tela |= p.tela;
   }
   taskEXIT_CRITICAL(&s_mux);
-  sistema_economia_segurar(ECONOMIA_SEGURA_RECURSOS, sem_sono);
-  tab5_wifi_manter_acordado(TAB5_ACORDADO_RECURSOS, radio);
-  tab5_wifi_precisar(TAB5_PRECISA_RECURSOS, rede);
-  sistema_manter_acordado(SISTEMA_ACORDADO_RECURSOS, tela);
+  energia_pedir(ENERGIA_SEM_SONO,   ENERGIA_DONO_RECURSOS, sem_sono, 0);
+  energia_pedir(ENERGIA_RECEPTOR,   ENERGIA_DONO_RECURSOS, radio, 0);
+  energia_pedir(ENERGIA_REDE,       ENERGIA_DONO_RECURSOS, rede, 0);
+  energia_pedir(ENERGIA_TELA_ACESA, ENERGIA_DONO_RECURSOS, tela, 0);
+  s_aplicar_vez.destravar();
   sistema_acordar_interface();
 }
 
@@ -84,6 +100,7 @@ bool sistema_recurso(recurso_t r, const char* quem, bool usando)
   if (!ok) { ESP_LOGE(TAG, "sem vaga para %s (%s): %d usos ao mesmo tempo", POLITICA[r].nome, quem, RECURSOS_MAX); return false; }
   if (!mudou) { return true; }
   ESP_LOGI(TAG, "%s %s: %s", usando ? "usando" : "solto", POLITICA[r].nome, quem);
+  tab5_log_descarregar_logo();   // diagnostico do ADR-004: este log nao pode se perder num reinicio
   aplicar();
   return true;
 }

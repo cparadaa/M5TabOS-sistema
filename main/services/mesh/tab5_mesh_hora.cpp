@@ -4,6 +4,7 @@
 
 #include "app.h"   // sistema_avisar
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"   // portMUX_TYPE (a trava do par da hora viva)
 #include <stdio.h>
 #include "tab5_sd.hpp"
 #include "tab5_mutex.hpp"
@@ -119,8 +120,13 @@ void marcar_epoch(uint32_t carimbo)
 #define HORA_VIVA_VALE_MS (30u * 1000u)
 
 uint32_t s_config_ok_ms = 0;        // fim do dump; 0 = ainda rodando
-static uint32_t s_vivo_ref     = 0;
-static uint32_t s_vivo_ref_ms  = 0;
+// O PAR (carimbo, quando chegou) e escrito pela tarefa do Mesh e lido por
+// quem pede a hora: sem a trava, a leitura podia pegar o carimbo novo com o
+// instante velho (ou o contrario) e somar o intervalo errado. Uma secao
+// critica de duas atribuicoes: barata.
+static uint32_t    s_vivo_ref     = 0;
+static uint32_t    s_vivo_ref_ms  = 0;
+static portMUX_TYPE s_vivo_mux    = portMUX_INITIALIZER_UNLOCKED;
 
 bool trafego_ao_vivo(void)
 {
@@ -130,13 +136,18 @@ bool trafego_ao_vivo(void)
 void marcar_hora_viva(uint32_t carimbo)
 {
   if (carimbo < EPOCH_MINIMO || !trafego_ao_vivo()) { return; }
+  const uint32_t agora = tab5_agora_ms();
+  taskENTER_CRITICAL(&s_vivo_mux);
   s_vivo_ref    = carimbo;
-  s_vivo_ref_ms = tab5_agora_ms();
+  s_vivo_ref_ms = agora;
+  taskEXIT_CRITICAL(&s_vivo_mux);
 }
 
 uint32_t tab5_mesh_hora_viva(void)
 {
+  taskENTER_CRITICAL(&s_vivo_mux);
   const uint32_t ref = s_vivo_ref, ms = s_vivo_ref_ms;
+  taskEXIT_CRITICAL(&s_vivo_mux);
   if (ref == 0 || (tab5_agora_ms() - ms) > HORA_VIVA_VALE_MS) { return 0; }
   return ref + (tab5_agora_ms() - ms) / 1000;
 }

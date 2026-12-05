@@ -28,7 +28,7 @@ set(M5_SEM_APPS "" CACHE STRING "Apps (nome da pasta sem app_) fora deste build"
 # OS APPS DO SISTEMA, na ordem de fabrica da home (ver "A LISTA DE
 # APLICATIVOS" abaixo). E tambem o que a variante sistema e a berry levam, e o
 # que ferramentas/publicar.sh copia para o repositorio publico.
-set(m5_apps_sistema mesh espnow config arquivos notas musica video terminal editor tarefas energia imu camera exemplo)
+set(m5_apps_sistema mesh espnow config arquivos notas musica webradio lan video terminal editor tarefas energia imu camera exemplo)
 
 # QUEM FICA DE FORA: os de -DM5_SEM_APPS, os da VARIANTE (variantes/*.cmake,
 # ver docs/VARIANTES.md) e, com M5_SO_SISTEMA, todo app que nao e do sistema.
@@ -160,13 +160,24 @@ endif()
 # linha corrida, sem o motor de escala do PPA. O header e privado do esp_lcd;
 # o codigo ja esta na biblioteca dele, so falta o caminho do .h.
 target_include_directories(${COMPONENT_LIB} PRIVATE "$ENV{IDF_PATH}/components/esp_lcd/priv_include")
+# O cabecalho interno do driver SDMMC (sdmmc_internal.h): o reinicio do
+# controlador (hal/tab5_sdmmc.cpp) esvazia a fila de eventos dele, que o IDF nao
+# expoe em cabecalho publico.
+target_include_directories(${COMPONENT_LIB} PRIVATE "$ENV{IDF_PATH}/components/esp_driver_sdmmc/src")
 
 # O PORTAL DO NAVEGADOR (services/tab5_web_portal): a raiz do servidor web.
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_web_portal.html" TEXT)
+# O TEMA E AS JANELAS das paginas web (servidos pelo portal em /tema.css e /janelas.js).
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_web_tema.css" TEXT)
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_web_janelas.js" TEXT)
 # A CAMERA NO NAVEGADOR (services/tab5_camera_web): servida da flash.
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_camera_web.html" TEXT)
 # A PAGINA DO MESH NO NAVEGADOR (services/tab5_mesh_web): servida da flash.
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_mesh_web.html" TEXT)
+# A PAGINA DO RADIO ONLINE NO NAVEGADOR (services/tab5_webradio_web): servida da flash.
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_webradio_web.html" TEXT)
+# A PAGINA DA ANALISE DE REDE NO NAVEGADOR (services/tab5_lan_web): servida da flash.
+target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_lan_web.html" TEXT)
 # O TERMINAL NO NAVEGADOR (services/tab5_terminal_web): a pagina e o xterm.js
 # comprimido (services/xterm/ORIGEM.txt) - o PC nao precisa de internet.
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/tab5_terminal_web.html" TEXT)
@@ -235,33 +246,60 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=rtc_clk_cpu_freq_se
 
 # Mais suspeitos do frame atrasado: setores do cartao e sincronia de cache
 # grande (hal/tab5_marcos.cpp).
-# O C6 DORMINDO ASSOCIADO (hal/tab5_c6_sono.cpp): na remontagem do SDIO o
-# esp_hosted pergunta se o host voltou de um deep sleep - e so ai NAO reseta o
-# C6. O desvio responde "voltei por GPIO" enquanto o enlace e remontado.
-# O esp_event_post engole o STA_START repetido do rearme na remontagem
-# (senao: netif_add duplicado e panic no lwIP).
-# O eh_host_port_restart_host nao reinicia na falha esperada da desmontagem
-# (o C6 some antes de o deinit parar a leitura).
-# O eh_host_port_sdio_wait_slave_intr deixa a tarefa sdio_read estacionar
-# antes do deinit (apagada a forca em transito, ela derrubava o sistema).
+# O C6 DORMINDO ASSOCIADO: na remontagem do SDIO o esp_hosted pergunta se o
+# host voltou de um deep sleep - e so ai NAO reseta o C6. O desvio (que mora em
+# hal/tab5_c6_enlace.cpp, o gerente do enlace) responde "voltei por GPIO"
+# enquanto o enlace e remontado (ACORDAR).
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=eh_host_port_wakeup_reason_get"
-                                                 "-Wl,--wrap=esp_wifi_remote_channel_rx"
                                                  "-Wl,--wrap=esp_wifi_internal_tx"
                                                  "-Wl,--wrap=esp_wifi_internal_tx_by_ref"
                                                  "-Wl,--wrap=eh_host_feat_rpc_request"
                                                  "-Wl,--wrap=eh_host_feat_rpc_request_sync"
                                                  "-Wl,--wrap=eh_host_feat_rpc_request_sync_best_effort"
                                                  "-Wl,--wrap=eh_host_feat_rpc_send"
-                                                 "-Wl,--wrap=esp_event_post"
-                                                 "-Wl,--wrap=eh_host_port_restart_host"
-                                                 "-Wl,--wrap=eh_host_port_sdio_wait_slave_intr"
                                                  "-Wl,--undefined=__wrap_eh_host_port_wakeup_reason_get")
+# O GERENTE DO CONTROLADOR SDMMC (hal/tab5_sdmmc.cpp, docs/ADR-002): o cartao (slot 0)
+# e o SDIO do C6 (slot 1) dividem um controlador. Cada comando e cada mudanca do
+# host (subir/descer host e slot, clock, largura, DDR, clock sempre ligado, atraso)
+# passa por uma trava curta la; o prazo estourado zera o controlador (o IDF so para
+# o DMA). O IDF e o esp_hosted chamam direto ou por ponteiro de SDMMC_HOST_DEFAULT():
+# os dois caem no desvio.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=sdmmc_host_do_transaction"
+                                                 "-Wl,--wrap=sdmmc_host_init"
+                                                 "-Wl,--wrap=sdmmc_host_init_slot"
+                                                 "-Wl,--wrap=sdmmc_host_deinit_slot"
+                                                 "-Wl,--wrap=sdmmc_host_deinit"
+                                                 "-Wl,--wrap=sdmmc_host_set_card_clk"
+                                                 "-Wl,--wrap=sdmmc_host_set_bus_width"
+                                                 "-Wl,--wrap=sdmmc_host_set_bus_ddr_mode"
+                                                 "-Wl,--wrap=sdmmc_host_set_cclk_always_on"
+                                                 "-Wl,--wrap=sdmmc_host_set_input_delay"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_do_transaction"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_init"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_init_slot"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_deinit_slot"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_deinit"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_set_card_clk"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_set_bus_width"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_set_bus_ddr_mode"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_set_cclk_always_on"
+                                                 "-Wl,--undefined=__wrap_sdmmc_host_set_input_delay")
+# (A tarefa sdio_read e a eh_auto_init agora sao esperadas por join, e a falha
+# esperada na descida nao reinicia: consertos dentro do esp_hosted, mudancas 4 a
+# 6 em components/espressif__esp_hosted/M5TABOS_MUDANCAS.md.)
+# A guarda de tarefa apagada duas vezes (hal/tab5_guarda_tarefas.cpp): para o
+# aparelho com core dump se o mesmo handle for apagado de novo.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=vTaskDeleteWithCaps"
+                                                 "-Wl,--wrap=xTaskCreatePinnedToCoreWithCaps"
+                                                 "-Wl,--undefined=__wrap_vTaskDeleteWithCaps")
 
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=sdmmc_read_sectors"
                                                  "-Wl,--wrap=sdmmc_write_sectors"
+                                                 "-Wl,--wrap=sdmmc_erase_sectors"
                                                  "-Wl,--wrap=esp_cache_msync"
                                                  "-Wl,--undefined=__wrap_sdmmc_read_sectors"
                                                  "-Wl,--undefined=__wrap_sdmmc_write_sectors"
+                                                 "-Wl,--undefined=__wrap_sdmmc_erase_sectors"
                                                  "-Wl,--undefined=__wrap_esp_cache_msync")
 
 # O HEAP DA PSRAM NO BOOT (tab5_heap_psram.cpp): toda reserva grande na PSRAM

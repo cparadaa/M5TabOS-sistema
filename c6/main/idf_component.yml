@@ -5,7 +5,7 @@ dependencies:
   # defeito que a gente esta justamente tentando corrigir.
   espressif/esp_hosted:
     version: '*'
-    override_path: '../../managed_components/espressif__esp_hosted'
+    override_path: '../../components/espressif__esp_hosted'
   idf:
     version: '>=5.5'
   # O ESP-NOW DO CARDPUTER OFICIAL: o chat do M5Cardputer-UserDemo

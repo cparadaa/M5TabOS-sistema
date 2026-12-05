@@ -42,5 +42,6 @@ VERSAO="$(head -1 version.txt | tr -d '[:space:]')"
 NOME="M5tabOS-$VERSAO"
 [ "$VARIANTE" != "m5burner" ] && NOME="$NOME-$VARIANTE"
 SAIDA="$PWD/$NOME-p4$CHIP.bin"
-( cd "$PASTA" && esptool.py --chip esp32p4 merge-bin -o "$SAIDA" @flash_args > /dev/null )
+# merge_bin (com _): o esptool 4 do servidor so aceita assim; o 5 do Mac aceita com aviso.
+( cd "$PASTA" && esptool.py --chip esp32p4 merge_bin -o "$SAIDA" @flash_args > /dev/null )
 echo ">>> $SAIDA ($(du -h "$SAIDA" | cut -f1)) - no M5Burner, gravar a partir de 0x0"

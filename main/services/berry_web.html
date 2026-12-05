@@ -4,83 +4,155 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tab5 · Berry</title>
+<!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
 <!-- O editor com cores e do navegador: CodeMirror do CDN. Sem internet no PC,
      fica a caixa de texto simples (o resto funciona igual). -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
+<link rel="stylesheet" href="/tema.css">
 <style>
-:root { --fundo:#14161c; --painel:#1c1f27; --linha:#2a2e38; --texto:#dfe3ea; --apagado:#8a91a0;
-        --azul:#64b4ff; --verde:#a6e22e; --laranja:#ff9f43; --erro:#ff5c5c; }
-* { box-sizing:border-box; }
-html, body { height:100%; margin:0; background:var(--fundo); color:var(--texto);
-             font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-#tudo { display:flex; height:100%; }
-#lado { width:240px; flex:none; background:var(--painel); border-right:1px solid var(--linha);
-        display:flex; flex-direction:column; }
-#lado h1 { font-size:15px; margin:0; padding:14px 14px 10px; color:var(--apagado); font-weight:600; }
-#lista { flex:1; overflow:auto; list-style:none; margin:0; padding:0 6px; }
-#lista li { padding:7px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
-#lista li:hover { background:var(--linha); }
-#lista li.atual { background:#28344a; color:#fff; }
-#lista li small { color:var(--apagado); }
-#lado .rodape { padding:10px; border-top:1px solid var(--linha); display:flex; gap:6px; }
+/* so o que e desta pagina; o resto vem do tema */
+#tudo { display:flex; flex-direction:column; height:100%; }
+.barra { flex:none; flex-wrap:wrap; padding-top:var(--esp-2); padding-bottom:var(--esp-2); }
+.barra .icone { width:24px; height:24px; border-radius:7px; background:var(--app-azul); flex:none; }
+.barra .acoes { flex-wrap:wrap; }
+#arq { margin-left:var(--esp-2); font-size:13px; font-weight:400; color:var(--texto-2); }
+.botao.on { background:var(--destaque-suave); border-color:var(--destaque); }
+#cols { flex:1; display:flex; min-height:0; }
+#lado { width:240px; flex:none; background:var(--superficie); border-right:1px solid var(--linha); display:flex; flex-direction:column; }
+#lado h1 { font-size:15px; margin:0; padding:var(--esp-4) var(--esp-4) var(--esp-2); color:var(--texto-2); }
+#lista { flex:1; overflow:auto; padding:0 var(--esp-2); }
+#lista .item { justify-content:space-between; gap:var(--esp-2); min-height:36px; }
+#lado .rodape { padding:var(--esp-3); border-top:1px solid var(--linha); display:flex; gap:var(--esp-2); }
+#lado .rodape .botao { flex:1; padding:0 var(--esp-2); }
 #principal { flex:1; display:flex; flex-direction:column; min-width:0; }
-#barra { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--linha); }
-#arq { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-button { font:inherit; border:0; border-radius:6px; padding:7px 14px; cursor:pointer; background:#3a3f4c; color:#fff; }
-button:hover { filter:brightness(1.15); }
-button:disabled { opacity:.45; cursor:default; filter:none; }
-button.verificar { background:#2c5d8a; }
-button.rodar { background:#5f8a1e; }
-#msg { padding:6px 12px; min-height:32px; border-bottom:1px solid var(--linha); color:var(--verde); white-space:pre-wrap; }
-#msg.erro { color:var(--laranja); }
-#area { flex:1; position:relative; min-height:0; }
-#area textarea { width:100%; height:100%; border:0; resize:none; outline:none; padding:8px 12px;
+/* abas dos scripts abertos */
+#abas { display:flex; gap:var(--esp-1); padding:var(--esp-1) var(--esp-2) 0; overflow-x:auto; flex:none; background:var(--superficie); border-bottom:1px solid var(--linha); }
+#abas[hidden] { display:none; }
+#abas .aba { display:flex; align-items:center; gap:var(--esp-1); min-height:36px; max-width:220px; padding:0 var(--esp-1) 0 var(--esp-3); cursor:pointer;
+             border-radius:var(--raio-p) var(--raio-p) 0 0; color:var(--texto-2); font-size:14px; white-space:nowrap; }
+#abas .aba:hover { background:var(--superficie-alta); }
+#abas .aba.atual { background:var(--fundo); color:var(--texto); box-shadow:inset 0 2px 0 var(--destaque); }
+#abas .nome { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#abas .fecha { width:24px; height:24px; padding:0; border:0; border-radius:var(--raio-p); background:transparent; color:var(--texto-3); font-size:16px; line-height:1; cursor:pointer; }
+#abas .fecha:hover { background:var(--perigo); color:var(--sobre-destaque); }
+#msg { padding:var(--esp-2) var(--esp-4); min-height:36px; border-bottom:1px solid var(--linha); color:var(--sucesso); white-space:pre-wrap; font-size:13px; }
+#msg.erro { color:var(--perigo); }
+#corpo { flex:1; display:flex; min-height:0; }
+#area { flex:1; position:relative; min-height:0; min-width:0; }
+/* TELA AO VIVO: janela flutuante sobre o editor, no visual das janelas do portal (left/top vem do JS; embaixo, na largura toda, no celular) */
+#vivo { position:fixed; z-index:20; left:0; top:0; width:340px; max-width:100vw; display:flex; flex-direction:column;
+        background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); overflow:hidden; }
+#vivo[hidden] { display:none; }
+#vivo_topo { display:flex; flex-wrap:wrap; align-items:center; gap:var(--esp-2); padding:var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-3); border-bottom:1px solid var(--linha); cursor:move; user-select:none; touch-action:none; white-space:nowrap; }
+#vivo_topo .icone { width:16px; height:16px; border-radius:5px; background:var(--app-azul); flex:none; }
+#vivo_ponto { width:10px; height:10px; border-radius:50%; background:var(--texto-3); flex:none; }
+#vivo_ponto.on { background:var(--sucesso); }
+#vivo_estado { flex:1; font-size:13px; }
+#vivo_topo .botao { min-height:28px; padding:0 var(--esp-2); font-size:13px; }
+#vivo_zoom { min-width:42px; text-align:center; color:var(--texto-2); font-size:13px; }
+#vivo_tela { overflow:hidden; }
+#vivo_tela canvas { display:block; background:#000; cursor:pointer; touch-action:none; }
+#vivo_tela canvas:focus { outline:2px solid var(--destaque); outline-offset:-2px; }   /* foco = o teclado do PC vai para o Tab5 */
+#vivo_slider { width:90px; vertical-align:middle; cursor:pointer; accent-color:var(--destaque); }
+#vivo_canto { position:absolute; right:0; bottom:0; width:20px; height:20px; cursor:nwse-resize; touch-action:none; z-index:1;
+              background:linear-gradient(135deg, transparent 55%, var(--texto-3) 55%, var(--texto-3) 62%, transparent 62%, transparent 76%, var(--texto-3) 76%, var(--texto-3) 83%, transparent 83%); }
+#vivo_canto[hidden] { display:none; }
+#vivo_dica { color:var(--texto-2); text-align:center; padding:var(--esp-5) var(--esp-2); }
+#vivo_info { padding:var(--esp-2) 24px var(--esp-2) var(--esp-3); border-top:1px solid var(--linha); color:var(--texto-2); font-size:13px; }
+/* editor e saida: unico lugar com fonte monoespacada */
+#area textarea { width:100%; height:100%; border:0; resize:none; outline:none; padding:var(--esp-2) var(--esp-3);
                  background:var(--fundo); color:var(--texto); font:14px/1.45 ui-monospace, Menlo, Consolas, monospace; tab-size:2; }
+#area textarea:focus-visible { outline:2px solid var(--destaque); outline-offset:-2px; }
 .CodeMirror { height:100%; background:var(--fundo); color:var(--texto); font:14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-.CodeMirror-gutters { background:var(--painel); border-right:1px solid var(--linha); }
-.CodeMirror-linenumber { color:#5c6370; }
-.CodeMirror-cursor { border-left:2px solid #fff; }
-.CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background:#2f3d55; }
-.cm-keyword { color:var(--azul); } .cm-atom { color:#c792ea; } .cm-number { color:#f78c6c; }
-.cm-string { color:#c3e88d; } .cm-comment { color:#6a7385; font-style:italic; }
-.cm-builtin { color:var(--laranja); } .cm-def { color:#82aaff; }
+.CodeMirror-gutters { background:var(--superficie); border-right:1px solid var(--linha); }
+.CodeMirror-linenumber { color:var(--texto-3); }
+.CodeMirror-cursor { border-left:2px solid var(--texto); }
+.CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background:var(--destaque-suave); }
+.cm-keyword { color:var(--destaque); } .cm-atom { color:var(--app-roxo); } .cm-number { color:var(--app-laranja); }
+.cm-string { color:var(--app-lima); } .cm-comment { color:var(--texto-3); font-style:italic; }
+.cm-builtin { color:var(--alerta); } .cm-def { color:var(--info); }
 .linha-erro { background:rgba(255,92,92,.18); }
-#vazio { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--apagado); }
-@media (max-width:640px) { #tudo { flex-direction:column; } #lado { width:auto; height:30%; border-right:0; border-bottom:1px solid var(--linha); } }
+#vazio { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--texto-3); }
+@media (max-width:640px) {
+  #cols, #corpo { flex-direction:column; }
+  #lado { width:auto; height:30%; border-right:0; border-bottom:1px solid var(--linha); }
+  #vivo { left:0 !important; right:0; top:auto !important; bottom:0; width:auto; min-width:0; border-radius:var(--raio-m) var(--raio-m) 0 0; }
+  #vivo_topo { cursor:default; }
+  #vivo_canto { display:none; }   /* no celular a janela ocupa a largura toda: sem puxar o canto */
+  #vivo_tela { max-height:50vh; }
+}
 </style>
 </head>
 <body>
 <div id="tudo">
-  <aside id="lado">
-    <h1>Scripts · apps/Berry</h1>
-    <ul id="lista"></ul>
-    <div class="rodape">
-      <button id="novo">+ Novo</button>
-      <button id="reler" title="Ler a lista de novo">Atualizar</button>
+  <header class="barra">
+    <span class="icone" aria-hidden="true"></span>
+    <div class="titulo">Editor<span id="arq">—</span></div>
+    <div class="acoes">
+      <button id="salvar" class="botao" title="Ctrl+S" disabled>Salvar</button>
+      <button id="verificar" class="botao" title="Compila sem rodar" disabled>Verificar</button>
+      <button id="vivo_btn" class="botao" title="Mostra aqui a tela do app Berry que roda no Tab5">Tela ao vivo</button>
+      <button id="rodar_nav" class="botao" title="Ctrl+Shift+Enter: salva, verifica e roda por trás no Tab5; só a Tela ao vivo mostra (o Tab5 segue como estava)" disabled>Rodar no navegador</button>
+      <button id="rodar" class="botao primario" title="Ctrl+Enter: salva, verifica e abre no Tab5" disabled>Rodar no Tab5</button>
     </div>
-  </aside>
-  <main id="principal">
-    <div id="barra">
-      <span id="arq">—</span>
-      <button id="salvar" title="Ctrl+S" disabled>Salvar</button>
-      <button id="verificar" class="verificar" title="Compila sem rodar" disabled>Verificar</button>
-      <button id="rodar" class="rodar" title="Ctrl+Enter: salva, verifica e abre no Tab5" disabled>Rodar</button>
-    </div>
-    <div id="msg"></div>
-    <div id="area"><textarea id="texto" spellcheck="false" hidden></textarea><div id="vazio">Escolha um script à esquerda, ou + Novo</div></div>
-  </main>
+  </header>
+  <div id="cols">
+    <aside id="lado">
+      <h1>Scripts · apps/Berry</h1>
+      <ul id="lista" class="lista"></ul>
+      <div class="rodape">
+        <button id="novo" class="botao">+ Novo</button>
+        <button id="reler" class="botao" title="Ler a lista de novo">Atualizar</button>
+      </div>
+    </aside>
+    <main id="principal">
+      <div id="abas" role="tablist" aria-label="Scripts abertos" hidden></div>
+      <div id="msg"></div>
+      <div id="corpo">
+        <div id="area"><textarea id="texto" spellcheck="false" hidden></textarea><div id="vazio">Escolha um script à esquerda, ou + Novo</div></div>
+        <aside id="vivo" hidden>
+          <div id="vivo_topo">
+            <span class="icone" aria-hidden="true"></span>
+            <span id="vivo_ponto"></span><span id="vivo_estado">Desconectado</span>
+            <button id="vivo_parar" class="botao" title="Parar o app que roda no navegador" hidden>⏹</button>
+            <button id="vivo_menos" class="botao" title="Diminuir o zoom">−</button>
+            <input id="vivo_slider" type="range" min="25" max="200" step="5" value="50" title="Zoom de 25% a 200% (Ctrl + roda do mouse também)">
+            <span id="vivo_zoom">50%</span>
+            <button id="vivo_mais" class="botao" title="Aumentar o zoom">+</button>
+            <button id="vivo_ajustar" class="botao" title="Cabe na janela do navegador">Ajustar</button>
+            <button id="vivo_fechar" class="botao" title="Fechar a tela ao vivo">✕</button>
+          </div>
+          <div id="vivo_tela">
+            <div id="vivo_dica">Abra um app Berry no Tab5 (Rodar no Tab5) ou rode só no navegador (Rodar no navegador) para ver a tela aqui.</div>
+            <canvas id="vivo_canvas" tabindex="0" hidden></canvas>
+          </div>
+          <div id="vivo_info"></div>
+          <div id="vivo_canto" title="Arraste para mudar o zoom, mantendo a proporção da tela do Tab5" hidden></div>
+        </aside>
+      </div>
+    </main>
+  </div>
 </div>
 <script>
 "use strict";
 const LIMITE = 32766;   // BERRY_SCRIPT_MAX - 1: o editor do aparelho nao abre maior
 const $ = (id) => document.getElementById(id);
-let atual = null, mudou = false, linhaErro = -1, ed = null, relogio = null, gravando = false;
-// GRAVACAO AUTOMATICA: 2 s depois da ultima tecla. O Tab5 desliga o servidor
+let linhaErro = -1, ed = null, docVazio = null;
+// UMA ABA POR SCRIPT ABERTO. Cada aba guarda o seu texto (um Doc do CodeMirror, que
+// tambem guarda o desfazer; na caixa simples, o proprio texto), se ha mudanca nao
+// salva, o seu relogio da gravacao automatica e se esta gravando agora.
+// 'foco' e a aba que aparece (e vale para Salvar, Verificar e Rodar), ou null.
+const abas = [];   // { nome, doc | texto, mudou, relogio, gravando }
+let foco = null;
+let listaScripts = [];   // a ultima lista lida do Tab5 (para redesenhar sem pedir de novo)
+// GRAVACAO AUTOMATICA: 6 s depois da ultima tecla (cada gravacao escreve ate 32 KB no cartao;
+// ao sair da aba ou fechar a pagina grava na hora). O Tab5 desliga o servidor
 // depois de um tempo sem pedido nenhum - quando isso acontece, o que foi
 // feito ja esta no cartao.
-const AUTO_MS = 2000;
+const AUTO_MS = 6000;
 
 // ---- o editor: CodeMirror com as cores do Berry, ou a caixa de texto -------
 if (window.CodeMirror && CodeMirror.defineSimpleMode) {
@@ -105,16 +177,27 @@ if (window.CodeMirror && CodeMirror.defineSimpleMode) {
   ed = CodeMirror($("area"), { mode: "berry", lineNumbers: true, indentUnit: 2, tabSize: 2,
                                indentWithTabs: false, readOnly: "nocursor",
                                extraKeys: { Tab: (c) => c.execCommand(c.somethingSelected() ? "indentMore" : "insertSoftTab") } });
-  ed.on("change", () => marcarMudou());
+  docVazio = ed.getDoc();   // o que aparece quando nao ha aba aberta
+  ed.on("change", () => marcarMudou());   // so dispara com o texto da aba em foco (trocar de aba nao e mudanca)
 } else {
-  $("texto").addEventListener("input", () => marcarMudou());
+  $("texto").addEventListener("input", () => { if (foco) foco.texto = $("texto").value; marcarMudou(); });
 }
+const conteudo = (aba) => ed ? aba.doc.getValue() : aba.texto;
 const txt = {
-  pegar: () => ed ? ed.getValue() : $("texto").value,
-  por(v) {
-    if (ed) { ed.setValue(v); ed.setOption("readOnly", false); ed.clearHistory(); ed.focus(); }
-    else { const t = $("texto"); t.hidden = false; t.value = v; t.focus(); }
-    $("vazio").hidden = true;
+  pegar: () => conteudo(foco),
+  // Mostra o texto da aba no editor (null = editor vazio, sem aba).
+  mostrar(aba) {
+    if (ed) {
+      ed.swapDoc(aba ? aba.doc : docVazio);
+      ed.setOption("readOnly", aba ? false : "nocursor");
+      ed.refresh();
+      if (aba) ed.focus();
+    } else {
+      const t = $("texto");
+      t.hidden = !aba; t.value = aba ? aba.texto : "";
+      if (aba) t.focus();
+    }
+    $("vazio").hidden = !!aba;
   },
   erro(n) {   // n = linha (1 = a primeira); 0 = limpar
     if (ed) {
@@ -136,12 +219,56 @@ const txt = {
 
 function mensagem(t, erro) { const m = $("msg"); m.textContent = t; m.className = erro ? "erro" : ""; }
 function marcarMudou() {
-  if (!atual) return;
-  mudou = true; $("arq").textContent = atual + "  •";
-  clearTimeout(relogio);
-  relogio = setTimeout(() => { if (mudou) salvar(true); }, AUTO_MS);
+  if (!foco) return;
+  if (!foco.mudou) { foco.mudou = true; refletir(); }
+  agendar(foco);
 }
-function botoes(sim) { for (const b of ["salvar", "verificar", "rodar"]) $(b).disabled = !sim; }
+// (Re)arma a gravacao automatica da aba: AUTO_MS depois da ultima mudanca.
+function agendar(aba) {
+  clearTimeout(aba.relogio);
+  aba.relogio = setTimeout(() => { if (aba.mudou) salvar(true, false, aba); }, AUTO_MS);
+}
+// Mostra o estado das abas: nome e "•" no titulo, faixa de abas e aviso ao portal.
+function refletir() {
+  $("arq").textContent = foco ? foco.nome + (foco.mudou ? "  •" : "") : "—";
+  desenharAbas();
+  avisarPortal();
+}
+
+function desenharAbas() {
+  const barra = $("abas");
+  barra.hidden = !abas.length;
+  barra.replaceChildren(...abas.map((a) => {
+    const b = document.createElement("div");
+    b.className = "aba" + (a === foco ? " atual" : "");
+    b.tabIndex = 0;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", a === foco ? "true" : "false");
+    const nome = document.createElement("span");
+    nome.className = "nome";
+    nome.textContent = a.nome + (a.mudou ? " •" : "");
+    nome.title = a.nome + (a.mudou ? " (não salvo)" : "");
+    const x = document.createElement("button");
+    x.className = "fecha";
+    x.textContent = "×";
+    x.title = "Fechar a aba";
+    x.setAttribute("aria-label", "Fechar " + a.nome);
+    b.onclick = () => focarAba(a);
+    b.onauxclick = (e) => { if (e.button === 1) fecharAba(a); };   // botao do meio fecha
+    b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focarAba(a); } };
+    x.onclick = (e) => { e.stopPropagation(); fecharAba(a); };
+    b.append(nome, x);
+    return b;
+  }));
+}
+
+// O portal mostra na doca o numero de abas e a lista (clicar numa chega aqui como "ir_aba").
+function avisarPortal() {
+  if (parent === window) return;   // aberta sozinha, fora do portal
+  parent.postMessage({ tab5: "abas", n: abas.length, titulos: abas.map((a) => a.nome + (a.mudou ? " •" : "")),
+                       atual: Math.max(0, abas.indexOf(foco)) }, location.origin);
+}
+function botoes(sim) { for (const b of ["salvar", "verificar", "rodar", "rodar_nav"]) $(b).disabled = !sim; }
 const bytes = (s) => new TextEncoder().encode(s).length;
 
 // Todo pedido que muda algo leva o X-Tab5 (o servidor recusa sem ele).
@@ -157,60 +284,101 @@ const q = (arq) => "?arq=" + encodeURIComponent(arq);
 
 async function listar() {
   try {
-    const l = await (await pedir("GET", "api/scripts")).json();
-    const ul = $("lista");
-    ul.innerHTML = "";
-    for (const s of l) {
-      const li = document.createElement("li");
-      li.innerHTML = "<span></span><small></small>";
-      li.firstChild.textContent = s.nome;
-      li.lastChild.textContent = s.bytes < 1024 ? s.bytes + " B" : (s.bytes / 1024).toFixed(1) + " KB";
-      if (s.nome === atual) li.className = "atual";
-      li.onclick = () => abrir(s.nome);
-      ul.appendChild(li);
-    }
-    if (!l.length) ul.innerHTML = "<li><small>nenhum script ainda</small></li>";
-    return l;
+    listaScripts = await (await pedir("GET", "api/scripts")).json();
+    desenharLista();
+    return listaScripts;
   } catch (e) { mensagem(e.message, true); return []; }
 }
 
-// Trocar de script: grava o atual antes (nao pergunta - salvar e o padrao).
-async function largar() { return !mudou || await salvar(true) || confirm("Não salvou " + atual + ". Descartar as mudanças?"); }
+// A lista da esquerda, com o script da aba em foco destacado.
+function desenharLista() {
+  const ul = $("lista");
+  ul.innerHTML = "";
+  for (const s of listaScripts) {
+    const li = document.createElement("li");
+    li.innerHTML = "<span></span><small></small>";
+    li.firstChild.textContent = s.nome;
+    li.lastChild.textContent = s.bytes < 1024 ? s.bytes + " B" : (s.bytes / 1024).toFixed(1) + " KB";
+    li.className = foco && s.nome === foco.nome ? "item atual" : "item";
+    li.onclick = () => abrir(s.nome);
+    ul.appendChild(li);
+  }
+  if (!listaScripts.length) ul.innerHTML = "<li class=\"vazio\">nenhum script ainda</li>";
+}
 
+// Abre o script numa aba (se ja esta aberto, so vai para a aba dele).
 async function abrir(nome) {
-  if (nome === atual || !(await largar())) return;
+  const ja = abas.find((a) => a.nome === nome);
+  if (ja) { focarAba(ja); return; }
   try {
     const t = await (await pedir("GET", "api/script" + q(nome))).text();
-    atual = nome; txt.por(t); mudou = false; txt.erro(0);
-    $("arq").textContent = nome; botoes(true); mensagem("");
-    listar();
+    focarAba(abas.find((a) => a.nome === nome) || novaAba(nome, t));   // outro clique pode ter aberto enquanto esperava
   } catch (e) { mensagem(e.message, true); }
 }
 
-function grande() {
-  const n = bytes(txt.pegar());
+function novaAba(nome, texto) {
+  const aba = { nome, mudou: false, relogio: null, gravando: false };
+  if (ed) aba.doc = CodeMirror.Doc(texto, "berry"); else aba.texto = texto;
+  abas.push(aba);
+  return aba;
+}
+
+// Troca a aba em foco. O que ficou sem salvar na aba que sai e gravado em segundo plano.
+function focarAba(aba) {
+  if (aba === foco) return;
+  if (foco && foco.mudou) salvar(true, false, foco);
+  mostrarAba(aba);
+}
+
+// Poe a aba na tela (null = nenhuma).
+function mostrarAba(aba) {
+  if (foco) txt.erro(0);   // tira a marca de erro do texto que sai
+  foco = aba;
+  txt.mostrar(aba);
+  botoes(!!aba);
+  mensagem("");
+  if (aba && aba.mudou) agendar(aba);   // voltou a uma aba que nao conseguiu gravar: tenta de novo
+  refletir();
+  desenharLista();
+}
+
+// Fecha a aba: grava antes (salvar e o padrao); se nao der, pergunta antes de descartar.
+async function fecharAba(aba) {
+  if (aba.mudou && !(await salvar(true, false, aba)) && !confirm("Não salvou " + aba.nome + ". Descartar as mudanças?")) return;
+  const i = abas.indexOf(aba);
+  if (i < 0) return;
+  clearTimeout(aba.relogio);
+  abas.splice(i, 1);
+  if (aba === foco) mostrarAba(abas[i] || abas[i - 1] || null);   // a vizinha assume
+  else refletir();
+}
+
+function grande(texto) {
+  const n = bytes(texto);
   if (n <= LIMITE) return false;
   mensagem("O script tem " + n + " bytes; o limite é " + LIMITE + " (o editor do Tab5 não abriria).", true);
   return true;
 }
 
 // auto = a gravacao automatica (nao rele a pasta no Tab5, nao mexe na lista).
-async function salvar(auto, ficar) {
-  if (!atual || grande() || gravando) return false;
-  clearTimeout(relogio);
-  const texto = txt.pegar(), arq = atual;
-  gravando = true;
+// 'aba': qual aba grava (a em foco, se nao disser).
+async function salvar(auto, ficar, aba = foco) {
+  if (!aba || aba.gravando) return false;
+  const texto = conteudo(aba);
+  if (grande(texto)) return false;
+  clearTimeout(aba.relogio);
+  aba.gravando = true;
   try {
-    const r = await (await pedir("POST", "api/script" + q(arq) + (auto === true ? "&auto=1" : ""), texto, ficar)).json();
+    const r = await (await pedir("POST", "api/script" + q(aba.nome) + (auto === true ? "&auto=1" : ""), texto, ficar)).json();
     if (!r.ok) { mensagem(r.erro, true); return false; }
     // So limpa o "mudou" se ninguem digitou enquanto gravava.
-    if (arq === atual && texto === txt.pegar()) { mudou = false; $("arq").textContent = atual; }
-    else if (mudou) { relogio = setTimeout(() => salvar(true), AUTO_MS); }
-    mensagem(auto === true ? "salvo automaticamente " + new Date().toLocaleTimeString() : "salvo");
+    if (texto === conteudo(aba)) { aba.mudou = false; refletir(); }
+    else if (aba.mudou) { agendar(aba); }
+    mensagem((auto === true ? "salvo automaticamente " + new Date().toLocaleTimeString() : "salvo") + (aba === foco ? "" : " (" + aba.nome + ")"));
     if (auto !== true) listar();
     return true;
   } catch (e) { mensagem(e.message, true); return false; }
-  finally { gravando = false; }
+  finally { aba.gravando = false; }
 }
 
 function mostrar(r, pronto) {
@@ -220,18 +388,27 @@ function mostrar(r, pronto) {
 }
 
 async function verificar() {
-  if (!atual) return;
+  if (!foco) return;
   try { mostrar(await (await pedir("POST", "api/verificar", txt.pegar())).json(), "verificado: sem erros de sintaxe"); }
   catch (e) { mensagem(e.message, true); }
 }
 
-async function rodar() {
-  if (!atual || grande()) return;
-  clearTimeout(relogio);
+// Rodar no Tab5 (abre o app na tela do aparelho) ou, com 'noNavegador', POR TRAS:
+// o Tab5 segue como estava e so a Tela ao vivo mostra e comanda o app.
+async function rodar(noNavegador) {
+  if (!foco || grande(txt.pegar())) return;
+  const aba = foco;
+  clearTimeout(aba.relogio);
   try {
-    const r = await (await pedir("POST", "api/rodar" + q(atual), txt.pegar())).json();
-    mudou = false; $("arq").textContent = atual;
-    mostrar(r, r.aberto ? "salvo e aberto no Tab5" : "salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)");
+    if (noNavegador && !(await vivoGarantir())) { mensagem("a Tela ao vivo não conectou ao Tab5", true); return; }
+    const r = await (await pedir("POST", "api/rodar" + q(aba.nome) + (noNavegador ? "&onde=navegador" : ""), txt.pegar())).json();
+    aba.mudou = false; refletir();
+    if (noNavegador) {
+      mostrar(r, "salvo e rodando só no navegador (o Tab5 não mostra nada)");
+      vivoFantasma(r.ok && r.aberto);
+    } else {
+      mostrar(r, r.aberto ? "salvo e aberto no Tab5" : "salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)");
+    }
     listar();
   } catch (e) { mensagem(e.message, true); }
 }
@@ -257,34 +434,554 @@ end
 `;
 
 async function novo() {
-  if (!(await largar())) return;
   let nome = prompt("Nome do script (sem .be):", "novo");
   if (!nome) return;
   nome = nome.trim().replace(/\.be$/i, "");
-  if (!/^[A-Za-z0-9 _.-]+$/.test(nome) || nome.startsWith(".")) { mensagem("Use letras sem acento, números, espaço, _ ou -.", true); return; }
+  if (!/^[A-Za-z0-9 _.()-]+$/.test(nome) || nome.startsWith(".")) { mensagem("Use letras sem acento, números, espaço, _, -, ( ou ).", true); return; }
   const arq = nome + ".be";
   const l = await listar();
   if (l.some((s) => s.nome.toLowerCase() === arq.toLowerCase())) { mensagem(arq + " já existe.", true); return; }
-  atual = arq; txt.por(MODELO(nome)); txt.erro(0); botoes(true);
-  mudou = true; $("arq").textContent = arq + "  •";
+  const aba = novaAba(arq, MODELO(nome));
+  aba.mudou = true;
+  focarAba(aba);
   await salvar();
 }
 
 $("salvar").onclick = () => salvar();
 $("verificar").onclick = verificar;
-$("rodar").onclick = rodar;
+$("rodar").onclick = () => rodar(false);
+$("rodar_nav").onclick = () => rodar(true);
 $("novo").onclick = novo;
+
+// ---- TELA AO VIVO ------------------------------------------------------------
+// O Tab5 manda cada desenho do app Berry como um comando binario pequeno (nunca
+// a imagem); aqui eles se repetem num <canvas>. A tabela dos comandos e a de
+// services/berry/berry_espelho.hpp. Little-endian: [op u8][alvo u8][args...];
+// alvo 0 = tela, 1..8 = camada; cores RGB565; texto = [len u16][UTF-8].
+const vivo = { ws: null, aberto: false, fantasma: false, sonda: null, sondando: false, pausado: false, tentar: null, medir: null, canvas: $("vivo_canvas"), ctx: null,
+               camadas: [], bytes: 0, quadros: 0, desde: 0,
+               l: 0, a: 0, zoom: 0.5, pos: null };   // l x a = area recebida; zoom = escala do canvas; pos = canto da janela {x, y}
+vivo.ctx = vivo.canvas.getContext("2d");
+const VIVO_ZOOM_MIN = 0.25;  // o menor zoom ao puxar o canto da janela
+const VIVO_MARGEM = 16;      // folga da janela nas bordas do navegador
+const VIVO_ENVIO_MS = 30;    // no maximo um "dedo" a cada tanto, durante o arraste
+const VIVO_RENOVA_MS = 300;  // dedo parado: repete a posicao (o Tab5 solta sozinho se ficar 1 s sem noticia)
+const VIVO_RODA_PX = 120;    // quanto a roda do mouse arrasta, em pixels da area, por "clique" dela
+
+// localStorage pode estar bloqueado (modo privado): nesse caso so nao guarda.
+function vivoLer(chave) {
+  try { const v = localStorage.getItem(chave); return v === null ? null : JSON.parse(v); } catch (e) { return null; }
+}
+function vivoGuardar(chave, valor) {
+  try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) { /* sem armazenamento: segue sem guardar */ }
+}
+const zoomSalvo = vivoLer("vivo_zoom");
+if (typeof zoomSalvo === "number" && zoomSalvo >= 0.1 && zoomSalvo <= 2) vivo.zoom = zoomSalvo;
+const posSalva = vivoLer("vivo_pos");
+if (posSalva && Number.isFinite(posSalva.x) && Number.isFinite(posSalva.y)) vivo.pos = { x: posSalva.x, y: posSalva.y };
+
+const vivoCelular = () => window.matchMedia("(max-width:640px)").matches;
+
+// Poe a janela no lugar (o guardado, ou o canto inferior direito) presa dentro do navegador.
+function vivoPosicionar() {
+  const j = $("vivo");
+  if (j.hidden || vivoCelular()) return;   // no celular o CSS cola embaixo
+  const w = j.offsetWidth, h = j.offsetHeight;
+  const pos = vivo.pos || { x: innerWidth - w - VIVO_MARGEM, y: innerHeight - h - VIVO_MARGEM };
+  j.style.left = Math.max(0, Math.min(pos.x, innerWidth - w)) + "px";
+  j.style.top = Math.max(0, Math.min(pos.y, innerHeight - h)) + "px";
+}
+
+// Aplica o zoom: o canvas guarda a area em pixels reais e so o tamanho na pagina muda.
+// A JANELA TEM O TAMANHO DA TELA DO APP: a largura e a do canvas (os botoes
+// quebram de linha se nao couberem) e o zoom nunca passa do que cabe no
+// navegador - sem faixa sobrando ao lado nem barra de rolagem.
+function vivoZoomMaximo() {
+  if (!vivo.l) return 2;
+  const celular = vivoCelular();
+  const larg = innerWidth - (celular ? 2 : 2 * VIVO_MARGEM);
+  const barras = $("vivo_topo").offsetHeight + $("vivo_info").offsetHeight + 4;
+  const alt = (celular ? innerHeight * 0.5 : innerHeight - 2 * VIVO_MARGEM) - barras;
+  return Math.max(0.1, Math.min(larg / vivo.l, alt / vivo.a, 2));
+}
+
+function vivoAplicarZoom() {
+  const cv = vivo.canvas;
+  if (vivo.l && vivo.zoom > vivoZoomMaximo()) vivo.zoom = vivoZoomMaximo();
+  $("vivo_zoom").textContent = Math.round(vivo.zoom * 100) + "%";
+  $("vivo_slider").value = Math.round(vivo.zoom * 100);
+  if (vivo.l) {
+    cv.style.width = Math.round(vivo.l * vivo.zoom) + "px";
+    cv.style.height = Math.round(vivo.a * vivo.zoom) + "px";
+    cv.style.imageRendering = vivo.zoom >= 1 ? "pixelated" : "auto";
+    $("vivo").style.width = vivoCelular() ? "" : (Math.round(vivo.l * vivo.zoom) + 2) + "px";   // +2 = a borda; no celular o CSS manda
+  }
+  $("vivo_canto").hidden = !vivo.l;   // sem tela ainda, nada para redimensionar
+  vivoPosicionar();
+}
+
+// Guarda o zoom (entre 10% e 200%; o controle desliza de 25% a 200%, o "Ajustar" pode dar valor exato).
+function vivoZoom(z) {
+  vivo.zoom = Math.max(0.1, Math.min(2, z));
+  vivoGuardar("vivo_zoom", vivo.zoom);
+  vivoAplicarZoom();
+}
+
+// Os botoes - e + andam 10% (e a roda com Ctrl, 5%).
+function vivoZoomPasso(sobe, passo) {
+  vivoZoom(Math.round((vivo.zoom + (sobe ? passo : -passo)) * 100) / 100);
+}
+
+// "Ajustar": o maior zoom (ate 200%) em que a janela inteira cabe no navegador.
+function vivoAjustar() {
+  if (!vivo.l) return;
+  vivoZoom(vivoZoomMaximo());
+}
+
+// Puxar o canto de baixo a direita: muda o zoom de forma continua, sempre com a
+// proporcao EXATA da tela do Tab5 (a do canvas). O canto de cima a esquerda fica parado.
+// O novo zoom vem da projecao do movimento na diagonal da tela (como no portal).
+let vivoCanto = null;
+$("vivo_canto").addEventListener("pointerdown", (e) => {
+  if (!vivo.l || e.button > 0) return;
+  const r = $("vivo").getBoundingClientRect();
+  vivo.pos = { x: r.left, y: r.top };   // a janela fixa no lugar em que esta
+  vivoCanto = { x: e.clientX, y: e.clientY, zoom: vivo.zoom };
+  $("vivo_canto").setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+$("vivo_canto").addEventListener("pointermove", (e) => {
+  if (!vivoCanto) return;
+  const dx = e.clientX - vivoCanto.x, dy = e.clientY - vivoCanto.y;
+  let z = vivoCanto.zoom + (dx * vivo.l + dy * vivo.a) / (vivo.l * vivo.l + vivo.a * vivo.a);
+  // Nao passa do que cabe no navegador a partir do canto em que a janela esta.
+  const barras = $("vivo_topo").offsetHeight + $("vivo_info").offsetHeight + 4;
+  const cabe = Math.min((innerWidth - vivo.pos.x - 2) / vivo.l, (innerHeight - vivo.pos.y - barras) / vivo.a);
+  z = Math.min(z, cabe, vivoZoomMaximo());
+  vivo.zoom = Math.max(VIVO_ZOOM_MIN, z);
+  vivoAplicarZoom();
+});
+const vivoCantoSoltou = () => {
+  if (!vivoCanto) return;
+  vivoCanto = null;
+  vivoGuardar("vivo_zoom", vivo.zoom);
+  vivoGuardar("vivo_pos", vivo.pos);
+};
+$("vivo_canto").addEventListener("pointerup", vivoCantoSoltou);
+$("vivo_canto").addEventListener("pointercancel", vivoCantoSoltou);
+
+// Arrastar a janela pela barra de titulo (mouse e toque).
+let vivoArrasto = null;
+$("vivo_topo").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("button") || vivoCelular()) return;
+  const r = $("vivo").getBoundingClientRect();
+  vivoArrasto = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+  $("vivo_topo").setPointerCapture(e.pointerId);
+});
+$("vivo_topo").addEventListener("pointermove", (e) => {
+  if (!vivoArrasto) return;
+  vivo.pos = { x: e.clientX - vivoArrasto.dx, y: e.clientY - vivoArrasto.dy };
+  vivoPosicionar();
+});
+const vivoSoltou = () => {
+  if (!vivoArrasto) return;
+  vivoArrasto = null;
+  // guarda onde a janela ficou de verdade (ja presa nas bordas)
+  const r = $("vivo").getBoundingClientRect();
+  vivo.pos = { x: r.left, y: r.top };
+  vivoGuardar("vivo_pos", vivo.pos);
+};
+$("vivo_topo").addEventListener("pointerup", vivoSoltou);
+$("vivo_topo").addEventListener("pointercancel", vivoSoltou);
+window.addEventListener("resize", vivoAplicarZoom);   // a janela do navegador mudou: nao deixa a tela ao vivo para fora
+
+// O MOUSE NO CANVAS = UM DEDO NO TAB5. O ponto vira coordenada da area (divide
+// pela escala) e vai como "d x y p" (p=1 pressionado, 0 solto): o Tab5 trata
+// como o dedo real - clique, rolagem, gestos, tudo.
+function vivoPonto(e) {
+  const r = vivo.canvas.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left) * vivo.l / r.width);
+  const y = Math.round((e.clientY - r.top) * vivo.a / r.height);
+  return { x: Math.max(0, Math.min(vivo.l - 1, x)), y: Math.max(0, Math.min(vivo.a - 1, y)) };
+}
+function vivoEnviar(texto) {
+  if (!vivo.ws || vivo.ws.readyState !== WebSocket.OPEN) return false;   // so com a conexao aberta
+  vivo.ws.send(texto);
+  return true;
+}
+const vivoDedo = { baixo: false, x: 0, y: 0, enviado: 0, pendente: null, renova: null };
+function vivoDedoEnviar(x, y, p) {
+  vivoDedo.x = x; vivoDedo.y = y;
+  vivoDedo.enviado = performance.now();
+  vivoEnviar("d " + x + " " + y + " " + p);
+}
+function vivoDedoBaixar(x, y) {
+  vivoDedo.baixo = true;
+  vivoDedoEnviar(x, y, 1);
+  clearInterval(vivoDedo.renova);
+  vivoDedo.renova = setInterval(() => vivoDedoEnviar(vivoDedo.x, vivoDedo.y, 1), VIVO_RENOVA_MS);
+}
+function vivoDedoMover(x, y) {
+  // throttle: manda ja se passou o intervalo; senao guarda e manda o ULTIMO ponto no fim dele
+  vivoDedo.x = x; vivoDedo.y = y;
+  const falta = VIVO_ENVIO_MS - (performance.now() - vivoDedo.enviado);
+  if (falta <= 0) { clearTimeout(vivoDedo.pendente); vivoDedo.pendente = null; vivoDedoEnviar(x, y, 1); }
+  else if (!vivoDedo.pendente) {
+    vivoDedo.pendente = setTimeout(() => {
+      vivoDedo.pendente = null;
+      if (vivoDedo.baixo) vivoDedoEnviar(vivoDedo.x, vivoDedo.y, 1);
+    }, falta);
+  }
+}
+function vivoDedoSoltar(x, y) {
+  if (!vivoDedo.baixo) return;
+  vivoDedo.baixo = false;
+  clearInterval(vivoDedo.renova); clearTimeout(vivoDedo.pendente); vivoDedo.pendente = null;
+  vivoDedoEnviar(x, y, 0);
+}
+vivo.canvas.addEventListener("pointerdown", (e) => {
+  if (!vivo.l || e.button > 0 || vivoRoda) return;
+  vivo.canvas.focus();   // o teclado do PC passa a valer para o Tab5
+  const p = vivoPonto(e);
+  vivo.canvas.setPointerCapture(e.pointerId);
+  vivoDedoBaixar(p.x, p.y);
+});
+vivo.canvas.addEventListener("pointermove", (e) => {
+  if (!vivoDedo.baixo || !(e.buttons & 1)) return;
+  const p = vivoPonto(e);
+  vivoDedoMover(p.x, p.y);
+});
+const vivoLevantou = (e) => { const p = vivoPonto(e); vivoDedoSoltar(p.x, p.y); };
+vivo.canvas.addEventListener("pointerup", vivoLevantou);
+vivo.canvas.addEventListener("pointercancel", vivoLevantou);
+
+// RODA DO MOUSE = ARRASTE CURTO: um dedo que desce no ponto, anda VIVO_RODA_PX
+// por "clique" da roda em 4 passos de ~30 ms e sobe. Roda para baixo leva o
+// dedo para cima (a lista desce, como numa tela de toque). Com Ctrl, a roda e o zoom.
+let vivoRoda = false;
+vivo.canvas.addEventListener("wheel", (e) => {
+  if (e.ctrlKey || !vivo.l || vivoDedo.baixo || vivoRoda) return;
+  e.preventDefault();
+  const p = vivoPonto(e);
+  const cliques = Math.max(0.5, Math.min(3, Math.abs(e.deltaY) / 100));
+  const dy = (e.deltaY > 0 ? -1 : 1) * Math.round(VIVO_RODA_PX * cliques);
+  // o trajeto inteiro tem que caber na area: afasta o ponto de partida da borda
+  let y0 = p.y;
+  if (y0 + dy < 0) y0 = -dy;
+  if (y0 + dy > vivo.a - 1) y0 = vivo.a - 1 - dy;
+  y0 = Math.max(0, Math.min(vivo.a - 1, y0));
+  const PASSOS = 4;
+  const em = (i) => Math.max(0, Math.min(vivo.a - 1, Math.round(y0 + dy * i / PASSOS)));
+  vivoRoda = true;
+  vivoDedoEnviar(p.x, em(0), 1);
+  let i = 0;
+  const id = setInterval(() => {
+    ++i;
+    if (i <= PASSOS) { vivoDedoEnviar(p.x, em(i), 1); return; }
+    clearInterval(id);
+    vivoDedoEnviar(p.x, em(PASSOS), 0);
+    vivoRoda = false;
+  }, VIVO_ENVIO_MS);
+}, { passive: false });
+
+// TECLADO: com o foco no canvas, a tecla vai ao app do Tab5 como a do teclado
+// fisico: "k codigo mod texto". Codigos = TAB5_TECLA_* (hal/tab5_teclado.hpp);
+// caractere comum vai no texto, com codigo 0. mod: Ctrl=1, Shift=2, Alt=4.
+const VIVO_TECLAS = { Enter: 1, Backspace: 2, Escape: 3, Tab: 4, ArrowLeft: 5, ArrowRight: 6, ArrowUp: 7, ArrowDown: 8, Delete: 9 };
+vivo.canvas.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.metaKey || e.key.length === 0) return;
+  // atalhos do navegador seguem funcionando (Ctrl+R, Ctrl+W, Ctrl+T...); F5 e as demais F nem entram aqui
+  if (e.ctrlKey && "rwtnlq".includes(e.key.toLowerCase()) && e.key.length === 1) return;
+  const codigo = VIVO_TECLAS[e.key] || 0;
+  const texto = codigo ? "" : e.key;
+  if (!codigo && [...texto].length !== 1) return;   // Shift, F5, Dead...: nao e tecla do app
+  const mod = (e.ctrlKey ? 1 : 0) | (e.shiftKey ? 2 : 0) | (e.altKey ? 4 : 0);
+  e.preventDefault();
+  e.stopPropagation();   // Ctrl+S e Ctrl+Enter do editor nao disparam daqui
+  vivoEnviar("k " + codigo + " " + mod + (texto ? " " + texto : ""));
+});
+// Deixou o canvas apertado e o foco saiu: solta o dedo, senao so o tempo do Tab5 solta
+vivo.canvas.addEventListener("blur", () => { vivoDedoSoltar(vivoDedo.x, vivoDedo.y); });
+
+// ZOOM: o controle desliza de 25% a 200% de 5 em 5; - e + andam 10%; Ctrl + roda sobre a janela, 5%.
+$("vivo_slider").addEventListener("input", (e) => vivoZoom(Number(e.target.value) / 100));
+$("vivo").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  vivoZoomPasso(e.deltaY < 0, 0.05);
+}, { passive: false });
+$("vivo_menos").onclick = () => vivoZoomPasso(false, 0.1);
+$("vivo_mais").onclick = () => vivoZoomPasso(true, 0.1);
+$("vivo_ajustar").onclick = vivoAjustar;
+$("vivo_fechar").onclick = () => { if (vivo.aberto) vivoAlternar(); };
+const decUtf8 = new TextDecoder();
+const RAIO_BOTAO = 16;   // TEMA_RAIO_M do Tab5
+
+function rgb565(c) {
+  const r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+  return "rgb(" + ((r << 3) | (r >> 2)) + "," + ((g << 2) | (g >> 4)) + "," + ((b << 3) | (b >> 2)) + ")";
+}
+
+function caminhoArredondado(c, x, y, l, a, r) {
+  r = Math.max(0, Math.min(r, l / 2, a / 2));
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + l, y, x + l, y + a, r);
+  c.arcTo(x + l, y + a, x, y + a, r);
+  c.arcTo(x, y + a, x, y, r);
+  c.arcTo(x, y, x + l, y, r);
+  c.closePath();
+}
+
+function vivoPreencherOuContornar(c, cor, cheio) {
+  if (cheio) { c.fillStyle = rgb565(cor); c.fill(); }
+  else { c.strokeStyle = rgb565(cor); c.lineWidth = 1; c.stroke(); }
+}
+
+// O botao do Tab5 (tab5_botao): fundo arredondado, texto em negrito centrado, PRETO,
+// com altura de 55% do botao e menor se nao couber (12 px de respiro de cada lado).
+function vivoBotao(c, x, y, l, a, cor, t) {
+  caminhoArredondado(c, x, y, l, a, RAIO_BOTAO);
+  c.fillStyle = rgb565(cor); c.fill();
+  let alt = Math.floor(a * 0.55);
+  for (;;) {
+    c.font = "bold " + alt + "px sans-serif";
+    if (alt <= 12 || c.measureText(t).width <= l - 24) break;
+    alt -= 2;
+  }
+  c.fillStyle = "#000"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(t, x + l / 2, y + a / 2);
+}
+
+function vivoQuadroInicio(l, a, tudo) {
+  const cv = vivo.canvas;
+  if (cv.width !== l || cv.height !== a) { cv.width = l; cv.height = a; }   // mudar o tamanho limpa
+  if (tudo) { vivo.ctx.fillStyle = "#000"; vivo.ctx.fillRect(0, 0, l, a); }
+  if (cv.hidden) { cv.hidden = false; $("vivo_dica").hidden = true; }
+  if (vivo.l !== l || vivo.a !== a) { vivo.l = l; vivo.a = a; vivoAplicarZoom(); }   // area nova: refaz o tamanho na pagina
+  $("vivo_info").dataset.area = l + "×" + a;
+}
+
+// Repete os comandos de UM quadro do WebSocket (podem vir varios quadros do app juntos).
+function vivoComandos(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), fim = buf.byteLength;
+  let p = 0;
+  const i16 = () => { const v = dv.getInt16(p, true); p += 2; return v; };
+  const u16 = () => { const v = dv.getUint16(p, true); p += 2; return v; };
+  const b8 = () => u8[p++];
+  const texto = () => { const k = u16(); const t = decUtf8.decode(u8.subarray(p, p + k)); p += k; return t; };
+  try {
+    while (p + 2 <= fim) {
+      const op = b8(), alvo = b8();
+      const cam = alvo ? vivo.camadas[alvo] : null;
+      const c = alvo ? (cam ? cam.getContext("2d") : null) : vivo.ctx;   // camada que o navegador nao conhece: le os argumentos e ignora
+      const larg = alvo ? (cam ? cam.width : 0) : vivo.canvas.width;
+      const alt = alvo ? (cam ? cam.height : 0) : vivo.canvas.height;
+      switch (op) {
+        case 1: { const l = i16(), a = i16(), t = b8(); vivoQuadroInicio(l, a, t); break; }
+        case 2: vivo.quadros++; break;
+        case 3: { const cor = u16(); if (c) { c.fillStyle = rgb565(cor); c.fillRect(0, 0, larg, alt); } break; }
+        case 4: {
+          const x = i16(), y = i16(), l = i16(), a = i16(), cor = u16(), cheio = b8();
+          if (!c) break;
+          if (cheio) { c.fillStyle = rgb565(cor); c.fillRect(x, y, l, a); }
+          else { c.strokeStyle = rgb565(cor); c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, l - 1, a - 1); }
+          break;
+        }
+        case 5: {
+          const x = i16(), y = i16(), r = i16(), cor = u16(), cheio = b8();
+          if (!c) break;
+          c.beginPath(); c.arc(x + 0.5, y + 0.5, cheio ? r + 0.5 : r, 0, Math.PI * 2);
+          vivoPreencherOuContornar(c, cor, cheio);
+          break;
+        }
+        case 6: {
+          const x0 = i16(), y0 = i16(), x1 = i16(), y1 = i16(), cor = u16();
+          if (!c) break;
+          c.beginPath(); c.moveTo(x0 + 0.5, y0 + 0.5); c.lineTo(x1 + 0.5, y1 + 0.5);
+          c.strokeStyle = rgb565(cor); c.lineWidth = 1; c.stroke();
+          break;
+        }
+        case 7: {
+          const x = i16(), y = i16(), tam = i16() / 10, cor = u16(), al = b8(), t = texto();
+          if (!c) break;
+          // Etapa 1: sans-serif em negrito; a fonte do sistema entra na etapa 2.
+          c.font = "bold " + Math.round(tam * 8) + "px sans-serif";
+          c.fillStyle = rgb565(cor); c.textBaseline = "top";
+          c.textAlign = al === 1 ? "center" : al === 2 ? "right" : "left";
+          c.fillText(t, x, y);
+          break;
+        }
+        case 8: {
+          const x = i16(), y = i16(), l = i16(), a = i16(), r = i16(), cor = u16(), cheio = b8();
+          if (!c) break;
+          caminhoArredondado(c, cheio ? x : x + 0.5, cheio ? y : y + 0.5, cheio ? l : l - 1, cheio ? a : a - 1, r);
+          vivoPreencherOuContornar(c, cor, cheio);
+          break;
+        }
+        case 9: {
+          const x0 = i16(), y0 = i16(), x1 = i16(), y1 = i16(), x2 = i16(), y2 = i16(), cor = u16(), cheio = b8();
+          if (!c) break;
+          c.beginPath(); c.moveTo(x0 + 0.5, y0 + 0.5); c.lineTo(x1 + 0.5, y1 + 0.5); c.lineTo(x2 + 0.5, y2 + 0.5); c.closePath();
+          vivoPreencherOuContornar(c, cor, cheio);
+          break;
+        }
+        case 10: { const x = i16(), y = i16(), cor = u16(); if (c) { c.fillStyle = rgb565(cor); c.fillRect(x, y, 1, 1); } break; }
+        case 11: { const x = i16(), y = i16(), l = i16(), a = i16(), cor = u16(), t = texto(); if (c) vivoBotao(c, x, y, l, a, cor, t); break; }
+        case 12: {
+          const n = b8(), l = i16(), a = i16();
+          const cv = document.createElement("canvas");
+          cv.width = l; cv.height = a;
+          const cc = cv.getContext("2d"); cc.fillStyle = "#000"; cc.fillRect(0, 0, l, a);   // camada nasce preta, como no Tab5
+          vivo.camadas[n] = cv;
+          break;
+        }
+        case 13: { const n = b8(); vivo.camadas[n] = null; break; }
+        case 14: {
+          const n = b8(), x = i16(), y = i16(), rx = i16(), ry = i16(), rl = i16(), ra = i16();
+          const orig = vivo.camadas[n];
+          if (c && orig) c.drawImage(orig, rx, ry, rl, ra, x, y, rl, ra);
+          break;
+        }
+        default: return;   // comando que esta pagina nao conhece: larga o resto do quadro
+      }
+    }
+  } catch (e) { /* quadro cortado: o proximo traz o resto */ }
+}
+
+function vivoEstado(on, texto) {
+  $("vivo_ponto").className = on ? "on" : "";
+  $("vivo_estado").textContent = texto;
+}
+
+// O app roda so no navegador (app fantasma do Tab5)? Mostra "Só no navegador" e o
+// botao de parar. O Tab5 fecha o fantasma sozinho (um app Berry abriu la, ou a
+// conexao caiu): enquanto ele existe, a pagina pergunta a cada 2 s se ainda esta de pe.
+function vivoRotulo() {
+  const on = !!vivo.ws && vivo.ws.readyState === WebSocket.OPEN;
+  vivoEstado(on, !on ? "Desconectado" : vivo.fantasma ? "Só no navegador · clique na tela e digite" : "Ao vivo no Tab5 · clique na tela e digite");
+  $("vivo_parar").hidden = !vivo.fantasma;
+}
+function vivoFantasma(sim) {
+  vivo.fantasma = sim;
+  clearTimeout(vivo.sonda); vivo.sonda = null;
+  if (sim) vivo.sonda = setTimeout(vivoSondar, 2000);
+  vivoRotulo();
+}
+// A sonda: um pedido de cada vez, o proximo 2 s depois da resposta. Com a pagina escondida
+// nao pergunta nada (aoMudarVisibilidade chama de novo ao voltar).
+async function vivoSondar() {
+  if (vivo.sondando || !vivo.fantasma || escondida()) return;
+  vivo.sondando = true;
+  clearTimeout(vivo.sonda);
+  let acabou = false;
+  try { const r = await (await pedir("GET", "api/navegador")).json(); acabou = !r.ativo; } catch (e) { /* servidor fora: tenta de novo */ }
+  vivo.sondando = false;
+  if (acabou) vivoFantasma(false);
+  else if (vivo.fantasma && !escondida()) vivo.sonda = setTimeout(vivoSondar, 2000);
+}
+$("vivo_parar").onclick = async () => {
+  try { await pedir("POST", "api/parar_navegador"); mensagem("app do navegador parado"); }
+  catch (e) { mensagem(e.message, true); }
+  vivoFantasma(false);
+};
+
+// Abre a Tela ao vivo (se estiver fechada) e espera a conexao: o app que roda no
+// navegador precisa dela para ter onde aparecer.
+async function vivoGarantir() {
+  if (!vivo.aberto) vivoAlternar();
+  for (let i = 0; i < 50 && !(vivo.ws && vivo.ws.readyState === WebSocket.OPEN); i++) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 200));   // o Tab5 registra o "ola" antes de chegar o pedido
+  return !!vivo.ws && vivo.ws.readyState === WebSocket.OPEN;
+}
+
+function vivoConectar() {
+  if (!vivo.aberto) return;
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/\/?$/, "/") + "ws/tela");
+  ws.binaryType = "arraybuffer";
+  vivo.ws = ws;
+  ws.onopen = () => { ws.send("ola"); vivo.pausado = false; vivoSincronizarPausa(); vivoRotulo(); };
+  ws.onmessage = (m) => {
+    if (typeof m.data === "string") return;
+    vivo.bytes += m.data.byteLength;
+    vivoComandos(m.data);
+  };
+  ws.onclose = () => {
+    if (vivo.ws !== ws) return;   // ja foi trocado (ou fechado de proposito)
+    vivo.ws = null;
+    vivo.pausado = false;
+    vivoFantasma(false);   // sem a conexao o Tab5 fecha o app do navegador
+    if (vivo.aberto) vivo.tentar = setTimeout(vivoConectar, 3000);   // reconecta sozinho
+  };
+}
+
+// Pagina escondida (ou app escondido no portal): o Tab5 para de mandar quadros ("pausa")
+// e o app que roda so no navegador para; ao voltar, "volta" traz o redesenho completo.
+// O portal avisa pelos iframes: postMessage({ tab5: "visivel", sim: true|false }).
+let visivelNoPortal = true;
+const escondida = () => document.hidden || !visivelNoPortal;
+function vivoSincronizarPausa() {
+  const quer = escondida();
+  if (quer !== vivo.pausado && vivoEnviar(quer ? "pausa" : "volta")) vivo.pausado = quer;
+}
+function aoMudarVisibilidade() {
+  vivoSincronizarPausa();
+  if (!escondida()) vivoSondar();   // ao voltar, pergunta na hora
+}
+document.addEventListener("visibilitychange", aoMudarVisibilidade);
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || ev.source !== parent) return;
+  if (ev.data && ev.data.tab5 === "visivel") {
+    visivelNoPortal = !!ev.data.sim;
+    aoMudarVisibilidade();
+    avisarPortal();
+    if (visivelNoPortal && ed) ed.refresh();   // o CodeMirror nao mede o tamanho enquanto o app esta escondido
+  } else if (ev.data && ev.data.tab5 === "ir_aba") {
+    const aba = abas[ev.data.i];
+    if (aba) focarAba(aba);
+  }
+});
+// "vivo" a cada 60 s com a pagina visivel: o Tab5 conta como uso (a pagina escondida deixa ele dormir).
+setInterval(() => { if (!escondida()) vivoEnviar("vivo"); }, 60000);
+
+// KB/s e quadros/s medidos a cada segundo, do que chegou de verdade.
+function vivoMedir() {
+  const agora = performance.now(), s = (agora - vivo.desde) / 1000;
+  const area = $("vivo_info").dataset.area;
+  $("vivo_info").textContent = (vivo.bytes / 1024 / s).toFixed(1) + " KB/s · " + Math.round(vivo.quadros / s) + " quadros/s" + (area ? " · " + area : "");
+  vivo.bytes = 0; vivo.quadros = 0; vivo.desde = agora;
+}
+
+function vivoAlternar() {
+  vivo.aberto = !vivo.aberto;
+  $("vivo").hidden = !vivo.aberto;
+  $("vivo_btn").classList.toggle("on", vivo.aberto);
+  if (vivo.aberto) {
+    vivoPosicionar();
+    vivo.desde = performance.now(); vivo.bytes = 0; vivo.quadros = 0;
+    vivo.medir = setInterval(vivoMedir, 1000);
+    vivoConectar();
+  } else {
+    clearTimeout(vivo.tentar); clearInterval(vivo.medir); vivo.pausado = false;
+    const ws = vivo.ws; vivo.ws = null;
+    if (ws) ws.close();   // fechar o painel fecha o WebSocket (e o Tab5 fecha o app do navegador)
+    vivoFantasma(false);
+  }
+  if (ed) ed.refresh();
+}
+$("vivo_btn").onclick = vivoAlternar;
 $("reler").onclick = listar;
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey)) return;
   if (e.key === "s") { e.preventDefault(); salvar(); }
-  else if (e.key === "Enter") { e.preventDefault(); rodar(); }
+  else if (e.key === "Enter") { e.preventDefault(); rodar(e.shiftKey); }   // Ctrl+Enter: Tab5; Ctrl+Shift+Enter: navegador
 });
 // Saiu da aba ou vai fechar: grava ja (keepalive: o pedido termina mesmo com a pagina indo embora).
-document.addEventListener("visibilitychange", () => { if (document.hidden && mudou) salvar(true, true); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) for (const a of abas) if (a.mudou) salvar(true, true, a); });
 window.addEventListener("beforeunload", (e) => {
-  if (!mudou) return;
-  salvar(true, true);
+  const sujas = abas.filter((a) => a.mudou);
+  if (!sujas.length) return;
+  for (const a of sujas) salvar(true, true, a);
   e.preventDefault(); e.returnValue = "";
 });
 if (!ed) mensagem("Sem internet no PC: o editor com cores não carregou, a caixa de texto simples funciona igual.", true);

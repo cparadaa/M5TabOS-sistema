@@ -139,28 +139,33 @@ int tab5_rede_arp(tab5_rede_vizinho_t* out, int max)
   return m.n;
 }
 
-int tab5_rede_arp_varrer(tab5_rede_achou_t achou, void* ctx, tab5_rede_parar_t parar)
+int tab5_rede_arp_varrer_faixa(int primeiro, int ultimo, tab5_rede_achou_t achou, void* ctx,
+                               tab5_rede_parar_t parar, tab5_rede_progresso_t progresso)
 {
   esp_netif_t* nif = sta();
   esp_netif_ip_info_t ip;
   if (!nif || esp_netif_get_ip_info(nif, &ip) != ESP_OK || !ip.ip.addr) { return -1; }
   struct netif* lw = (struct netif*)esp_netif_get_netif_impl(nif);
   if (!lw) { return -1; }
+  if (primeiro < 1) { primeiro = 1; }
+  if (ultimo > 254) { ultimo = 254; }
+  if (primeiro > ultimo) { return 0; }
   // So o /24 do aparelho, mesmo numa rede maior: 254 perguntas, ~15 s.
   const uint32_t base = ntohl(ip.ip.addr) & 0xFFFFFF00u, eu = ntohl(ip.ip.addr) & 0xFF;
+  const int total = ultimo - primeiro + 1;
   uint32_t vistos[8] = { };   // um bit por final de endereco
   int achados = 0;
   tab5_rede_vizinho_t tab[ARP_TABLE_SIZE];
   // Em lotes do tamanho da tabela ARP (10 no lwIP daqui): perguntar mais que
   // isso de uma vez empurra para fora quem acabou de responder.
   const int LOTE = ARP_TABLE_SIZE - 2;
-  for (uint32_t h = 1; h < 255 && !pare(parar); h += LOTE) {
-    for (uint32_t k = h; k < h + LOTE && k < 255; ++k) {
-      if (k == eu) { continue; }
+  for (int h = primeiro; h <= ultimo && !pare(parar); h += LOTE) {
+    for (int k = h; k < h + LOTE && k <= ultimo; ++k) {
+      if ((uint32_t)k == eu) { continue; }
       arp_msg_t m = { };
       m.perguntar = true;
       m.nif = lw;
-      m.ip.addr = htonl(base | k);
+      m.ip.addr = htonl(base | (uint32_t)k);
       tcpip_api_call(arp_na_tcpip, &m.base);
     }
     vTaskDelay(pdMS_TO_TICKS(400));
@@ -174,8 +179,18 @@ int tab5_rede_arp_varrer(tab5_rede_achou_t achou, void* ctx, tab5_rede_parar_t p
       ++achados;
       if (achou) { achou(&tab[i], ctx); }
     }
+    if (progresso) {
+      const int feitos = h + LOTE - primeiro;
+      progresso(feitos < total ? feitos : total, total, ctx);
+    }
   }
   return achados;
+}
+
+// A varredura de sempre: o /24 inteiro do aparelho.
+int tab5_rede_arp_varrer(tab5_rede_achou_t achou, void* ctx, tab5_rede_parar_t parar)
+{
+  return tab5_rede_arp_varrer_faixa(1, 254, achou, ctx, parar, nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +260,68 @@ int tab5_rede_traceroute(const char* alvo, int max_saltos, tab5_rede_salto_cb_t 
   }
   close(s);
   return chegou;
+}
+
+// ---------------------------------------------------------------------------
+// PING
+// ---------------------------------------------------------------------------
+// Eco ICMP cru, como o traceroute, na tarefa de quem chama (sem esp_ping).
+bool tab5_rede_ping(const char* alvo, int n, int intervalo_ms, int espera_ms,
+                    tab5_rede_ping_t* r, tab5_rede_parar_t parar)
+{
+  *r = { };
+  struct sockaddr_in dst;
+  if (n <= 0 || !ipv4_de(alvo, &dst)) { return false; }
+  const int s = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+  if (s < 0) { return false; }
+  struct timeval tv = { 0, 100 * 1000 };   // espera em fatias de 100 ms: o cancelamento chega logo
+  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  const uint16_t id = (uint16_t)esp_random();
+  uint8_t pkt[sizeof(struct icmp_echo_hdr) + 24];
+  uint8_t buf[160];
+  float soma = 0, soma_jitter = 0, anterior = -1;
+  int n_jitter = 0;
+
+  for (int i = 0; i < n && !pare(parar); ++i) {
+    const uint16_t seq = (uint16_t)(i + 1);
+    struct icmp_echo_hdr* e = (struct icmp_echo_hdr*)pkt;
+    memset(pkt, 0, sizeof(pkt));
+    e->type = ICMP_ECHO;
+    e->id = htons(id);
+    e->seqno = htons(seq);
+    memcpy(pkt + sizeof(*e), "M5tabOS ping............", 24);
+    e->chksum = inet_chksum(pkt, sizeof(pkt));
+    const int64_t t0 = esp_timer_get_time();
+    ++r->enviados;
+    if (sendto(s, pkt, sizeof(pkt), 0, (struct sockaddr*)&dst, sizeof(dst)) >= 0) {
+      // Espera a resposta deste pacote; o que for de outro (atrasado) e ignorado.
+      while (ms_desde(t0) < (uint32_t)espera_ms && !pare(parar)) {
+        const int k = recvfrom(s, buf, sizeof(buf), 0, nullptr, nullptr);
+        if (k <= 0) { continue; }
+        const int hl = (buf[0] & 0x0F) * 4;
+        if (k < hl + 8 || buf[hl] != ICMP_ER) { continue; }
+        const struct icmp_echo_hdr* h = (const struct icmp_echo_hdr*)(buf + hl);
+        if (h->id != htons(id) || h->seqno != htons(seq)) { continue; }
+        const float rtt = (float)(esp_timer_get_time() - t0) / 1000.0f;
+        if (r->recebidos == 0 || rtt < r->min) { r->min = rtt; }
+        if (rtt > r->max) { r->max = rtt; }
+        soma += rtt;
+        if (anterior >= 0) { soma_jitter += rtt > anterior ? rtt - anterior : anterior - rtt; ++n_jitter; }
+        anterior = rtt;
+        ++r->recebidos;
+        break;
+      }
+    }
+    // Completa o intervalo ate o proximo pacote (menos no ultimo).
+    while (i + 1 < n && ms_desde(t0) < (uint32_t)intervalo_ms && !pare(parar)) {
+      const uint32_t falta = (uint32_t)intervalo_ms - ms_desde(t0);
+      vTaskDelay(pdMS_TO_TICKS(falta < 100 ? falta : 100) + 1);
+    }
+  }
+  close(s);
+  if (r->recebidos) { r->med = soma / (float)r->recebidos; }
+  if (n_jitter) { r->jitter = soma_jitter / (float)n_jitter; }
+  return r->enviados > 0;
 }
 
 // ---------------------------------------------------------------------------

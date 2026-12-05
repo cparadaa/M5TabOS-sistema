@@ -42,7 +42,7 @@
 #define TAB5_MUSICA_CAMINHO_MAX 256          // relativo a pasta de musica ("Rock/x.mp3") ou absoluto ("/usb/...")
 #define TAB5_MUSICA_FILA_MAX   400           // arquivos numa fila (uma pasta ou uma playlist)
 #define TAB5_MUSICA_LISTA_MAX  400           // itens que listar() devolve de uma pasta
-#define TAB5_MUSICA_PAUSA_MAX_S (5 * 60)     // pausado (com musica carregada) por mais que isto, o tocador se encerra
+#define TAB5_MUSICA_PAUSA_MAX_S (5 * 60)     // pausado (com musica carregada) por mais que isto, o SISTEMA fecha o tocador (ocioso_s)
 #define TAB5_MUSICA_VAZIO_MAX_S 30           // sem nada para tocar (a lista acabou, parou): encerra antes
 #define TAB5_MUSICA_FAIXAS     32            // faixas do espectro
 // As playlists sao arquivos .m3u nesta subpasta da pasta de musica - o mesmo

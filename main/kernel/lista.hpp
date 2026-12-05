@@ -98,3 +98,6 @@ int  lista_item_tocado(lista_t* l, int x, int y, int* dy);
 // O item sob (x, y) agora, sem a regra do arraste - para o toque longo, com o
 // dedo ainda na tela. -1 = nenhum.
 int  lista_item_em(lista_t* l, int x, int y, int* dy);
+// A LARGURA que cada item recebe no desenho (a janela do ultimo desenho menos a
+// coluna da barra). Para quem calcula no toque a mesma geometria que o item usou.
+int  lista_largura_item(const lista_t* l);

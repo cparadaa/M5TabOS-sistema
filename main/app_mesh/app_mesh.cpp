@@ -11,7 +11,7 @@
 //
 // LAYOUT DEITADO
 //   [trilho]  [conversas]   area principal
-//     90px       200px      o resto
+//     90px       280px      o resto
 //
 // O trilho e sempre visivel. A coluna de conversas SO aparece na pagina de
 // mensagens - nas outras ela seria espaco morto. E a barra de escrita fica
@@ -32,7 +32,7 @@
 //   app_mesh_desenho.cpp   desenho, glifos, a marca do Meshtastic, a grade das
 //                          colunas, a tabela de nos, a busca, o detalhe e a malha
 //   app_mesh_conversa.cpp  localizacao dentro de uma mensagem e a conversa
-//   app_mesh_no.cpp        a pagina "No" (configurar o no, a internet, o diario)
+//   app_mesh_cfg*.cpp      a pagina "Configurar" (o no, o Tab5, os servidores MQTT, o diario)
 
 #include "esp_attr.h"   // EXT_RAM_BSS_ATTR - buffers grandes na PSRAM
 #include "trabalho.hpp"
@@ -42,16 +42,14 @@
 #include "tab5_tema.hpp"
 #include "esp_heap_caps.h"
 #include "tab5_mesh_web.hpp"
+#include "tab5_mesh_ble.hpp"   // mesh_ble_esperando_pin (ritmo enquanto o no pede PIN)
 #include <string.h>
 #include "app_mesh_interno.hpp"
 
-// LARGURA DA COLUNA DE CONVERSAS: 200 deitado; em pe, tudo o que sobra do
-// trilho. Gravada na passada que desenha a coluna e lida pelo item e pelo
-// toque - os tres concordam porque leem o mesmo numero.
+// LARGURA DA COLUNA DE CONVERSAS: CONV_L deitado; em pe, tudo o que sobra do
+// trilho. Gravada na passada que desenha a coluna e lida pelo toque - os dois
+// concordam porque leem o mesmo numero.
 int s_col_l = CONV_L;
-// O "x" fica a 50 px do fim da coluna (fora da faixa da barra de rolagem),
-// a partir do x da coluna.
-int apagar_dx(void) { return s_col_l - 50; }
 
 // EM PE, A CONVERSA ABERTA POR CIMA DA COLUNA. false = a lista; true = a
 // conversa na largura inteira, com VOLTAR. Deitado nao e consultado (as duas
@@ -236,6 +234,8 @@ static void ao_aviso(uint32_t av)
   sistema_pedir_redesenho();
 }
 
+static void ir_para_pagina(pagina_t p);
+
 static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
 {
 
@@ -261,6 +261,14 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
     }
     pintura_pedir(&s_p);
     sistema_pedir_redesenho_completo();
+  }
+
+  // O NO PEDIU O PIN do pareamento Bluetooth (o pareamento espera ~30 s): vai para
+  // Configurar > Via com o campo aberto, uma vez por pedido. ANTES do pintura_iniciar,
+  // para esta passada ja sair completa.
+  if (cfg_pin_pedido_novo()) {
+    ir_para_pagina(PAG_NO);
+    cfg_abrir_pin_do_no();
   }
 
   pintura_iniciar(&s_p);
@@ -311,7 +319,11 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   // EM PE: ou a lista (trilho + coluna larga), ou a conversa por cima de
   // tudo. Deitado: trilho, coluna e conversa lado a lado, como sempre.
   const bool pe = em_pe(a);
-  const bool frente = pe && s_pag == PAG_MSGS && s_conv_frente && mesh_s_conv >= 0;
+  // A "frente" (em pe): a conversa, a pagina de uma secao de Configurar ou o
+  // cartao de um no, por cima de tudo, na largura inteira.
+  const bool frente = pe && ((s_pag == PAG_MSGS && s_conv_frente && mesh_s_conv >= 0)
+                          || (s_pag == PAG_NO && cfg_na_frente())
+                          || (s_pag == PAG_NOS && nos_cartao_na_frente(a)));
 
   if (TUDO && !frente) { desenhar_trilho(d, a); }
   const int x0 = frente ? a.x
@@ -346,12 +358,14 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
 static void ao_girar(void)
 {
   s_conv_frente = (mesh_s_conv >= 0);
+  cfg_ao_girar(em_pe(sistema_area()));
   pintura_pedir(&s_p);
 }
 
 // Em pe: a conversa sai da frente e a lista volta.
 static void voltar_a_lista(void)
 {
+  apagar_zerar();
   s_conv_frente = false;
   conversa_fechar_teclado(&s_c);
   pintura_pedir(&s_p);
@@ -375,8 +389,17 @@ static void ao_teclar(const char* texto, uint8_t codigo, uint8_t mod)
     }
     return;
   }
+  // Com o cartao do no por cima (em pe), ESC e o VOLTAR.
+  if (s_pag == PAG_NOS && nos_cartao_na_frente(sistema_area())) {
+    if (codigo == TAB5_TECLA_ESC) {
+      s_no_sel = 0;
+      pintura_pedir(&s_p);
+      sistema_pedir_redesenho_completo();
+    }
+    return;
+  }
   // Na tabela de nos o fisico escreve direto na busca, sem tocar na caixa.
-  if (s_pag == PAG_NOS && !s_no_sel) {
+  if (s_pag == PAG_NOS && !nos_cartao_na_frente(sistema_area())) {
     if      (codigo == TAB5_TECLA_ENTER)  { busca_fechar_teclado(); }
     else if (codigo == TAB5_TECLA_ESC)    { busca_limpar(); busca_fechar_teclado(); }
     else if (codigo == TAB5_TECLA_APAGAR) { busca_tecla(TECVIRT_APAGAR); }
@@ -395,6 +418,7 @@ static void ao_teclar(const char* texto, uint8_t codigo, uint8_t mod)
 // responder ao toque (lista_esconder) - voltam quando forem desenhadas.
 static void ir_para_pagina(pagina_t p)
 {
+  apagar_zerar();
   s_pag = p;
   s_no_sel = 0;   // tocar no trilho volta sempre para a tabela
   conversa_fechar_teclado(&s_c);   // devolve a navegacao, se estava travada
@@ -402,16 +426,8 @@ static void ir_para_pagina(pagina_t p)
   lista_esconder(&s_l_conv);
   lista_esconder(&s_l_nos);
   lista_esconder(&s_l_cfg);
-  if (s_editando) { s_editando = 0; tecvirt_fechar(&s_kb_cfg); }
+  cfg_zerar();
   if (tecvirt_aberto(&s_kb_busca)) { tecvirt_fechar(&s_kb_busca); }   // a busca em si fica
-  s_diario = false;
-  s_web_pg = false;
-  s_redes_pg = false;
-  s_net_pg = false;
-  s_net_ed = false;
-  memset(&s_net_p, 0, sizeof(s_net_p));
-  s_grupo = -1;
-  s_cfg_msg[0] = 0;
   pintura_pedir(&s_p);
   sistema_pedir_redesenho_completo();
 }
@@ -420,6 +436,7 @@ static void ir_para_pagina(pagina_t p)
 // de um canal disponivel. Conversa abre na mensagem mais recente.
 static void abrir_conversa(int c)
 {
+  apagar_zerar();
   mesh_s_conv = c;
   s_conv_frente = (c >= 0);   // em pe, a escolhida vem para a frente (deitado, nada muda)
   s_ab = chave_de(c);
@@ -461,9 +478,84 @@ static void ao_tocar_nivel(int x, int y, bool pressionado)
   bool rolou = false;
   rolou |= lista_arrastar(&s_l_conv, x, y, pressionado);
   rolou |= lista_arrastar(&s_l_nos,  x, y, pressionado);
-  rolou |= lista_arrastar(&s_l_cfg,  x, y, pressionado);
-  if (s_redes_pg) { rolou |= lista_arrastar(&s_l_redes, x, y, pressionado); }
+  if (s_pag == PAG_NO) { rolou |= cfg_arrastar(x, y, pressionado); }
   if (rolou) { sistema_pedir_redesenho(); }
+}
+
+// O toque na faixa de cima da conversa aberta (deitado e em pe): o VOLTAR (so
+// em pe) e a lixeira. O que esta sob o dedo vem de cabecalho_alvo_em (a mesma
+// geometria do desenho).
+static void tocar_cabecalho(const area_t& a, int x, int y)
+{
+  const area_t origem = { 0, 0, a.largura, a.altura };
+  switch (cabecalho_alvo_em(origem, x, y)) {
+    case CAB_VOLTAR: voltar_a_lista(); break;
+    case CAB_APAGAR: {
+      // Nenhuma conversa seleciona no lugar: os indices acima da apagada
+      // andaram uma casa, e herdar o indice abriria a conversa VIZINHA - uma
+      // que a pessoa nao pediu. Melhor voltar para "escolha uma".
+      // 1o toque arma ("Toque de novo para apagar"); o 2o, em 4 s, apaga. A
+      // posicao sai da CHAVE da conversa aberta: o indice poderia ter andado.
+      if (!apagar_confirmar()) { pintura_pedir(&s_p); sistema_pedir_redesenho(); break; }
+      const int i = s_ab.ok ? tab5_mesh_conversa_indice(s_ab.canal, s_ab.idx, s_ab.no) : -1;
+      if (i >= 0 && tab5_mesh_esquecer_conversa(i)) { abrir_conversa(-1); }
+      break;
+    }
+    default: break;
+  }
+}
+
+// O toque na pagina Nos. O que esta sob o dedo vem de nos_alvo_em (a mesma
+// geometria do desenho); aqui so se age.
+static void tocar_nos(const area_t& a, int x, int y)
+{
+  // O TECLADO DA BUSCA aberto: a faixa dele e so dele.
+  if (tecvirt_aberto(&s_kb_busca) && tecvirt_contem(&s_kb_busca, a.x + x, a.y + y)) {
+    const int ac = tecvirt_clique(&s_kb_busca, a.x + x, a.y + y);
+    if (ac) { busca_tecla(ac); }
+    return;
+  }
+  int k = 0;
+  switch (nos_alvo_em(a, x, y, &k)) {
+    case NOS_VOLTAR:   // em pe: o cartao sai da frente e a lista volta
+      s_no_sel = 0;
+      pintura_pedir(&s_p);
+      sistema_pedir_redesenho_completo();
+      return;
+    case NOS_FAVORITO: {
+      const uint32_t no = nos_no_do_cartao();
+      tab5_mesh_definir_favorito(no, !tab5_mesh_favorito(no));
+      sistema_pedir_redesenho();
+      return;
+    }
+    case NOS_CONVERSAR: {
+      // -1 quando o numero nao serve (zero, ou o proprio no).
+      const int c = tab5_mesh_conversa_com(nos_no_do_cartao());
+      s_no_sel = 0;
+      if (c >= 0) { abrir_conversa(c); return; }
+      pintura_pedir(&s_p);
+      sistema_pedir_redesenho_completo();
+      return;
+    }
+    case NOS_BUSCA_LIMPAR: busca_limpar();        return;
+    case NOS_BUSCA:        busca_abrir_teclado(); return;
+    case NOS_FILTRO:       nos_filtro_definir(k); return;
+    case NOS_LISTA: break;
+    default:        return;
+  }
+  // UM NO: escolhe-o. Deitado o cartao esta ao lado e so ele muda; em pe o
+  // cartao vem para a frente (a pagina inteira muda).
+  const int i = lista_item_tocado(&s_l_nos, x, y, nullptr);
+  if (i < 0) { return; }
+  const uint32_t num = no_num_da_lista(i);
+  if (!num) { return; }
+  s_no_sel = num;
+  if (em_pe(a)) {
+    pintura_pedir(&s_p);
+    sistema_pedir_redesenho_completo();
+  } else {
+    sistema_pedir_redesenho();
+  }
 }
 
 static void ao_tocar(int x, int y)
@@ -479,127 +571,58 @@ static void ao_tocar(int x, int y)
   // EM PE, CONVERSA NA FRENTE: nao ha trilho nem coluna embaixo do dedo -
   // so a faixa do VOLTAR e a conversa.
   if (em_pe(a) && s_pag == PAG_MSGS && s_conv_frente && mesh_s_conv >= 0) {
-    if (y < FRENTE_TOPO_A) {
-      if (x >= 16 && x < 16 + FRENTE_VOLTAR_L
-       && y >= FRENTE_VOLTAR_Y && y < FRENTE_VOLTAR_Y + FRENTE_VOLTAR_A) {
-        voltar_a_lista();
-      }
-      return;
-    }
+    if (y < FRENTE_TOPO_A) { tocar_cabecalho(a, x, y); return; }
     conversa_tocar(&s_c, x, y);
     return;
   }
 
+  // EM PE, A PAGINA DE UMA SECAO DE CONFIGURAR NA FRENTE: sem trilho embaixo do
+  // dedo - o VOLTAR e a pagina sao dela.
+  if (em_pe(a) && s_pag == PAG_NO && cfg_na_frente()) { tocar_config(x, y); return; }
+  // EM PE, O CARTAO DE UM NO POR CIMA: sem trilho embaixo do dedo.
+  if (s_pag == PAG_NOS && nos_cartao_na_frente(a)) { tocar_nos(a, x, y); return; }
+  // DIGITANDO NA CONFIGURAR: a tela de edicao e dona do toque inteiro. Antes o
+  // toque na faixa do trilho trocava de pagina e perdia o que estava digitado.
+  if (s_pag == PAG_NO && s_editando) { tocar_config(x, y); return; }
+
   if (x < TRILHO_L) {
-    for (int i = 0; i < PAG_TOTAL; ++i) {
-      const int iy = 16 + i * (ITEM_A + 12);
-      if (y >= iy && y < iy + ITEM_A) {
-        s_conv_frente = false;   // em pe, o trilho leva sempre a lista
-        ir_para_pagina((pagina_t)i);
-        return;
-      }
+    // O toque chega relativo a area: a mesma conta do desenho, com a area na origem.
+    const area_t origem = { 0, 0, a.largura, a.altura };
+    const int i = kit_trilho_tocado(origem, PAG_TOTAL, TRILHO_PE, x, y);
+    if (i >= 0) {
+      s_conv_frente = false;   // em pe, o trilho leva sempre a lista
+      ir_para_pagina((pagina_t)i);
+      return;
     }
     return;
   }
 
-  // PAGINA DE NOS: canal abre a conversa; no abre o cartao dele.
-  if (s_pag == PAG_NOS) {
-    // CARTAO DE UM NO aberto: ESTRELA, VOLTAR e CONVERSAR.
-    if (s_no_sel) {
-      const int fav_l = det_fav_l(a);
-      const int fx = a.largura - DET_FAV_DIR - fav_l;
-      if (s_no_sel != tab5_mesh_meu_numero()
-       && x >= fx && x < fx + fav_l && y >= DET_FAV_Y && y < DET_FAV_Y + DET_FAV_A) {
-        tab5_mesh_definir_favorito(s_no_sel, !tab5_mesh_favorito(s_no_sel));
-        sistema_pedir_redesenho();
-        return;
-      }
-      const int by = a.altura - DET_BTN_Y_DA_BASE;
-      if (y >= by && y < by + DET_BTN_A) {
-        const int bx = TRILHO_L + 24;
-        const int bl = det_btn_l(a);
-        if (x >= bx && x < bx + bl) {
-          s_no_sel = 0;
-          pintura_pedir(&s_p);
-          sistema_pedir_redesenho_completo();
-        } else if (x >= bx + bl + 24 && x < bx + 2 * bl + 24
-                && s_no_sel != tab5_mesh_meu_numero()) {
-          // -1 quando o numero nao serve (zero, ou o proprio no).
-          const int c = tab5_mesh_conversa_com(s_no_sel);
-          s_no_sel = 0;
-          if (c >= 0) { abrir_conversa(c); }
-        }
-      }
-      return;
-    }
-
-    // O TECLADO DA BUSCA aberto: a faixa dele e so dele.
-    if (tecvirt_aberto(&s_kb_busca) && tecvirt_contem(&s_kb_busca, a.x + x, a.y + y)) {
-      const int ac = tecvirt_clique(&s_kb_busca, a.x + x, a.y + y);
-      if (ac) { busca_tecla(ac); }
-      return;
-    }
-
-    // A CAIXA DE PESQUISA: o "x" limpa; o resto abre o teclado.
-    {
-      const chip_t& k = s_chip_busca;
-      if (k.l && x >= k.x && x < k.x + k.l && y >= k.y && y < k.y + k.a) {
-        if (s_busca[0] && x >= k.x + k.l - BUSCA_LIMPAR_L) { busca_limpar(); }
-        else { busca_abrir_teclado(); }
-        return;
-      }
-    }
-
-    // UM CANAL: abre a conversa dele (e a traz de volta, se foi apagada).
-    for (int i = 0; i < s_n_chips; ++i) {
-      const chip_t& k = s_chips[i];
-      if (x < k.x || x >= k.x + k.l || y < k.y || y >= k.y + k.a) { continue; }
-      const int c = tab5_mesh_conversa_do_canal(k.idx);
-      if (c >= 0) { abrir_conversa(c); }
-      return;
-    }
-
-    // UM NO: o cartao dele. Dali se conversa - antes o toque abria a conversa
-    // direto, e nao havia onde ver MAC, tensao ou posicao.
-    const int i = lista_item_tocado(&s_l_nos, x, y, nullptr);
-    if (i < 0) { return; }
-    mesh_no_t no;
-    if (!tab5_mesh_no_busca(s_busca, i, &no)) { return; }
-    s_no_sel = no.num;
-    pintura_pedir(&s_p);
-    sistema_pedir_redesenho_completo();
-    return;
-  }
+  // PAGINA DE NOS: canal abre a conversa; no escolhe o cartao dele.
+  if (s_pag == PAG_NOS) { tocar_nos(a, x, y); return; }
 
   if (s_pag == PAG_NO) { tocar_config(x, y); return; }
   if (s_pag == PAG_MALHA) { return; }
 
   if (s_pag != PAG_MSGS) { return; }
 
-  // Coluna de conversas.
+  // Coluna de conversas: o que a linha tocada faz vem de conv_alvo_da_linha (a
+  // linha toda e toque, nao so o desenho).
   if (x < TRILHO_L + s_col_l) {
-    int dy = 0;
-    const int i = lista_item_tocado(&s_l_conv, x, y, &dy);
-    if (i < 0) { return; }
-    dy -= 8;                          // o item comeca pelo respiro (conv_desenhar)
-    if (dy < 0 || dy >= ITEM_A) { return; }   // no respiro entre itens: nada
-
-    // O "x" vem ANTES de selecionar: ele esta dentro do item, e tratar a
-    // selecao primeiro faria o toque no botao virar toque no item.
-    const int ax = TRILHO_L + 1 + apagar_dx();
-    if (i == mesh_s_conv
-     && x >= ax && x < ax + APAGAR_L
-     && dy >= APAGAR_DY && dy < APAGAR_DY + APAGAR_A
-     && tab5_mesh_esquecer_conversa(i)) {
-      // Nenhuma conversa seleciona no lugar: os indices acima deste andaram
-      // uma casa, e herdar o indice abriria a conversa VIZINHA - uma que a
-      // pessoa nao pediu. Melhor voltar para "escolha uma".
-      abrir_conversa(-1);
-      return;
+    int arg = 0;
+    switch (conv_alvo_da_linha(lista_item_tocado(&s_l_conv, x, y, nullptr), &arg)) {
+      case CONV_ABRIR: abrir_conversa(arg); break;
+      case CONV_ABRIR_CANAL: {   // canal ativo sem conversa: o servico a cria (e a traz de volta, se foi apagada)
+        const int c = tab5_mesh_conversa_do_canal((uint8_t)arg);
+        if (c >= 0) { abrir_conversa(c); }
+        break;
+      }
+      default: break;
     }
-    abrir_conversa(i);
     return;
   }
+
+  // Deitado, a faixa de cima da conversa (a lixeira) esta acima das mensagens.
+  if (mesh_s_conv >= 0 && y < FRENTE_TOPO_A) { tocar_cabecalho(a, x, y); return; }
 
   // Barra de escrita e botao enviar.
   // Coluna da conversa: barra de escrita, ENV e rolagem - o componente.
@@ -626,11 +649,12 @@ static bool ao_abrir(void)
   conversa_abrir(&s_c, &s_p, conv_contar, conv_ler, conv_enviar, nullptr);
   s_c.limite = MESH_PAYLOAD_MAX;   // o teto do protocolo, nao o do buffer (ver tab5_mesh.hpp)
   s_c.cor_enviar = TEMA_DESTAQUE;   // a unica cor forte do tema (o texto do botao e TEMA_SOBRE_DESTAQUE)
+  s_c.estilo = CONVERSA_ESTILO_RODAPE;   // rodape dentro do balao, ponta, campo em pilula
+  s_c.reenviar = conv_reenviar;          // "falhou - reenviar"
   lista_definir(&s_l_conv, ROLAGEM_INICIO, 0, conv_altura, conv_desenhar, nullptr);
   s_l_conv.topo = 4;   // o 1o item ja traz 8px de respiro: 12 do topo, como sempre foi
   lista_definir(&s_l_nos, ROLAGEM_INICIO, 0, nos_altura, nos_desenhar, nullptr);
   lista_definir(&s_l_cfg, ROLAGEM_INICIO, 0, cfg_altura, cfg_desenhar, nullptr);
-  lista_definir(&s_l_redes, ROLAGEM_INICIO, 0, rede_altura, rede_desenhar, nullptr);
   pintura_pedir(&s_p);
   sistema_travar_navegacao(false);
   return true;
@@ -644,15 +668,8 @@ static void ao_fechar(void)
   if (s_hist)  { heap_caps_free(s_hist);  s_hist  = nullptr; }
   if (s_carga) { heap_caps_free(s_carga); s_carga = nullptr; }
   s_hist_chave = chave_t{ };
-  if (s_editando) { s_editando = 0; tecvirt_fechar(&s_kb_cfg); }
+  cfg_zerar();
   if (tecvirt_aberto(&s_kb_busca)) { tecvirt_fechar(&s_kb_busca); }
-  s_diario = false;
-  s_web_pg = false;
-  s_redes_pg = false;
-  s_net_pg = false;
-  s_net_ed = false;
-  memset(&s_net_p, 0, sizeof(s_net_p));
-  s_grupo = -1;
   conversa_fechar(&s_c);   // devolve o cache dos baloes e a navegacao
   s_n_hist = 0;
   s_hist_pronto = false;
@@ -660,6 +677,12 @@ static void ao_fechar(void)
 
 static uint32_t periodo_agora(void)
 {
+  // O NO PEDINDO PIN: ritmo de meio segundo em qualquer pagina, ate nas
+  // Conversas (que nao tem ritmo). E o desenho que abre o campo do PIN, e o no
+  // so da ~30 s para digitar.
+  if (mesh_ble_esperando_pin()) { return 500; }
+  // Apagar armado: o desenho precisa perceber os 4 s para desarmar o botao.
+  if (apagar_armado()) { return 500; }
   return (s_pag == PAG_NOS || s_pag == PAG_MALHA || s_pag == PAG_NO) ? 1000 : 0;
 }
 

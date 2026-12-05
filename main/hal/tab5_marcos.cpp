@@ -1,4 +1,5 @@
 #include "tab5_marcos.hpp"
+#include "tab5_sdmmc.hpp"   // TAB5_SDMMC_TETO_BYTES (o teto por transacao)
 
 #include "esp_attr.h"
 #include "esp_timer.h"
@@ -73,17 +74,59 @@ extern "C" void IRAM_ATTR __wrap_rtc_clk_cpu_freq_set_config_fast(const rtc_cpu_
 // nos e conversas do cartao - o proximo suspeito e esse trafego.
 extern "C" esp_err_t __real_sdmmc_read_sectors(sdmmc_card_t* card, void* dst, size_t bloco, size_t n);
 extern "C" esp_err_t __real_sdmmc_write_sectors(sdmmc_card_t* card, const void* src, size_t bloco, size_t n);
+extern "C" esp_err_t __real_sdmmc_erase_sectors(sdmmc_card_t* card, size_t bloco, size_t n, sdmmc_erase_arg_t arg);
+
+// O TETO POR TRANSACAO (ADR-002): no maximo TAB5_SDMMC_TETO_BYTES por comando no
+// slot 0. Uma leitura grande do cartao vira varios comandos; entre eles a trava
+// do gerente fica livre e o C6 (slot 1) espera no maximo um pedaco (~2 ms a 40 MHz).
+// Os pedacos comecam em multiplos de 32 KB do buffer: o alinhamento para o DMA
+// continua o mesmo do pedido.
+static size_t teto_setores(const sdmmc_card_t* card)
+{
+  const size_t setor = card->csd.sector_size;
+  return setor ? (size_t)TAB5_SDMMC_TETO_BYTES / setor : (size_t)-1;
+}
 
 extern "C" esp_err_t __wrap_sdmmc_read_sectors(sdmmc_card_t* card, void* dst, size_t bloco, size_t n)
 {
   tab5_marco("sd: le setores", (int32_t)n);
-  return __real_sdmmc_read_sectors(card, dst, bloco, n);
+  size_t teto = teto_setores(card);
+  if (teto == 0) { teto = 1; }   // setor maior que o teto daria 0 e o laco nunca andaria
+  uint8_t* p = (uint8_t*)dst;
+  while (n > 0) {
+    const size_t k = (n < teto) ? n : teto;
+    const esp_err_t r = __real_sdmmc_read_sectors(card, p, bloco, k);
+    if (r != ESP_OK) { return r; }
+    p += k * card->csd.sector_size;
+    bloco += k;
+    n -= k;
+  }
+  return ESP_OK;
 }
 
 extern "C" esp_err_t __wrap_sdmmc_write_sectors(sdmmc_card_t* card, const void* src, size_t bloco, size_t n)
 {
   tab5_marco("sd: escreve setores", (int32_t)n);
-  return __real_sdmmc_write_sectors(card, src, bloco, n);
+  size_t teto = teto_setores(card);
+  if (teto == 0) { teto = 1; }   // setor maior que o teto daria 0 e o laco nunca andaria
+  const uint8_t* p = (const uint8_t*)src;
+  while (n > 0) {
+    const size_t k = (n < teto) ? n : teto;
+    const esp_err_t r = __real_sdmmc_write_sectors(card, p, bloco, k);
+    if (r != ESP_OK) { return r; }
+    p += k * card->csd.sector_size;
+    bloco += k;
+    n -= k;
+  }
+  return ESP_OK;
+}
+
+// Apagar setores: sem teto e sem trava propria. Hoje sem chamador (CONFIG_FATFS_USE_TRIM
+// desligado). Se ligar: o CMD38 e R1B e o IDF espera o cartao DENTRO do comando, com a
+// trava do gerente - o C6 esperaria o apagamento inteiro.
+extern "C" esp_err_t __wrap_sdmmc_erase_sectors(sdmmc_card_t* card, size_t bloco, size_t n, sdmmc_erase_arg_t arg)
+{
+  return __real_sdmmc_erase_sectors(card, bloco, n, arg);
 }
 
 // SINCRONIA DE CACHE GRANDE: escrever de volta ou invalidar dezenas de KB da

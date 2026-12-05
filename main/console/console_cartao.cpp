@@ -12,29 +12,104 @@
   #include "driver/uart_vfs.h"
 #endif
 #include "tab5_arquivos.hpp"
+#include "tab5_sdmmc.hpp"      // o gerente do controlador SDMMC (medidas por slot)
+#include "tab5_fat.hpp"        // tab5_fat_drives_medidas
+#include "ajustes.h"           // ajustes_sd_ocioso_s
+#include <stdlib.h>            // atoi
+#include "driver/sdmmc_host.h"   // sdmmc_host_get_state
 #include "mbedtls/md5.h"
-#include "ff.h"
+#include <dirent.h>
+#include <sys/stat.h>
 #include "console/console_interno.hpp"
 
-// Tamanho legivel, num buffer estatico proprio. Estatico e nao do chamador
-// porque ele aparece duas vezes na MESMA linha de printf em alguns pontos - e
-// dois usos simultaneos do mesmo buffer se atropelariam. Por isso alterna
-// entre dois.
-static const char* tamanho_curto(uint64_t bytes)
+// Tamanho legivel, no buffer de quem chama (16 bytes). Nao e estatico: dois
+// consoles rodando juntos atropelariam o mesmo buffer.
+static const char* tamanho_curto(uint64_t bytes, char (&buf)[16])
 {
-  static char buf[2][16];
-  static int  alt = 0;
-  char* b = buf[alt = (alt + 1) & 1];
-  tab5_bytes_txt(b, 16, bytes);
-  return b;
+  tab5_bytes_txt(buf, sizeof(buf), bytes);
+  return buf;
 }
 
 // Panorama do cartao: espaco e uma linha por pasta de aplicativo.
 //
 // O `lista` mostra UMA pasta e serve para procurar arquivo. Este responde outra
 // pergunta, a que se faz primeiro: "o que existe aqui e quanto esta ocupado?".
-void cmd_cartao(void)
+// cartao medidas [zerar]: o controlador SDMMC dividido (slot 0 = cartao, slot 1 = C6).
+// ADR-002: a bateria zera, roda o teste e le.
+static void cartao_medidas(bool zerar)
 {
+  if (zerar) {
+    tab5_sd_medidas_zerar();
+    tab5_sdmmc_estatisticas_zerar();
+    printf("%s", tr("medidas zeradas: janela nova\n"));
+    return;
+  }
+  tab5_sd_medidas_t m;
+  tab5_sd_medidas(&m);
+  const double horas = m.janela_ms / 3600000.0;
+  printf(tr("--- controlador SDMMC: janela de %lu s ---\n"), (unsigned long)(m.janela_ms / 1000));
+  printf(tr("cartao: pede %d kHz; real agora %d kHz%s\n"), m.sd_khz, m.real_khz,
+         m.real_khz ? "" : tr(" (desmontado)"));
+  printf(tr("montagens: %lu (%lu falha(s)), %.1f por hora, media %lu ms, maior %lu ms; passageiras %lu; falhas seguidas em 40 MHz %d\n"),
+         (unsigned long)m.montagens, (unsigned long)m.montagens_falhas,
+         horas > 0 ? m.montagens / horas : 0.0,
+         (unsigned long)(m.montagens ? m.montagem_total_ms / m.montagens : 0),
+         (unsigned long)m.montagem_maior_ms, (unsigned long)m.montagens_passageiras, m.falhas_40);
+  {
+    tab5_fat_drives_med_t d;
+    tab5_fat_drives_medidas(&d);
+    printf(tr("tabela de drives do FatFs: %lu posse(s); maior espera %lu ms; maior posse %lu ms (%s)\n"),
+           (unsigned long)d.vezes, (unsigned long)d.maior_espera_ms, (unsigned long)d.maior_posse_ms,
+           d.posse_quem[0] ? d.posse_quem : "-");
+  }
+  static const char* const NOME[TAB5_SDMMC_N_SLOTS] = { "cartao", "C6" };
+  for (int i = 0; i < TAB5_SDMMC_N_SLOTS; ++i) {
+    tab5_sdmmc_slot_med_t s;
+    tab5_sdmmc_estatisticas(i, &s);
+    printf(tr("slot %d (%s): %lu comando(s), %.1f MB; espera media %.2f ms, maior %.1f ms (%s), > 20 ms: %lu; maior posse %.1f ms (%s)\n"),
+           i, NOME[i], (unsigned long)s.comandos, s.bytes / 1e6,
+           s.comandos ? s.espera_total_us / 1000.0 / s.comandos : 0.0,
+           s.maior_espera_us / 1000.0, s.espera_tarefa, (unsigned long)s.esperas_longas,
+           s.maior_posse_us / 1000.0, s.posse_tarefa);
+    printf(tr("  erros: prazo %lu, crc %lu, resposta %lu, tamanho %lu, sem cartao %lu, estado %lu, outro %lu; "
+              "recuperacoes %lu, prazos sem preso %lu; acima de 32 KB %lu\n"),
+           (unsigned long)s.erros[TAB5_SDMMC_ERRO_PRAZO], (unsigned long)s.erros[TAB5_SDMMC_ERRO_CRC],
+           (unsigned long)s.erros[TAB5_SDMMC_ERRO_RESPOSTA], (unsigned long)s.erros[TAB5_SDMMC_ERRO_TAMANHO],
+           (unsigned long)s.erros[TAB5_SDMMC_ERRO_SEM_CARTAO], (unsigned long)s.erros[TAB5_SDMMC_ERRO_ESTADO],
+           (unsigned long)s.erros[TAB5_SDMMC_ERRO_OUTRO], (unsigned long)s.recuperacoes,
+           (unsigned long)s.prazos_sem_preso, (unsigned long)s.acima_do_teto);
+  }
+  for (int i = 0; i < TAB5_SDMMC_N_SLOTS; ++i) {
+    tab5_sdmmc_estado_t e;
+    tab5_sdmmc_estado(i, &e);
+    printf(tr("slot %d: %s, %lu kHz pedidos, %d bit(s)%s\n"), i, e.de_pe ? tr("de pe") : tr("fora"),
+           (unsigned long)e.khz, e.largura, e.subindo ? tr(" (subindo)") : "");
+  }
+  sdmmc_host_state_t st = { };
+  sdmmc_host_get_state(&st);
+  printf(tr("IDF: host %s, %d slot(s) contados\n"), st.host_initialized ? tr("ligado") : tr("desligado"), st.num_of_init_slots);
+  tab5_sdmmc_geral_t g;
+  tab5_sdmmc_geral(&g);
+  printf(tr("reinicios preventivos: %lu pedido(s), %lu feito(s) (controlador preso); recusas %lu, ressincronias %lu, host reerguido %lu; ultimo motivo '%s'\n"),
+         (unsigned long)g.preventivos_pedidos, (unsigned long)g.preventivos_feitos,
+         (unsigned long)g.recusas, (unsigned long)g.ressincronias, (unsigned long)g.host_reerguido,
+         g.ultimo_motivo ? g.ultimo_motivo : "");
+}
+
+void cmd_cartao(int argc, char** argv)
+{
+  if (argc >= 2 && eh(argv[1], "medidas")) { cartao_medidas(argc >= 3 && eh(argv[2], "zerar")); return; }
+  if (argc >= 2 && eh(argv[1], "ocioso")) {
+    // ADR-002 fase 2: quanto o cartao fica montado sem uso (gravado na NVS).
+    if (argc >= 3) {
+      const int s = atoi(argv[2]);
+      ajustes_definir_sd_ocioso_s((uint8_t)(s < 0 ? 0 : (s > 255 ? 255 : s)));
+      tab5_sd_ocioso_definir(ajustes_sd_ocioso_s());
+    }
+    printf(tr("cartao ocioso: %lu s (faixa %d-%d; vale no proximo uso)\n"),
+           (unsigned long)tab5_sd_ocioso_s(), TAB5_SD_OCIOSO_MIN_S, TAB5_SD_OCIOSO_MAX_S);
+    return;
+  }
   {
     // O gravador do sistema (hal/tab5_sd.hpp): o que ainda espera, o que ja foi.
     uint32_t pend = 0, grav = 0, perd = 0;
@@ -49,24 +124,9 @@ void cmd_cartao(void)
 
   printf(tr("--- cartao ---\n  %s\n"), tab5_sd_descricao());
 
-  // Espaco livre pelo FATFS. O statvfs do VFS nao e implementado para FAT no
-  // IDF, entao vamos ao driver: clusters livres x setores por cluster.
-  FATFS* fs = nullptr;
-  DWORD livres = 0;
-  if (f_getfree("0:", &livres, &fs) == FR_OK && fs) {
-    // SETOR REAL, nao FF_MAX_SS. O FF_MAX_SS e o setor MAXIMO que o FATFS foi
-    // compilado para aceitar (4096 no IDF); o do cartao e 512. Multiplicar pelo
-    // maximo dava 8x a mais - um cartao de 14,5GB aparecia com 118GB.
-    //
-    // Quando FF_MAX_SS == FF_MIN_SS o campo ssize nem existe (o FATFS o remove,
-    // porque so ha um tamanho possivel), dai o #if.
-#if FF_MAX_SS != FF_MIN_SS
-    const uint64_t setor = fs->ssize;
-#else
-    const uint64_t setor = FF_MAX_SS;
-#endif
-    const uint64_t tot = (uint64_t)(fs->n_fatent - 2) * fs->csize * setor;
-    const uint64_t liv = (uint64_t)livres * fs->csize * setor;
+  // Espaco pela porta do cartao (hal/tab5_sd).
+  uint64_t tot = 0, liv = 0;
+  if (tab5_sd_espaco(&tot, &liv)) {
     printf(tr("  %llu MB livres de %llu MB (%llu%% em uso)\n"),
            liv / (1024 * 1024), tot / (1024 * 1024),
            tot ? ((tot - liv) * 100 / tot) : 0);
@@ -118,14 +178,15 @@ void cmd_cartao(void)
     }
     closedir(sd);
 
-    printf("  %-16s %6d  %s\n", e->d_name, n, tamanho_curto(bytes));
+    char tam[16];
+    printf("  %-16s %6d  %s\n", e->d_name, n, tamanho_curto(bytes, tam));
 
     // Os arquivos, indentados. Faltava exatamente isto: dava para ver que a
     // pasta Sistema tinha 3 arquivos e 1,5MB, e NAO dava para ver se o firmware
     // do C6 era um deles.
     const int mostrar = (n < CARTAO_MOSTRA) ? n : CARTAO_MOSTRA;
     for (int i = 0; i < mostrar; ++i) {
-      printf("      %-28.28s %10s\n", nomes[i], tamanho_curto(tams[i]));
+      printf("      %-28.28s %10s\n", nomes[i], tamanho_curto(tams[i], tam));
     }
     if (n > CARTAO_MOSTRA) {
       printf(tr("      ... e mais %d\n"), n - CARTAO_MOSTRA);
@@ -496,10 +557,12 @@ static void lixeira_arquivos(int argc, char** argv, const char* raiz, void (*err
       localtime_r(&t, &tm);
       strftime(data, sizeof(data), "%Y-%m-%d", &tm);
     }
+    char tam[16];
     printf("%3d  %s%s  %s  %s  <- %s\n", i + 1, it[i].nome, it[i].pasta ? "/" : "", data,
-           tamanho_curto(it[i].bytes), it[i].origem[0] ? it[i].origem : "?");
+           tamanho_curto(it[i].bytes, tam), it[i].origem[0] ? it[i].origem : "?");
   }
-  printf(tr("%d item(s), %s no total\n"), n, tamanho_curto(total));
+  char total_txt[16];
+  printf(tr("%d item(s), %s no total\n"), n, tamanho_curto(total, total_txt));
   heap_caps_free(it);
 }
 

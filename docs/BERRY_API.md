@@ -120,7 +120,9 @@ Constantes: `tela.ESQUERDA` `CENTRO` `DIREITA` · `tela.PRETO` `BRANCO` `VERMELH
 | `sistema.log(txt)` | - (log serial) |
 | `sistema.fundo(sim [, ms])` · `sistema.fundo()` | liga/desliga · bool |
 | `sistema.fundo_estado(txt [, n])` | - (texto da pastilha) |
+| `sistema.fundo_lista()` | lista de todas as partes de fundo do sistema: `{"nome", "estado", "classe", "ha_s", "sem_uso_s", "resumo"}`. `estado`: `"rodando"`, `"na fila"`, `"parando"` ou `"travado"`; `classe`: `"trabalho"` ou `"midia"`; `sem_uso_s` = segundos sem atividade (o sistema fecha a ociosa) |
 | `sistema.memoria()` | `{"app", "berry", "orcamento"}` (bytes) |
+| `sistema.memoria_nivel()` | `"normal"`, `"atencao"` ou `"critico"` (a memória do aparelho; em `"atencao"` solte o que puder) |
 
 ## `teclado`
 
@@ -184,6 +186,43 @@ Fora da pasta do app: só listar e **copiar para dentro**. Dentro: tudo.
 | `musica.duracao(caminho)` | int (ms) |
 
 Caminhos: relativos à pasta de música (`"Rock/x.mp3"`) ou absolutos num disco (`"/usb/Rock/x.mp3"`).
+
+## `webradio` - o rádio online do sistema
+
+O serviço abre a conexão, decodifica e toca com a janela fechada (MP3 e AAC); o script só pede e mostra. Uma estação é um mapa `{"uuid", "nome", "url", "codec", "kbps", "pais", "tags"}` (só `url` é obrigatória ao tocar). Argumento do tipo errado ou texto grande demais levanta `webradio_error`.
+
+| Função | Devolve |
+|---|---|
+| `webradio.tocar(url [, nome])` | bool (pedido aceito; o resultado aparece em `estado()`) |
+| `webradio.tocar_estacao(mapa)` | bool |
+| `webradio.pausar()` · `parar()` | - (pausar no rádio ao vivo desconecta; voltar reconecta) |
+| `webradio.pular(passo)` | - (próxima `> 0` / anterior `< 0` das favoritas) |
+| `webradio.estado()` | `{"ativo", "fase", "uuid", "nome", "titulo", "formato", "hz", "canais", "kbps", "anel_ms", "anel_pct", "secas", "reconexoes", "quadros_ruins", "dec_max_us", "ram_interna_min", "erro"}`; `fase`: `"parada"`, `"conectando"`, `"carregando"`, `"tocando"`, `"pausada"`, `"reconectando"`, `"erro"` |
+| `webradio.buscar(tipo, termo)` | bool (`false` = já há busca em curso ou termo inválido); `tipo`: `"nome"`, `"tag"`, `"pais"` (2 letras), `"top"` (as do Brasil; o termo é ignorado) |
+| `webradio.resultados()` | `{"fase", "erro", "lista"}`; `fase`: `"vazio"`, `"buscando"`, `"pronto"`, `"erro"`; `lista`: até 30 estações |
+| `webradio.favoritas()` | lista de estações (até 100; vazia até o cartão carregar) |
+| `webradio.favoritar([estacao [, sim]])` | bool; sem estação (ou `nil`) vale a atual; `sim=false` tira |
+| `webradio.e_favorita(uuid_ou_url)` | bool |
+| `webradio.ultima()` · `atual()` | estação ou `nil` |
+| `webradio.versao()` | int, muda quando o estado, a busca ou as favoritas mudam (só releia e redesenhe quando mudar) |
+
+## `lan` - a análise da rede
+
+O serviço varre a rede em que o aparelho já está (cerca de 30 s), descobre fabricante, nome e tipo de cada aparelho e guarda o relatório no cartão; o script só pede e mostra. Nenhuma função bloqueia. Erro de memória levanta `lan_error`.
+
+| Função | Devolve |
+|---|---|
+| `lan.analisar()` | bool (pedido aceito ou já em curso; `false` = sem Wi-Fi ou pouca memória, o motivo vem em `estado()["erro"]`) |
+| `lan.cancelar()` | - (uma análise cancelada não salva) |
+| `lan.portas()` | bool (pede a verificação de 24 portas de cada aparelho, ~1 min; só com análise pronta desta rede e 60 s depois da última; `false` = o motivo vem em `estado()["erro"]`). Abre conexões nos aparelhos e pode disparar alarme em rede de empresa: avise a pessoa e peça confirmação antes |
+| `lan.qualidade()` | bool (pede o teste de ping, DNS, caminho e velocidade, ~30 s e até 20 MB; mesmas exigências de `portas()`, sem os 60 s) |
+| `lan.estado()` | `{"fase", "pct", "n", "duracao_ms", "erro", "rodando", "modo", "tem_analise", "tem_anterior", "n_novos", "n_sumidos", "n_mudou_ip", "tem_qualidade"}`; `fase`: `"parada"`, `"resumo"`, `"redes"`, `"aparelhos"`, `"nomes"`, `"servicos"`, `"ip_publico"`, `"salvando"`, `"portas"`, `"ping"`, `"dns"`, `"traceroute"`, `"velocidade"`, `"pronta"`, `"cancelada"`, `"erro"`; `modo` = a ação atual ou a última: `"analise"`, `"portas"`, `"qualidade"`; `pct` 0 a 100; `n` = aparelhos achados até agora; `duracao_ms` = quanto a ação levou (0 enquanto não mediu); `tem_analise` liga `portas()` e `qualidade()`; `tem_anterior` = havia uma análise anterior desta rede para comparar |
+| `lan.qualidade_resultado()` | `{"quando", "ping_gw", "ping_inet", "inet_alvo", "dns_ms", "dns_max_ms", "saltos", "chegou", "down_kbps", "down_bytes", "down_ms", "erro_vel"}` ou `nil` sem teste; `ping_gw` e `ping_inet` = `{"enviados", "recebidos", "min", "med", "max", "jitter", "perda"}` (ms; `perda` em %); `dns_ms`/`dns_max_ms` = -1 se falhou; `saltos` = lista de `{"ip", "ms"}` (`ms` -1 = sem resposta); `down_kbps` = o máximo que o Tab5 recebe pelo Wi-Fi 2,4 GHz, não a velocidade do plano (0 = não mediu, o motivo vem em `erro_vel`) |
+| `lan.historico()` | `{"tem_anterior", "novos", "sumidos", "mudou_ip"}`: `novos` e `mudou_ip` = quantos (quem são vem de `aparelhos()`, campos `novo` e `ip_antes`); `sumidos` = lista (até 32) de `{"ip", "mac", "nome", "tipo"}` |
+| `lan.resumo()` | `{"ssid", "bssid", "canal", "canal2", "rssi", "autenticacao", "padrao", "pais", "ip", "mascara", "gateway", "dns1", "dns2", "mac", "prefixo", "ip_publico"}` (IPs e MACs como texto, MAC `"aa:bb:cc:dd:ee:ff"`), ou `nil` sem análise |
+| `lan.aparelhos()` | lista (até 254, em ordem de IP) de `{"ip", "mac", "nome", "fabricante", "tipo", "gateway", "este", "mac_privado", "portas", "servicos", "upnp", "detalhe", "novo", "ip_antes"}`; `portas` = lista dos números abertos, ou `nil` se não foram verificadas (`[]` = verificadas, nenhuma aberta); `servicos` e `upnp` = listas de ids (`"googlecast"`, `"airplay"`, `"igd"`, `"renderer"`...); `detalhe` = "fabricante modelo" ou o banner HTTP; `novo` = não estava na análise anterior; `ip_antes` = o IP anterior se mudou (senão `""`); `tipo`: `"desconhecido"`, `"roteador"`, `"este"`, `"rede"`, `"celular"`, `"computador"`, `"tv"`, `"impressora"`, `"camera"`, `"casa"`, `"console"`, `"alto-falante"`, `"nas"` (ver `docs/REDE_ANALISE.md`) |
+| `lan.vizinhas()` | lista (até 40) das redes em volta: `{"ssid", "bssid", "rssi", "canal", "canal2", "autenticacao", "padrao"}` |
+| `lan.versao()` | int, muda a cada passo da análise (só releia e redesenhe quando mudar) |
 
 ## `idioma` - o idioma da interface
 

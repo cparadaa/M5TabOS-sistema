@@ -46,6 +46,12 @@ int tab5_rede_arp(tab5_rede_vizinho_t* out, int max);
 // sem rede.
 typedef void (*tab5_rede_achou_t)(const tab5_rede_vizinho_t* v, void* ctx);
 int tab5_rede_arp_varrer(tab5_rede_achou_t achou, void* ctx, tab5_rede_parar_t parar);
+// A mesma varredura so na faixa [primeiro, ultimo] do /24 do aparelho (o ultimo
+// numero do IP, 1 a 254). 'progresso' (pode ser nullptr) diz quantos enderecos
+// ja foram perguntados, a cada lote.
+typedef void (*tab5_rede_progresso_t)(int feitos, int total, void* ctx);
+int tab5_rede_arp_varrer_faixa(int primeiro, int ultimo, tab5_rede_achou_t achou, void* ctx,
+                               tab5_rede_parar_t parar, tab5_rede_progresso_t progresso);
 
 // ---- traceroute --------------------------------------------------------------
 // Um salto: ttl, quem respondeu ("" = ninguem) e o tempo de cada sonda (-1 =
@@ -55,6 +61,25 @@ typedef void (*tab5_rede_salto_cb_t)(const tab5_rede_salto_t* s, void* ctx);
 // Devolve quantos saltos ate o alvo (0 = nao chegou; -1 = nao resolveu/sem rede).
 int tab5_rede_traceroute(const char* alvo, int max_saltos, tab5_rede_salto_cb_t cb, void* ctx,
                          tab5_rede_parar_t parar);
+
+// ---- ping --------------------------------------------------------------------
+// O resultado de uma rodada de pings (ICMP cru, na tarefa de quem chama, sem
+// esp_ping). Tempos em milissegundos; sem nenhuma resposta, min/med/max/jitter
+// ficam em 0. jitter = media de |rtt[i] - rtt[i-1]| entre respostas seguidas.
+// Perda em % = (enviados - recebidos) * 100 / enviados.
+typedef struct {
+  int   enviados;
+  int   recebidos;
+  float min, med, max;
+  float jitter;
+} tab5_rede_ping_t;
+// Manda 'n' pings a 'alvo' (IP ou nome), um a cada 'intervalo_ms', esperando
+// ate 'espera_ms' por cada resposta. 'parar' e perguntado a cada volta (a
+// espera e feita em fatias de ate 100 ms). true = mediu (mesmo com 100% de
+// perda); false = nao resolveu o nome, sem rede ou cancelado antes do 1o ping
+// (r->enviados = 0). BLOQUEIA (n * intervalo_ms): nunca da tarefa de interface.
+bool tab5_rede_ping(const char* alvo, int n, int intervalo_ms, int espera_ms,
+                    tab5_rede_ping_t* r, tab5_rede_parar_t parar);
 
 // ---- TCP ---------------------------------------------------------------------
 // Conecta com prazo e devolve o socket JA CONECTADO, em modo bloqueante (quem

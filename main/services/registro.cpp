@@ -206,3 +206,63 @@ void registro_iniciar(void)
   ESP_LOGI(TAG, "no ar: amostra a cada %lus, descarga a cada %d amostras",
            (unsigned long)(AMOSTRA_MS / 1000), LOTE);
 }
+
+// ---------------------------------------------------------------------------
+// RESUMOS DO DIA (o app Energia so desenha)
+// ---------------------------------------------------------------------------
+void registro_resumo_24h(const registro_dia_t* dia, const tab5_ponto_t* ram, int n_ram,
+                         uint32_t agora, registro_pontos_t* p)
+{
+  p->n = 0;
+  if (!dia || !dia->t0) { return; }
+  int ultimo = -1000;
+  for (int m = 0; m < REGISTRO_MIN_DIA; ++m) {
+    if (!dia->tem[m]) { continue; }
+    const int k = p->n++;
+    p->x[k] = (float)m / REGISTRO_MIN_DIA;
+    p->v[k] = dia->v[m]; p->ma[k] = dia->ma[m]; p->temp[k] = dia->temp[m]; p->pct[k] = dia->pct[m];
+    p->rep[k] = dia->tem[m];
+    p->quebra[k] = (m - ultimo) > 3;   // buraco de mais de 3 min: aparelho desligado
+    p->t[k] = m;
+    ultimo = m;
+  }
+  // O QUE O CARTAO AINDA NAO TEM: o registro grava em lotes de 5 min, entao
+  // completa com o anel da RAM, do minuto seguinte ao ultimo gravado ate
+  // agora. O anel nao guarda o repouso; esses poucos minutos contam como
+  // tela acesa (o app esta aberto, afinal).
+  if (!agora) { return; }
+  for (int i = 0; i < n_ram; ++i) {
+    const uint32_t ep = agora - (uint32_t)((n_ram - 1 - i) * TAB5_HIST_SEG);
+    if (ep < dia->t0) { continue; }
+    const int m = (int)((ep - dia->t0) / 60);
+    if (m <= ultimo || m >= REGISTRO_MIN_DIA || p->n >= REGISTRO_MIN_DIA) { continue; }
+    const int k = p->n++;
+    p->x[k] = (float)m / REGISTRO_MIN_DIA;
+    p->v[k] = ram[i].volts; p->ma[k] = ram[i].mA; p->temp[k] = ram[i].temp; p->pct[k] = (int8_t)ram[i].pct;
+    p->rep[k] = 0;
+    p->quebra[k] = (m - ultimo) > 3;
+    p->t[k] = m;
+    ultimo = m;
+  }
+}
+
+// Cada ponto das 24 h vale um minuto: mAh = mA / 60.
+void registro_resumo_horas(const registro_pontos_t* p, registro_horas_t* r)
+{
+  memset(r, 0, sizeof(*r));
+  for (int i = 0; i < p->n; ++i) {
+    registro_hora_t* h = &r->horas[p->t[i] / 60];
+    h->tem = true;
+    const bool tela = (p->rep[i] != 2);
+    if (tela) { ++h->min_tela; ++r->tot_min_tela; }
+    if (p->ma[i] < 0) {
+      const float mah = -p->ma[i] / 60.0f;
+      if (tela) { h->tela += mah; } else { h->repouso += mah; }
+      r->tot_gasto += mah;
+      r->tot_wh += p->v[i] * mah / 1000.0f;
+    } else {
+      h->carga += p->ma[i] / 60.0f;
+      r->tot_carga += p->ma[i] / 60.0f;
+    }
+  }
+}

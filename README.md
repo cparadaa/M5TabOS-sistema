@@ -160,9 +160,9 @@ assistente: comando `boasvindas` no console.
   forte. Também dá para escrever o arquivo à mão (pares de linhas: rede e
   senha, `-` para rede aberta; a senha é cifrada no boot seguinte) ou usar o
   console: `wifi <rede> <senha>`.
-- **Ajustes:** ligue o Wi-Fi, o Bluetooth e o Grove 5V, e escolha como falar
-  com o nó Meshtastic.
-- **Meshtastic pelo Bluetooth:** em Ajustes > Meshtastic, escolha BLUETOOTH.
+- **Ajustes:** ligue o Wi-Fi, o Bluetooth e o Grove 5V. Como falar com o nó
+  Meshtastic se escolhe no app Mesh (Configurar > Via).
+- **Meshtastic pelo Bluetooth:** em Mesh > Configurar > Via, escolha Bluetooth.
   - Na primeira conexão o nó pede o **PIN**. O padrão testado é 123456, o dos
     aparelhos sem tela.
   - Se o nó recusar, o teclado abre sozinho para digitar o PIN que ele mostra.

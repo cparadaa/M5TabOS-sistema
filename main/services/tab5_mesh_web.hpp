@@ -1,7 +1,8 @@
 // O MESH NO NAVEGADOR DO PC - as rotas do servidor web (tab5_web) para
 // conversar pela malha: os canais e as conversas diretas a esquerda, as
 // mensagens a direita, uma caixa para escrever. A pagina (tab5_mesh_web.html,
-// na flash) pergunta /api/estado a cada 2 s e so rele o que mudou.
+// na flash) pergunta /api/estado a cada 2 s (parada com a aba escondida) e so rele
+// o que mudou; as mensagens da conversa aberta so quando a ultima delas muda.
 //
 // So interface sobre o servico tab5_mesh: conversas, historico (do cartao,
 // pela chave), envio e o estado de entrega sao os dele - o mesmo que o app
@@ -10,7 +11,7 @@
 // As rotas, em http://<ip>/mesh/ (conversa = c=1&idx=<canal> ou no=<numero>):
 //   GET  /                   a pagina
 //   GET  /api/estado         {"eu","eu_nome","no_ar","conv","msgs","envios","nao_lidas"}
-//   GET  /api/conversas      [{"canal","idx","no","nome","sub","nao_lidas","ultima"}]
+//   GET  /api/conversas      [{"canal","idx","no","nome","sub","nao_lidas","ultima","ultima_de","previa"}]
 //   GET  /api/canais         [{"idx","nome","visivel"}]
 //   GET  /api/nos            [{"num","id","nome","longo","hw","visto","idade","saltos","snr10",
 //                              "bat","mv","mqtt","fav","lat","lon"}]   (lat/lon: graus x 1e7)

@@ -34,6 +34,7 @@
 
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "tab5_batida.hpp"   // os prazos do repouso acordam juntos (T1)
 #include <atomic>
 
 static const char* TAG = "grove";
@@ -149,7 +150,10 @@ static void ao_timer(void*)
   // aqui; quem liga o Grove (sistema_grove, a volta do ensaio) passa por
   // sistema_grove_redetectar -> grove_pedir_sondagem, que o religa.
   if (!ajustes_grove() && !s_pedido && !s_sondando) { return; }
-  esp_timer_start_once(s_timer, (uint64_t)sistema_ritmo_ms(VIGIA_MS, VIGIA_REP_MS) * 1000u);
+  // Em repouso, na batida comum (hal/tab5_batida.hpp): o proximo olhar cai no
+  // mesmo instante que os outros prazos lentos.
+  const uint32_t ms = sistema_economia() == ECONOMIA_REPOUSO ? tab5_batida_falta_ms(VIGIA_REP_MS) : VIGIA_MS;
+  esp_timer_start_once(s_timer, (uint64_t)ms * 1000u);
 }
 
 void grove_iniciar(void)

@@ -10,6 +10,8 @@
 #include "berry_vm.hpp"
 #include "berry_apps.hpp"
 #include "berry_scripts.hpp"
+#include "berry/berry_espelho.hpp"
+#include "berry/berry_fantasma.hpp"
 
 static const char* TAG = "berry_web";
 
@@ -20,9 +22,7 @@ extern const char PAGINA_FIM[]    asm("_binary_berry_web_html_end");
 
 static esp_err_t pagina(httpd_req_t* req)
 {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, PAGINA_INICIO, PAGINA_FIM - PAGINA_INICIO - 1);   // TEXT poe um '\0' no fim
+  return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM, "text/html");
 }
 
 static esp_err_t sem_memoria(httpd_req_t* req)
@@ -59,7 +59,7 @@ static esp_err_t lista(httpd_req_t* req)
 static bool nome_do_pedido(httpd_req_t* req, char* arq, size_t n)
 {
   if (tab5_web_param(req, "arq", arq, n) && berry_script_nome_valido(arq)) { return true; }
-  httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "nome de script invalido (letras, numeros, _ - e .be no fim)");
+  httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "nome de script invalido (letras sem acento, numeros, espaco, _ - ( ) e .be no fim)");
   return false;
 }
 
@@ -93,7 +93,9 @@ static esp_err_t resultado(httpd_req_t* req, bool ok, int linha, const char* err
   return tab5_web_json(req, js);
 }
 
-// Grava (e, com 'rodar', verifica e abre) o corpo do pedido.
+// Grava (e, com 'rodar', verifica e abre) o corpo do pedido. Com 'rodar', o
+// parametro onde=navegador roda o app POR TRAS (app fantasma): so a Tela ao vivo
+// o mostra; sem ele, abre no Tab5.
 static esp_err_t gravar_ou_rodar(httpd_req_t* req, bool rodar)
 {
   char arq[64];
@@ -115,16 +117,26 @@ static esp_err_t gravar_ou_rodar(httpd_req_t* req, bool rodar)
     int linha = 0;
     const bool ok = berry_verificar(txt, n, erro, sizeof(erro), &linha);
     bool aberto = false;
+    char onde[12];
+    const bool no_navegador = tab5_web_param(req, "onde", onde, sizeof(onde)) && !strcmp(onde, "navegador");
+    bool ok_final = ok;
     if (ok) {
       berry_apps_reler();
-      // Cada abertura le o .be de novo - o que roda e o que acabou de chegar.
-      // Script novo so ganha app depois da releitura, que a tela inicial aplica.
-      char nome[48];
-      berry_script_nome_app(txt, arq, nome, sizeof(nome));
-      aberto = sistema_abrir_app(nome);
-      ESP_LOGI(TAG, "rodar %s: %s", arq, aberto ? "aberto" : "sem app ainda");
+      if (no_navegador) {
+        // O fantasma le o .be do cartao: ja foi gravado acima.
+        aberto = berry_fantasma_abrir(arq, erro, sizeof(erro));
+        ok_final = aberto;   // sem abrir, 'erro' diz por que (ex.: app Berry aberto no Tab5)
+        ESP_LOGI(TAG, "rodar %s no navegador: %s", arq, aberto ? "aberto" : erro);
+      } else {
+        // Cada abertura le o .be de novo - o que roda e o que acabou de chegar.
+        // Script novo so ganha app depois da releitura, que a tela inicial aplica.
+        char nome[48];
+        berry_script_nome_app(txt, arq, nome, sizeof(nome));
+        aberto = sistema_abrir_app(nome);
+        ESP_LOGI(TAG, "rodar %s: %s", arq, aberto ? "aberto" : "sem app ainda");
+      }
     }
-    r = resultado(req, ok, linha, erro, aberto ? ",\"aberto\":true" : ",\"aberto\":false");
+    r = resultado(req, ok_final, linha, erro, aberto ? ",\"aberto\":true" : ",\"aberto\":false");
   }
   heap_caps_free(txt);
   return r;
@@ -132,6 +144,20 @@ static esp_err_t gravar_ou_rodar(httpd_req_t* req, bool rodar)
 
 static esp_err_t gravar(httpd_req_t* req) { return gravar_ou_rodar(req, false); }
 static esp_err_t rodar(httpd_req_t* req)  { return gravar_ou_rodar(req, true); }
+
+// Para o app que roda no navegador (o fantasma). Sem fantasma, nao faz nada.
+static esp_err_t parar_navegador(httpd_req_t* req)
+{
+  berry_fantasma_fechar();
+  return tab5_web_json(req, "{\"ok\":true}");
+}
+
+// Ha um app rodando no navegador? A pagina pergunta de tempos em tempos: ele
+// fecha sozinho quando um app Berry abre no Tab5.
+static esp_err_t estado_navegador(httpd_req_t* req)
+{
+  return tab5_web_json(req, berry_fantasma_ativo() ? "{\"ativo\":true}" : "{\"ativo\":false}");
+}
 
 static esp_err_t verificar(httpd_req_t* req)
 {
@@ -156,9 +182,14 @@ static const tab5_web_rota_t ROTAS[] = {
   { "/api/script",    HTTP_POST, gravar },
   { "/api/verificar", HTTP_POST, verificar },
   { "/api/rodar",     HTTP_POST, rodar },
+  { "/api/parar_navegador", HTTP_POST, parar_navegador },
+  { "/api/navegador", HTTP_GET,  estado_navegador },
+  // BERRY AO VIVO: os desenhos do app, como comandos, para o painel "Tela ao vivo"
+  { "/ws/tela",       HTTP_GET,  berry_espelho_ws, true, berry_espelho_fechou },
 };
 
 bool berry_web_ligar(void)
 {
+  berry_espelho_iniciar();
   return tab5_web_abrir("Editor", "editor", ROTAS, sizeof(ROTAS) / sizeof(ROTAS[0]));
 }

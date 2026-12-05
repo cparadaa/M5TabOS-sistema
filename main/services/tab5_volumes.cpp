@@ -66,6 +66,18 @@ bool tab5_volume_montar(const char* caminho)
   }
 }
 
+int tab5_volume_listar_pasta(const char* pasta, tab5_fat_entrada_t cb, void* ctx)
+{
+  const tab5_vol_id_t v = tab5_volume_de(pasta);
+  if (v == TAB5_VOL_NENHUM) { return -1; }
+  const int drive = (v == TAB5_VOL_CARTAO) ? tab5_sd_drive() : tab5_usb_drive();
+  if (drive < 0) { return -1; }
+  // O caminho dentro do disco: tira a raiz do volume e a '/' que vem depois dela.
+  const char* rel = pasta + strlen(v == TAB5_VOL_CARTAO ? TAB5_VOL_CARTAO_RAIZ : TAB5_VOL_PENDRIVE_RAIZ);
+  while (*rel == '/') { ++rel; }
+  return tab5_fat_listar(drive, rel, cb, ctx);
+}
+
 void tab5_volume_desmontar(const char* caminho)
 {
   switch (tab5_volume_de(caminho)) {
@@ -106,6 +118,35 @@ uint8_t* tab5_volume_ler_tudo(const char* caminho, size_t max, size_t* n)
       buf = nullptr;
     }
     if (buf) { *n = (size_t)tam; }
+  }
+  tab5_volume_fechar(f, caminho);
+  return buf;
+}
+
+char* tab5_volume_ler_cauda(const char* caminho, size_t max, size_t* n)
+{
+  *n = 0;
+  FILE* f = tab5_volume_abrir_leitura(caminho);
+  if (!f) { return nullptr; }
+  char* buf = nullptr;
+  const long tam = tab5_sd_tamanho(f);
+  if (tam > 0) {
+    const bool cortado = (size_t)tam > max;   // so a cauda: a primeira linha vem partida
+    const size_t quer = cortado ? max : (size_t)tam;
+    buf = (char*)heap_caps_malloc(quer + 1, MALLOC_CAP_SPIRAM);
+    size_t lidos = 0;
+    if (buf && (!cortado || fseek(f, tam - (long)max, SEEK_SET) == 0)) { lidos = fread(buf, 1, quer, f); }
+    if (buf) {
+      buf[lidos] = '\0';
+      if (cortado && lidos) {   // descarta a linha cortada
+        const char* nl = (const char*)memchr(buf, '\n', lidos);
+        const size_t pula = nl ? (size_t)(nl - buf) + 1 : lidos;
+        lidos -= pula;
+        memmove(buf, buf + pula, lidos + 1);   // leva o '\0' junto
+      }
+      if (lidos == 0) { heap_caps_free(buf); buf = nullptr; }
+    }
+    if (buf) { *n = lidos; }
   }
   tab5_volume_fechar(f, caminho);
   return buf;

@@ -48,7 +48,7 @@ static int cam_ligar(bvm* vm)
 {
   // camera.ligar([y [, altura]]): o preview na largura toda, de y ate y+altura
   // (padrao: a area inteira que sobra abaixo de y).
-  if (!so_janela(vm, "a camera")) { be_return_nil(vm); }
+  if (!so_janela(vm, "a camera") || C->fantasma) { be_return_nil(vm); }   // no navegador nao ha camera: ver camera.erro()
   const int y = arg_int(vm, 1, 0);
   s_cam.ped_y = y;
   s_cam.ped_a = arg_int(vm, 2, altura_livre() - y);
@@ -56,9 +56,13 @@ static int cam_ligar(bvm* vm)
   s_cam.erro[0] = 0;
   be_return_nil(vm);
 }
-static int cam_desligar(bvm* vm) { if (so_janela(vm, "a camera")) { s_cam.pedido = CAM_DESLIGAR; } be_return_nil(vm); }
+static int cam_desligar(bvm* vm) { if (so_janela(vm, "a camera") && !C->fantasma) { s_cam.pedido = CAM_DESLIGAR; } be_return_nil(vm); }
 static int cam_ligada(bvm* vm)   { be_pushbool(vm, s_cam.ligada); be_return(vm); }
-static int cam_erro(bvm* vm)     { be_pushstring(vm, s_cam.erro); be_return(vm); }
+static int cam_erro(bvm* vm)
+{
+  be_pushstring(vm, C->fantasma ? "a camera nao funciona no navegador" : s_cam.erro);
+  be_return(vm);
+}
 static int cam_ultima(bvm* vm)   { be_pushstring(vm, s_cam.ultima); be_return(vm); }
 
 // camera.faixa(): [y, altura] do preview no ar, em coordenadas da area (nil
@@ -79,6 +83,7 @@ static int cam_faixa(bvm* vm)
 static int cam_foto(bvm* vm)
 {
   if (!so_janela(vm, "a camera")) { be_return_nil(vm); }
+  if (C->fantasma) { be_pushbool(vm, false); be_return(vm); }   // sem camera no navegador
   const char* nome = be_top(vm) >= 1 ? arg_txt(vm, 1) : "";
   if (strchr(nome, '/') || strchr(nome, '\\') || strstr(nome, "..") || strlen(nome) > 32) {
     be_raise(vm, "camera_error", "camera.foto(nome): so o nome, sem pasta nem extensao");

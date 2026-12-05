@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab5 · Rede</title>
+<!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/tema.css">
+<style>
+/* so o que e desta pagina; o resto vem do tema */
+main { max-width:960px; margin:0 auto; padding:var(--esp-3); }
+.barra { flex-wrap:wrap; padding-top:var(--esp-2); padding-bottom:var(--esp-2); }
+.barra .icone { width:24px; height:24px; border-radius:7px; background:var(--app-ciano); flex:none; }
+#topo { margin:var(--esp-3) 0; }
+.botoes { display:flex; gap:var(--esp-2); flex-wrap:wrap; align-items:center; }
+#barra { height:8px; background:var(--linha); border-radius:4px; margin:var(--esp-3) 0 var(--esp-1); overflow:hidden; }
+#barra i { display:block; height:100%; width:0; background:var(--destaque); transition:width .4s; }
+#info { color:var(--texto-2); font-size:13px; min-height:1.4em; }
+#info.erro { color:var(--perigo); }
+.aviso-fixo, .nota { color:var(--texto-2); font-size:13px; }
+.aviso-fixo { margin-top:var(--esp-2); }
+#abas { display:flex; gap:var(--esp-1); flex-wrap:wrap; margin-bottom:var(--esp-3); border-bottom:1px solid var(--linha); }
+#abas button { font:inherit; flex:1; min-width:90px; min-height:40px; padding:0 var(--esp-2); background:transparent; color:var(--texto-2);
+               border:0; border-bottom:2px solid transparent; border-radius:var(--raio-p) var(--raio-p) 0 0; cursor:pointer; }
+#abas button:hover { background:var(--superficie-alta); }
+#abas button.atual { color:var(--texto); border-bottom-color:var(--destaque); }
+section { display:none; }
+section.atual { display:block; }
+/* tabelas: cabecalho fixo na rolagem e linhas zebradas sutis */
+.rolagem { overflow:auto; max-height:65vh; border:1px solid var(--linha); border-radius:var(--raio-p); }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+th, td { text-align:left; padding:var(--esp-2) var(--esp-3); overflow-wrap:anywhere; }
+th { position:sticky; top:0; z-index:1; background:var(--superficie-alta); color:var(--texto-2); font-weight:500; white-space:nowrap; border-bottom:1px solid var(--linha); }
+th.ord { cursor:pointer; }
+tr:nth-child(odd) td { background:var(--superficie); }
+tr:nth-child(even) td { background:var(--superficie-alta); }
+tr.atual td { background:var(--destaque-suave); }
+#t_aparelhos tr:not(:first-child) { cursor:pointer; }
+dl { display:grid; grid-template-columns:max-content 1fr; gap:var(--esp-1) var(--esp-4); margin:0; }
+dt { color:var(--texto-2); }
+dd { margin:0; overflow-wrap:anywhere; }
+.perigo { color:var(--perigo); font-weight:500; }
+.novo { margin-left:var(--esp-1); padding:0 var(--esp-2); border-radius:999px; font-size:13px; background:rgba(57,184,230,.16); color:var(--info); }
+.cartoes { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:var(--esp-3); margin:var(--esp-2) 0; }
+.cartao { background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); padding:var(--esp-3) var(--esp-4); }
+.cartao h3 { margin:0 0 var(--esp-2); font-size:15px; font-weight:500; color:var(--texto-2); }
+.cartao .grande { font-size:24px; font-weight:500; font-variant-numeric:tabular-nums; margin-bottom:var(--esp-2); }
+.resumo-q { font-weight:500; margin:var(--esp-2) 0; }
+.alerta { background:rgba(245,184,61,.16); color:var(--alerta); border-radius:var(--raio-p); padding:var(--esp-2) var(--esp-3); margin:var(--esp-2) 0; font-size:14px; }
+#s_historico h3, #s_qualidade h3 { font-size:16px; font-weight:500; margin:var(--esp-4) 0 var(--esp-2); }
+#canais { display:flex; align-items:flex-end; gap:var(--esp-1); height:150px; margin:var(--esp-2) 0 var(--esp-3); }
+.canal { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; font-size:12px; color:var(--texto-2); }
+.canal .col { width:100%; max-width:42px; background:var(--destaque-suave); border-radius:4px 4px 0 0; min-height:2px; }
+.canal.meu .col { background:var(--sucesso); }
+.canal.meu { color:var(--sucesso); }
+#filtro { margin-bottom:var(--esp-2); }
+#svg_topo { width:100%; height:auto; background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); }
+footer { color:var(--texto-3); font-size:13px; text-align:center; padding:var(--esp-4) 0; }
+@media (max-width:720px) { #abas button { min-width:30%; } }
+</style>
+</head>
+<body>
+<header class="barra">
+  <span class="icone" aria-hidden="true"></span>
+  <div class="titulo">Rede</div>
+  <div class="acoes">
+    <button id="b_analisar" class="botao primario">Analisar</button>
+    <button id="b_cancelar" class="botao" disabled>Cancelar</button>
+    <button id="b_baixar" class="botao" disabled>Baixar</button>
+  </div>
+</header>
+<main>
+  <div id="topo" class="painel">
+    <div class="botoes">
+      <button id="b_portas" class="botao" disabled>Verificar portas</button>
+      <button id="b_qualidade" class="botao" disabled>Testar qualidade</button>
+    </div>
+    <div id="barra"><i id="barra_i"></i></div>
+    <div id="info"></div>
+    <div class="aviso-fixo" id="dica" hidden>Analise a rede primeiro para liberar "Verificar portas" e "Testar qualidade".</div>
+    <div class="aviso-fixo">Analise só redes suas ou com permissão.</div>
+  </div>
+
+  <div id="abas">
+    <button data-aba="resumo" class="atual">Resumo</button>
+    <button data-aba="redes">Redes em volta</button>
+    <button data-aba="aparelhos">Aparelhos</button>
+    <button data-aba="topologia">Topologia</button>
+    <button data-aba="qualidade">Qualidade</button>
+    <button data-aba="historico">Histórico</button>
+  </div>
+
+  <section id="s_resumo" class="atual"></section>
+  <section id="s_redes"></section>
+  <section id="s_aparelhos">
+    <input id="filtro" class="campo" type="search" placeholder="Filtrar por IP, nome, fabricante, MAC ou tipo">
+    <div class="rolagem"><table id="t_aparelhos"></table></div>
+  </section>
+  <section id="s_topologia"><svg id="svg_topo" xmlns="http://www.w3.org/2000/svg"></svg></section>
+  <section id="s_qualidade"></section>
+  <section id="s_historico"></section>
+  <footer>Tab5 · Rede</footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// Cria um elemento; o texto entra SEMPRE por textContent (dado da rede nunca vira HTML).
+function el(tag, texto, classe) {
+  const e = document.createElement(tag);
+  if (texto !== undefined && texto !== null) { e.textContent = texto; }
+  if (classe) { e.className = classe; }
+  return e;
+}
+function limpar(no) { while (no.firstChild) { no.removeChild(no.firstChild); } }
+
+const TIPOS = { desconhecido:"desconhecido", roteador:"roteador", este:"este Tab5", rede:"equip. de rede",
+  celular:"celular", computador:"computador", tv:"TV", impressora:"impressora", camera:"câmera",
+  casa:"casa inteligente", console:"videogame", "alto-falante":"caixa de som", nas:"armazenamento" };
+const nomeTipo = (t) => TIPOS[t] || t;
+
+let rel = null;            // o ultimo relatorio recebido (null = ainda nenhum)
+let est = null;            // o ultimo estado
+let ordem = { col:"ip", asc:true };
+let arquivos = null;       // o indice das redes guardadas ({lido, arquivos}); null = ainda nao pedido
+
+// ---- rede ----------------------------------------------------------------
+// Chama a API do Tab5. POST leva o cabecalho X-Tab5 (o servidor exige).
+// Falha de rede (o radio sai do canal durante a procura) devolve null, sem quebrar nada.
+async function api(caminho, post) {
+  try {
+    const r = await fetch("api/" + caminho, { method: post ? "POST" : "GET", cache: "no-store",
+                                              headers: post ? { "X-Tab5": "1" } : {} });
+    if (!r.ok) { return null; }
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+// ---- formatacao ----------------------------------------------------------
+function ipNum(ip) { return ip.split(".").reduce((a, p) => a * 256 + (parseInt(p, 10) || 0), 0); }
+function fabricanteTexto(a) { return a.fabricante || (a.privado ? "MAC privado" : ""); }
+function quandoTexto(q) {
+  if (!q) { return "relógio do Tab5 sem acerto"; }
+  return new Date(q * 1000).toLocaleString("pt-BR");
+}
+function sinalTexto(r) { return r + " dBm"; }
+
+// ---- resumo --------------------------------------------------------------
+function linha(dl, nome, valor) {
+  if (valor === undefined || valor === null || valor === "") { return; }
+  dl.appendChild(el("dt", nome));
+  dl.appendChild(el("dd", valor));
+}
+
+function desenharResumo() {
+  const s = $("s_resumo");
+  limpar(s);
+  if (!rel || !rel.resumo) { s.appendChild(el("div", "Toque em Analisar para começar.", "vazio")); return; }
+  const r = rel.resumo;
+  if (rel.parcial) {
+    const p = r.ip.split(".");
+    s.appendChild(el("div", "Rede /" + r.prefixo + ": só " + p[0] + "." + p[1] + "." + p[2] + ".0/24 foi varrido.", "alerta"));
+  }
+  if (rel.isolamento) {
+    s.appendChild(el("div", "Só o gateway apareceu: esta rede pode isolar os aparelhos (visitantes, empresa ou celular).", "alerta"));
+  }
+  const dl = el("dl");
+  linha(dl, "Rede", r.ssid);
+  linha(dl, "BSSID", r.bssid);
+  linha(dl, "Canal", r.canal ? String(r.canal) : "");
+  linha(dl, "Sinal", sinalTexto(r.rssi));
+  linha(dl, "Segurança", r.seguranca);
+  linha(dl, "Padrão", r.padrao);
+  linha(dl, "País", r.pais);
+  linha(dl, "IP do Tab5", r.ip);
+  linha(dl, "Máscara", r.mascara + " (/" + r.prefixo + ")");
+  linha(dl, "Gateway", r.gateway);
+  linha(dl, "DNS", (r.dns || []).filter((d) => d).join(", "));
+  linha(dl, "IP público", r.ip_publico ? r.ip_publico + " (aproximado)" : "");
+  linha(dl, "MAC do Tab5", r.mac);
+  linha(dl, "Analisado em", quandoTexto(rel.quando) + (rel.duracao_ms ? " · levou " + Math.round(rel.duracao_ms / 1000) + " s" : ""));
+  linha(dl, "Aparelhos", String((rel.aparelhos || []).length));
+  s.appendChild(dl);
+}
+
+// ---- redes em volta --------------------------------------------------------
+function desenharRedes() {
+  const s = $("s_redes");
+  limpar(s);
+  if (!rel) { s.appendChild(el("div", "Sem análise ainda.", "vazio")); return; }
+  const viz = rel.vizinhas || [];
+  const meu = rel.resumo ? rel.resumo.canal : 0;
+  const n = new Array(14).fill(0), forte = new Array(14).fill(-200);
+  viz.forEach((v) => {
+    if (v.canal >= 1 && v.canal <= 13) { n[v.canal]++; forte[v.canal] = Math.max(forte[v.canal], v.rssi); }
+  });
+  const max = Math.max(1, ...n);
+  const caixa = el("div"); caixa.id = "canais";
+  for (let c = 1; c <= 13; c++) {
+    const b = el("div", null, "canal" + (c === meu ? " meu" : ""));
+    b.appendChild(el("span", n[c] ? n[c] + " · " + forte[c] : ""));
+    const col = el("div", null, "col");
+    col.style.height = Math.round(n[c] / max * 100) + "px";
+    b.appendChild(col);
+    b.appendChild(el("span", String(c)));
+    caixa.appendChild(b);
+  }
+  s.appendChild(caixa);
+  s.appendChild(el("div", "Cada barra: quantas redes no canal e o sinal mais forte (dBm). Verde = canal desta rede. O Tab5 só vê 2,4 GHz.", "aviso-fixo"));
+
+  const t = el("table");
+  const cab = el("tr");
+  ["Rede", "BSSID", "Canal", "Sinal", "Segurança"].forEach((h) => cab.appendChild(el("th", h)));
+  t.appendChild(cab);
+  viz.slice().sort((a, b) => b.rssi - a.rssi).forEach((v) => {
+    const tr = el("tr", null, rel.resumo && v.bssid === rel.resumo.bssid ? "atual" : "");
+    tr.appendChild(el("td", v.ssid || "(oculta)"));
+    tr.appendChild(el("td", v.bssid));
+    tr.appendChild(el("td", String(v.canal)));
+    tr.appendChild(el("td", sinalTexto(v.rssi)));
+    tr.appendChild(el("td", v.seguranca));
+    t.appendChild(tr);
+  });
+  const rol = el("div", null, "rolagem");
+  rol.appendChild(t);
+  s.appendChild(rol);
+}
+
+// ---- aparelhos -------------------------------------------------------------
+const COLUNAS = [["ip", "IP"], ["nome", "Nome"], ["fab", "Fabricante"], ["mac", "MAC"], ["tipo", "Tipo"], ["portas", "Portas"]];
+
+// Nome curto de cada porta conhecida (so para mostrar).
+const PORTA_NOME = { 22:"ssh", 23:"telnet", 53:"dns", 80:"http", 139:"netbios", 443:"https", 445:"smb", 515:"lpd", 554:"rtsp",
+  631:"ipp", 1883:"mqtt", 3389:"rdp", 5000:"upnp/nas", 6668:"tuya", 7000:"airplay", 8000:"http-alt", 8008:"cast", 8009:"cast",
+  8080:"http-alt", 8443:"https-alt", 9100:"impressora", 34567:"dvr", 37777:"dahua", 62078:"iphone" };
+const portaTexto = (p) => PORTA_NOME[p] ? p + " " + PORTA_NOME[p] : String(p);
+// As portas ainda nao verificadas vem null; verificadas e sem nenhuma aberta, [].
+function portasCompacto(a) {
+  if (!a.portas) { return ""; }
+  return a.portas.length ? a.portas.join(", ") : "nenhuma";
+}
+
+function valorColuna(a, col) {
+  switch (col) {
+    case "ip":   return ipNum(a.ip);
+    case "nome": return (a.nome || "").toLowerCase();
+    case "fab":  return fabricanteTexto(a).toLowerCase();
+    case "mac":  return a.mac;
+    case "portas": return a.portas ? a.portas.length : -1;
+    default:     return nomeTipo(a.tipo).toLowerCase();
+  }
+}
+
+let aberto = null;   // o MAC do aparelho com o detalhe aberto
+
+// A linha de detalhe de um aparelho (toque na linha para abrir ou fechar).
+function detalheAparelho(a) {
+  const tr = el("tr", null, "atual");
+  const td = el("td");
+  td.colSpan = COLUNAS.length;
+  const dl = el("dl");
+  linha(dl, "Detalhe", a.detalhe);
+  linha(dl, "Nome (fonte)", a.nome ? a.nome + " (" + a.fonte + ")" : "");
+  linha(dl, "Portas abertas", a.portas === null || a.portas === undefined ? "não verificadas"
+        : a.portas.length ? a.portas.map(portaTexto).join(", ") : "nenhuma");
+  linha(dl, "Serviços", (a.servicos || []).join(", "));
+  linha(dl, "UPnP", (a.upnp || []).join(", "));
+  linha(dl, "IP anterior", a.ip_antes);
+  td.appendChild(dl);
+  tr.appendChild(td);
+  return tr;
+}
+
+function desenharAparelhos() {
+  const t = $("t_aparelhos");
+  limpar(t);
+  const cab = el("tr");
+  COLUNAS.forEach(([col, nome]) => {
+    const th = el("th", nome + (ordem.col === col ? (ordem.asc ? " ▲" : " ▼") : ""), "ord");
+    th.addEventListener("click", () => {
+      ordem = { col, asc: ordem.col === col ? !ordem.asc : true };
+      desenharAparelhos();
+    });
+    cab.appendChild(th);
+  });
+  t.appendChild(cab);
+  const lista = rel ? (rel.aparelhos || []) : [];
+  const f = $("filtro").value.trim().toLowerCase();
+  const vis = lista.filter((a) => !f ||
+    [a.ip, a.nome, fabricanteTexto(a), a.mac, nomeTipo(a.tipo)].some((x) => (x || "").toLowerCase().includes(f)));
+  vis.sort((a, b) => {
+    const x = valorColuna(a, ordem.col), y = valorColuna(b, ordem.col);
+    return (x < y ? -1 : x > y ? 1 : 0) * (ordem.asc ? 1 : -1);
+  });
+  vis.forEach((a) => {
+    const tr = el("tr", null, a.este ? "atual" : "");
+    const tdIp = el("td", a.ip);
+    if (a.ip_antes) { tdIp.appendChild(el("div", "era " + a.ip_antes, "nota")); }
+    tr.appendChild(tdIp);
+    const tdNome = el("td", a.nome);
+    if (a.novo) { tdNome.appendChild(el("span", "novo", "novo")); }
+    if (a.detalhe) { tdNome.appendChild(el("div", a.detalhe, "nota")); }
+    tr.appendChild(tdNome);
+    tr.appendChild(el("td", fabricanteTexto(a)));
+    tr.appendChild(el("td", a.mac));
+    tr.appendChild(el("td", nomeTipo(a.tipo)));
+    const tdPortas = el("td", portasCompacto(a));
+    if (a.portas && a.portas.includes(23)) { tdPortas.appendChild(el("div", "telnet aberto (inseguro)", "perigo")); }
+    tr.appendChild(tdPortas);
+    tr.addEventListener("click", () => { aberto = aberto === a.mac ? null : a.mac; desenharAparelhos(); });
+    t.appendChild(tr);
+    if (aberto === a.mac) { t.appendChild(detalheAparelho(a)); }
+  });
+  if (!vis.length) {
+    const tr = el("tr");
+    const td = el("td", rel ? "Nenhum aparelho." : "Sem análise ainda.", "vazio");
+    td.colSpan = COLUNAS.length;
+    tr.appendChild(td);
+    t.appendChild(tr);
+  }
+}
+
+// ---- topologia ---------------------------------------------------------------
+const NS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, texto) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) { e.setAttribute(k, attrs[k]); }
+  if (texto !== undefined) { e.textContent = texto; }
+  return e;
+}
+function corta(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+// Uma caixa com titulo (e linhas de texto opcionais).
+function caixaSvg(g, x, y, w, h, titulo, sub, destaque) {
+  g.appendChild(sv("rect", { x, y, width: w, height: h, rx: 8, fill: "#101829",
+                             stroke: destaque ? "#34C77B" : "#29344A", "stroke-width": destaque ? 2 : 1 }));
+  g.appendChild(sv("text", { x: x + w / 2, y: y + 22, "text-anchor": "middle", fill: "#F2F5FA", "font-size": 14, "font-weight": 700 }, titulo));
+  if (sub) { g.appendChild(sv("text", { x: x + w / 2, y: y + 40, "text-anchor": "middle", fill: "#9AA5B8", "font-size": 12 }, sub)); }
+}
+
+function desenharTopologia() {
+  const svg = $("svg_topo");
+  limpar(svg);
+  if (!rel || !rel.resumo) {
+    svg.setAttribute("viewBox", "0 0 900 80");
+    svg.appendChild(sv("text", { x: 450, y: 45, "text-anchor": "middle", fill: "#9AA5B8", "font-size": 14 }, "Sem análise ainda."));
+    return;
+  }
+  const L = 900, LIN = 18, CW = 186, PAD = 10;
+  const todos = rel.aparelhos || [];
+  const rot = todos.find((a) => a.gateway);
+  // Um bloco por tipo (o roteador fica fora: tem caixa propria).
+  const grupos = {};
+  todos.forEach((a) => { if (!a.gateway) { (grupos[a.tipo] = grupos[a.tipo] || []).push(a); } });
+  const tipos = Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length);
+
+  const g = sv("g", {});
+  const ligas = sv("g", {});
+  svg.appendChild(ligas);
+  svg.appendChild(g);
+
+  caixaSvg(g, L / 2 - 100, 10, 200, 50, "Internet", rel.resumo.ip_publico ? rel.resumo.ip_publico + " (aprox.)" : "IP público desconhecido", false);
+  const rotTitulo = rot ? (rot.nome || fabricanteTexto(rot) || "Roteador") : "Roteador";
+  caixaSvg(g, L / 2 - 120, 90, 240, 56, corta(rotTitulo, 28), rel.resumo.gateway + (rot && rot.fabricante ? " · " + corta(rot.fabricante, 14) : ""), false);
+  ligas.appendChild(sv("line", { x1: L / 2, y1: 60, x2: L / 2, y2: 90, stroke: "#5D687A", "stroke-width": 2 }));
+
+  // Blocos em linhas que quebram; dentro do bloco, 1 a 3 colunas conforme o numero de aparelhos.
+  let x = PAD, y = 180, alturaLinha = 0;
+  const topos = [];
+  tipos.forEach((t) => {
+    const itens = grupos[t].slice().sort((a, b) => ipNum(a.ip) - ipNum(b.ip));
+    const cols = itens.length > 16 ? 3 : itens.length > 8 ? 2 : 1;
+    const linhas = Math.ceil(itens.length / cols);
+    const w = CW * cols + PAD * (cols - 1) + 2 * PAD, h = 34 + linhas * LIN + PAD;
+    if (x + w > L - PAD && x > PAD) { x = PAD; y += alturaLinha + 24; alturaLinha = 0; }
+    g.appendChild(sv("rect", { x, y, width: w, height: h, rx: 8, fill: "#101829", stroke: "#29344A" }));
+    g.appendChild(sv("text", { x: x + PAD, y: y + 22, fill: "#5B8CFF", "font-size": 13, "font-weight": 700 },
+                     nomeTipo(t) + " (" + itens.length + ")"));
+    itens.forEach((a, i) => {
+      const cx = x + PAD + Math.floor(i / linhas) * (CW + PAD), cy = y + 34 + (i % linhas) * LIN + 12;
+      const ult = a.ip.split(".").pop();
+      const rotulo = "." + ult + " " + (a.nome || fabricanteTexto(a) || "");
+      g.appendChild(sv("text", { x: cx, y: cy, fill: a.este ? "#34C77B" : "#F2F5FA", "font-size": 12,
+                                 "font-weight": a.este ? 700 : 400 }, corta(rotulo, 27)));
+    });
+    if (itens.some((a) => a.este)) {
+      g.appendChild(sv("rect", { x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 10, fill: "none", stroke: "#34C77B", "stroke-width": 2 }));
+    }
+    topos.push([x + w / 2, y]);
+    alturaLinha = Math.max(alturaLinha, h);
+    x += w + PAD;
+  });
+  topos.forEach(([tx, ty]) => ligas.appendChild(sv("line", { x1: L / 2, y1: 146, x2: tx, y2: ty, stroke: "#29344A", "stroke-width": 1.5 })));
+  svg.setAttribute("viewBox", "0 0 " + L + " " + Math.max(200, y + alturaLinha + PAD));
+}
+
+// ---- qualidade ---------------------------------------------------------------
+const msTexto = (v) => (v === null || v === undefined || v < 0) ? "-" : (Math.round(v * 10) / 10) + " ms";
+
+// Um cartao de ping: mín/méd/máx, jitter e perda.
+function cartaoPing(titulo, p) {
+  const c = el("div", null, "cartao");
+  c.appendChild(el("h3", titulo));
+  if (!p || !p.enviados) { c.appendChild(el("div", "sem dados", "nota")); return c; }
+  const perda = Math.round((p.enviados - p.recebidos) * 100 / p.enviados);
+  c.appendChild(el("div", p.recebidos ? msTexto(p.med) : "sem resposta", "grande"));
+  const dl = el("dl");
+  linha(dl, "Mínimo", msTexto(p.min));
+  linha(dl, "Máximo", msTexto(p.max));
+  linha(dl, "Jitter", msTexto(p.jitter));
+  linha(dl, "Perda", perda + "% (" + p.recebidos + "/" + p.enviados + ")");
+  c.appendChild(dl);
+  return c;
+}
+
+// Nota de uma medida: "bom", "ok" ou "ruim" (limites do desenho).
+function notaPing(p, bom, ok) {
+  if (!p || !p.enviados) { return "ruim"; }
+  const perda = (p.enviados - p.recebidos) * 100 / p.enviados;
+  if (!p.recebidos || perda > 2) { return "ruim"; }
+  return p.med < bom ? "bom" : p.med < ok ? "ok" : "ruim";
+}
+
+// A linha-resumo: gateway ruim = Wi-Fi; gateway bom e internet ruim = provedor.
+function resumoQualidade(q) {
+  const g = notaPing(q.ping_gateway, 10, 30), i = notaPing(q.ping_internet, 40, 100);
+  if (g === "ruim") { return "Ruim: o problema está no Wi-Fi (o roteador responde mal)."; }
+  if (i === "ruim") { return "Ruim: o Wi-Fi está bom, mas a internet está ruim (veja o provedor)."; }
+  if (g === "bom" && i === "bom") { return "Bom: Wi-Fi e internet respondem rápido."; }
+  return "Ok: funciona, mas poderia responder mais rápido.";
+}
+
+function desenharQualidade() {
+  const s = $("s_qualidade");
+  limpar(s);
+  const q = rel && rel.qualidade;
+  if (!q) { s.appendChild(el("div", "Sem teste ainda. Analise a rede e toque em Testar qualidade.", "vazio")); return; }
+  s.appendChild(el("div", resumoQualidade(q), "resumo-q"));
+  s.appendChild(el("div", "Feito em " + quandoTexto(q.quando), "nota"));
+  const cartoes = el("div", null, "cartoes");
+  cartoes.appendChild(cartaoPing("Ping no gateway", q.ping_gateway));
+  cartoes.appendChild(cartaoPing("Ping na internet (" + (q.inet_alvo || "") + ")", q.ping_internet));
+
+  const d = el("div", null, "cartao");
+  d.appendChild(el("h3", "DNS"));
+  d.appendChild(el("div", q.dns_ms >= 0 ? msTexto(q.dns_ms) : "falhou", "grande"));
+  const dd = el("dl");
+  linha(dd, "Mediana", msTexto(q.dns_ms));
+  linha(dd, "Maior", msTexto(q.dns_max_ms));
+  d.appendChild(dd);
+  cartoes.appendChild(d);
+
+  const v = q.velocidade || {};
+  const c = el("div", null, "cartao");
+  c.appendChild(el("h3", "Velocidade de download"));
+  if (v.kbps) {
+    c.appendChild(el("div", (Math.round(v.kbps / 100) / 10) + " Mbit/s", "grande"));
+    c.appendChild(el("div", (Math.round(v.bytes / 1e5) / 10) + " MB em " + (Math.round(v.ms / 100) / 10) + " s", "nota"));
+  } else {
+    c.appendChild(el("div", v.erro ? "falhou: " + v.erro : "não medida", "grande"));
+  }
+  c.appendChild(el("div", "É o máximo que o Tab5 recebe (Wi-Fi 2,4 GHz pelo C6); não é a velocidade do seu plano.", "nota"));
+  cartoes.appendChild(c);
+  s.appendChild(cartoes);
+
+  s.appendChild(el("h3", "Caminho até a internet" + (q.chegou ? "" : " (não chegou ao fim)")));
+  const t = el("table");
+  const cab = el("tr");
+  ["Salto", "IP", "Tempo"].forEach((h) => cab.appendChild(el("th", h)));
+  t.appendChild(cab);
+  (q.saltos || []).forEach((sl, i) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", String(i + 1)));
+    tr.appendChild(el("td", sl.ip || "*"));
+    tr.appendChild(el("td", sl.ms >= 0 ? msTexto(sl.ms) : "sem resposta"));
+    t.appendChild(tr);
+  });
+  const rol = el("div", null, "rolagem");
+  rol.appendChild(t);
+  s.appendChild(rol);
+}
+
+// ---- histórico ---------------------------------------------------------------
+function listaHistorico(s, titulo, itens, texto) {
+  s.appendChild(el("h3", titulo + " (" + itens.length + ")"));
+  if (!itens.length) { s.appendChild(el("div", "Nenhum.", "nota")); return; }
+  const ul = el("ul");
+  itens.forEach((a) => ul.appendChild(el("li", texto(a))));
+  s.appendChild(ul);
+}
+
+function desenharHistorico() {
+  const s = $("s_historico");
+  limpar(s);
+  if (!rel) { s.appendChild(el("div", "Sem análise ainda.", "vazio")); return; }
+  const h = rel.historico || {};
+  if (!h.anterior) {
+    s.appendChild(el("div", "Não havia análise anterior desta rede para comparar.", "vazio"));
+  } else {
+    const ap = rel.aparelhos || [];
+    listaHistorico(s, "Novos", ap.filter((a) => a.novo), (a) => a.ip + " · " + (a.nome || fabricanteTexto(a) || a.mac));
+    listaHistorico(s, "Sumiram", h.sumidos || [], (a) => a.ip + " · " + (a.nome || a.mac) + " (" + nomeTipo(a.tipo) + ")");
+    listaHistorico(s, "Mudaram de IP", ap.filter((a) => a.ip_antes), (a) => (a.nome || a.mac) + ": " + a.ip_antes + " → " + a.ip);
+  }
+  s.appendChild(el("h3", "Redes guardadas no cartão"));
+  if (!arquivos || !arquivos.lido) { s.appendChild(el("div", "O índice ainda não foi lido (acontece ao salvar uma análise).", "nota")); return; }
+  if (!arquivos.arquivos.length) { s.appendChild(el("div", "Nenhuma.", "nota")); return; }
+  const t = el("table");
+  const cab = el("tr");
+  ["Rede", "Quando", "Aparelhos", "Novos", "Sumidos", ""].forEach((x) => cab.appendChild(el("th", x)));
+  t.appendChild(cab);
+  arquivos.arquivos.forEach((f) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", f.ssid));
+    tr.appendChild(el("td", f.quando ? new Date(f.quando * 1000).toLocaleString("pt-BR") : "sem hora"));
+    tr.appendChild(el("td", String(f.n)));
+    tr.appendChild(el("td", f.novos < 0 ? "-" : String(f.novos)));
+    tr.appendChild(el("td", f.sumidos < 0 ? "-" : String(f.sumidos)));
+    const td = el("td");
+    const b = el("button", "Apagar", "botao perigo");
+    b.addEventListener("click", () => apagarRede(f));
+    td.appendChild(b);
+    tr.appendChild(td);
+    t.appendChild(tr);
+  });
+  const rol = el("div", null, "rolagem");
+  rol.appendChild(t);
+  s.appendChild(rol);
+}
+
+async function apagarRede(f) {
+  if (!confirm("Apagar a análise guardada de \"" + f.ssid + "\"?")) { return; }
+  const r = await api("apagar?id=" + encodeURIComponent(f.id), true);
+  if (!r || !r.ok) { alert("Não apagou: " + (r ? (r.erro || "o cartão está em uso?") : "sem resposta do Tab5")); }
+  pedirArquivos();
+}
+
+async function pedirArquivos() {
+  const a = await api("arquivos");
+  if (a) { arquivos = a; desenharHistorico(); }
+}
+
+// ---- tudo junto ------------------------------------------------------------
+function desenharTudo() {
+  desenharResumo();
+  desenharRedes();
+  desenharAparelhos();
+  desenharTopologia();
+  desenharQualidade();
+  desenharHistorico();
+}
+
+// ---- estado e botoes -------------------------------------------------------
+// O texto de cada etapa, escolhido pelo id estavel que o Tab5 manda (etapa_id).
+const ETAPAS = {
+  resumo: "resumo", redes: "redes em volta", aparelhos: "aparelhos",
+  nomes: "nomes", servicos: "serviços", ip_publico: "IP público", salvando: "salvando",
+  portas: "portas", ping: "ping", dns: "DNS", traceroute: "caminho até a internet", velocidade: "velocidade",
+};
+const ACOES = { analise: "Analisando", portas: "Verificando portas", qualidade: "Testando a qualidade" };
+
+function mostrarEstado(e, semResposta) {
+  const rodando = e && e.rodando;
+  $("b_analisar").disabled = !!rodando;
+  $("b_cancelar").disabled = !rodando;
+  // Portas e qualidade so com uma analise pronta desta rede e nada rodando.
+  const livre = !!(e && e.tem_analise && !rodando);
+  $("b_portas").disabled = !livre;
+  $("b_qualidade").disabled = !livre;
+  $("dica").hidden = !!(e && e.tem_analise);
+  $("b_baixar").disabled = !rel;
+  $("barra_i").style.width = (e ? (rodando ? e.pct : (e.fase === "pronta" ? 100 : 0)) : 0) + "%";
+  let txt = "", erro = false;
+  if (semResposta) { txt = "Sem resposta do Tab5 (o rádio pode estar procurando redes). Tentando de novo..."; }
+  else if (e) {
+    if (rodando) { txt = (ACOES[e.modo] || "Analisando") + ": " + (ETAPAS[e.etapa_id] || "") + " (" + e.pct + "%) · " + e.n + " aparelho(s)"; }
+    else if (e.fase === "pronta") { txt = (e.modo === "portas" ? "Portas verificadas: " : e.modo === "qualidade" ? "Qualidade testada: " : "Análise pronta: ") + e.n + " aparelho(s)."; }
+    else if (e.fase === "cancelada") { txt = "Análise cancelada."; }
+    else if (e.fase === "erro") { txt = "Erro: " + e.erro; erro = true; }
+    else { txt = "Nenhuma análise ainda neste boot."; }
+  }
+  const info = $("info");
+  info.textContent = txt;
+  info.className = erro ? "erro" : "";
+}
+
+let ultimaVersao = -1, ultimoPedido = 0, buscando = false, eraRodando = false;
+
+async function pedirRelatorio(versao) {
+  if (buscando) { return; }
+  buscando = true;
+  ultimoPedido = Date.now();
+  const r = await api("relatorio");
+  buscando = false;
+  if (!r) { return; }                       // falhou: a versao nao foi guardada, tenta no proximo ciclo
+  ultimaVersao = versao;
+  rel = r.vazio ? null : r;
+  desenharTudo();
+  $("b_baixar").disabled = !rel;
+}
+
+async function ciclo() {
+  const e = await api("estado");
+  if (!e) { mostrarEstado(est, true); return; }
+  est = e;
+  mostrarEstado(e, false);
+  // Pede o relatorio quando a versao muda: no maximo a cada 3 s durante a analise e uma vez no fim.
+  const terminou = eraRodando && !e.rodando;
+  const mudou = e.versao !== ultimaVersao;
+  if ((mudou && (!e.rodando || Date.now() - ultimoPedido >= 3000)) || terminou) {
+    if (!buscando) { pedirRelatorio(e.versao); }
+  }
+  if (terminou) { pedirArquivos(); }   // o indice muda ao salvar
+  eraRodando = e.rodando;
+}
+
+// Aba escondida (ou app escondido no portal): nao pede nada; ao voltar, pede na hora.
+// O portal avisa pelos iframes: postMessage({ tab5: "visivel", sim: true|false }).
+let visivelNoPortal = true;
+const escondida = () => document.hidden || !visivelNoPortal;
+
+// O laco: um pedido de cada vez, o proximo depois da resposta. 1 s durante uma
+// analise (a barra anda); parada, a cada 8 s (so para notar mudanca do app).
+let lacoOcupado = false, temporizador = 0;
+function reagendar() {
+  if (lacoOcupado || escondida()) { return; }
+  clearTimeout(temporizador);
+  temporizador = setTimeout(laco, est && est.rodando ? 1000 : 8000);
+}
+async function laco() {
+  if (lacoOcupado || escondida()) { return; }
+  lacoOcupado = true;
+  clearTimeout(temporizador);
+  try { await ciclo(); } finally { lacoOcupado = false; }
+  reagendar();
+}
+// Depois de um botao: pede o estado na hora e refaz a espera conforme o resultado.
+async function agora() { await ciclo(); reagendar(); }
+function aoMudarVisibilidade() { if (!escondida()) { laco(); } }
+document.addEventListener("visibilitychange", aoMudarVisibilidade);
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || ev.source !== parent) { return; }
+  if (ev.data && ev.data.tab5 === "visivel") { visivelNoPortal = !!ev.data.sim; aoMudarVisibilidade(); }
+});
+
+$("b_analisar").addEventListener("click", async () => {
+  $("b_analisar").disabled = true;
+  const r = await api("analisar", true);
+  if (!r) { mostrarEstado(est, true); }
+  else if (!r.ok) { const i = $("info"); i.textContent = "Não começou: " + r.erro; i.className = "erro"; }
+  agora();
+});
+// Mesmo texto de aviso do app e do console.
+$("b_portas").addEventListener("click", async () => {
+  if (!confirm("Verificar portas abre conexões em 24 portas de cada aparelho (cerca de 1 min). " +
+               "Em rede de empresa isso pode disparar alarme de segurança. Só faça em rede sua ou com permissão.")) { return; }
+  const r = await api("portas", true);
+  if (!r) { mostrarEstado(est, true); }
+  else if (!r.ok) { const i = $("info"); i.textContent = "Não começou: " + r.erro; i.className = "erro"; }
+  agora();
+});
+$("b_qualidade").addEventListener("click", async () => {
+  if (!confirm("Testar qualidade baixa até cerca de 20 MB da internet (uns 30 s). Continuar?")) { return; }
+  const r = await api("qualidade", true);
+  if (!r) { mostrarEstado(est, true); }
+  else if (!r.ok) { const i = $("info"); i.textContent = "Não começou: " + r.erro; i.className = "erro"; }
+  agora();
+});
+$("b_cancelar").addEventListener("click", async () => { await api("cancelar", true); agora(); });
+$("b_baixar").addEventListener("click", () => { window.location.href = "api/relatorio?baixar=1"; });
+$("filtro").addEventListener("input", desenharAparelhos);
+
+document.querySelectorAll("#abas button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#abas button").forEach((x) => x.classList.toggle("atual", x === b));
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("atual", s.id === "s_" + b.dataset.aba));
+}));
+
+desenharTudo();
+laco();
+pedirArquivos();
+</script>
+</body>
+</html>

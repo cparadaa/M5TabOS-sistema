@@ -73,6 +73,7 @@ typedef enum {
   TAB5_ARQ_ORDEM_NOME = 0,      // A-Z
   TAB5_ARQ_ORDEM_NOME_INVERSA,  // Z-A (o log de hoje primeiro: log_2026-10-21.txt)
   TAB5_ARQ_ORDEM_DATA,          // o mais novo primeiro
+  TAB5_ARQ_ORDEM_TAMANHO,       // o maior primeiro
 } tab5_arq_ordem_t;
 
 // As entradas VISIVEIS de 'pasta', pastas primeiro, na ordem pedida.

@@ -1,0 +1,85 @@
+/* TEMA DAS PAGINAS WEB DO TAB5 (servido em /tema.css).
+   Os valores das variaveis ESPELHAM main/tab5_tema.hpp: mudou la, muda aqui
+   (e vice-versa). Sem fontes nem imagens de fora: funciona sem internet. */
+:root {
+  --fundo:#080C18; --superficie:#101829; --superficie-alta:#202839; --linha:#29344A;
+  --texto:#F2F5FA; --texto-2:#9AA5B8; --texto-3:#5D687A;
+  --destaque:#5B8CFF; --destaque-suave:#1F2F55; --sobre-destaque:#FFFFFF;
+  --sucesso:#34C77B; --alerta:#F5B83D; --perigo:#FF5C5C; --info:#39B8E6;
+  --raio-p:8px; --raio-m:16px; --raio-g:24px; --raio-icone:28px;   /* icone: 28 * (lado / 128) */
+  /* cores de fundo dos icones de app (TEMA_APP_*) */
+  --app-azul:#4C7DFF; --app-ciano:#22B5D6; --app-verde:#2FBF71; --app-lima:#9BCB3C; --app-amarelo:#F2B33D;
+  --app-laranja:#F27B3D; --app-vermelho:#EF5350; --app-rosa:#E8608F; --app-roxo:#9B6BF2; --app-grafite:#626D83;
+  --esp-1:4px; --esp-2:8px; --esp-3:12px; --esp-4:16px; --esp-5:24px; --esp-6:32px;
+}
+* { box-sizing:border-box; }
+html, body { height:100%; margin:0; background:var(--fundo); color:var(--texto);
+             font:15px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; }
+h1 { font-size:24px; font-weight:500; margin:0 0 var(--esp-2); }
+h2 { font-size:18px; font-weight:500; margin:var(--esp-5) 0 var(--esp-3); }
+small, .pequeno { font-size:13px; color:var(--texto-2); }
+a { color:var(--destaque); }
+code { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
+
+/* foco de teclado sempre visivel */
+:focus-visible { outline:2px solid var(--destaque); outline-offset:2px; }
+
+/* barra do topo de cada app: titulo a esquerda, acoes a direita */
+.barra { display:flex; align-items:center; gap:var(--esp-3); min-height:44px; padding:0 var(--esp-4);
+         background:var(--superficie); border-bottom:1px solid var(--linha); }
+.barra .titulo { flex:1; min-width:0; font-size:18px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.barra .acoes { display:flex; align-items:center; gap:var(--esp-2); }
+
+/* botoes */
+.botao { font:inherit; font-size:15px; min-height:40px; padding:0 var(--esp-4); border:1px solid var(--linha);
+         border-radius:var(--raio-p); background:var(--superficie-alta); color:var(--texto); cursor:pointer;
+         display:inline-flex; align-items:center; justify-content:center; gap:var(--esp-2); }
+.botao:hover { border-color:var(--texto-3); }
+.botao:active { background:var(--linha); }
+.botao:disabled { opacity:.5; cursor:default; }
+.botao.primario { background:var(--destaque); border-color:var(--destaque); color:var(--sobre-destaque); }
+.botao.primario:hover { filter:brightness(1.1); }
+.botao.perigo { background:transparent; border-color:var(--perigo); color:var(--perigo); }
+.botao.perigo:hover { background:var(--perigo); color:var(--sobre-destaque); }
+
+/* campos */
+.campo { font:inherit; font-size:15px; min-height:40px; padding:var(--esp-2) var(--esp-3); width:100%;
+         background:var(--fundo); color:var(--texto); border:1px solid var(--linha); border-radius:var(--raio-p); }
+.campo::placeholder { color:var(--texto-3); }
+.campo:focus { border-color:var(--destaque); outline:none; }
+textarea.campo { resize:vertical; }
+
+/* painel: superficie com borda fina, sem sombra */
+.painel { background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); padding:var(--esp-4); }
+
+/* lista de linhas tocaveis */
+.lista { margin:0; padding:0; list-style:none; }
+.item { display:flex; align-items:center; gap:var(--esp-3); min-height:40px; padding:var(--esp-2) var(--esp-3);
+        border-radius:var(--raio-p); color:var(--texto); cursor:pointer; }
+.item:hover { background:var(--superficie-alta); }
+.item.atual { background:var(--destaque-suave); }
+
+/* etiqueta: pilula de estado */
+.etiqueta { display:inline-flex; align-items:center; padding:2px var(--esp-3); border-radius:999px; font-size:13px;
+            background:var(--superficie-alta); color:var(--texto-2); }
+.etiqueta.sucesso { background:rgba(52,199,123,.16); color:var(--sucesso); }
+.etiqueta.alerta  { background:rgba(245,184,61,.16); color:var(--alerta); }
+.etiqueta.perigo  { background:rgba(255,92,92,.16); color:var(--perigo); }
+.etiqueta.info    { background:rgba(57,184,230,.16); color:var(--info); }
+
+/* estado vazio */
+.vazio { padding:var(--esp-6) var(--esp-4); text-align:center; color:var(--texto-3); }
+
+/* barra de rolagem escura */
+* { scrollbar-width:thin; scrollbar-color:var(--linha) transparent; }
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-thumb { background:var(--linha); border-radius:5px; }
+::-webkit-scrollbar-track { background:transparent; }
+
+@media (max-width:720px) {
+  .barra { padding:0 var(--esp-3); }
+  h1 { font-size:18px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}

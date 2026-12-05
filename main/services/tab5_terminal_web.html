@@ -4,97 +4,85 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tab5 · Terminal</title>
-<!-- O MESMO Terminal do aparelho (services/tab5_terminal_web): os comandos do
-     sistema e, quando 'ssh usuario@host' abre a sessao, o terminal remoto. O
-     xterm.js vem do proprio Tab5 (flash, comprimido): sem internet no PC
-     funciona igual. -->
+<!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
+<!-- O MESMO Terminal do aparelho (services/tab5_terminal_web): o console do
+     sistema e a sessao SSH, cada um numa aba (janela de /janelas.js, tema de
+     /tema.css, ambos servidos pelo portal). O xterm.js vem do proprio Tab5
+     (flash, comprimido): sem internet no PC funciona igual. -->
+<link rel="stylesheet" href="/tema.css">
 <link rel="stylesheet" href="xterm.css">
+<script src="/janelas.js"></script>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
 <style>
-:root { --fundo:#0f1115; --painel:#171a21; --linha:#2a2e38; --texto:#dfe3ea; --apagado:#8a91a0;
-        --verde:#a6e22e; --laranja:#ff9f43; --erro:#ff6b6b; --mono:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
-* { box-sizing:border-box; }
-html, body { height:100%; margin:0; background:var(--fundo); color:var(--texto);
-             font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 #tudo { display:flex; flex-direction:column; height:100%; }
-#barra { display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--painel); border-bottom:1px solid var(--linha); min-height:46px; }
-#barra b { font-size:15px; display:flex; align-items:center; }
-#estado { color:var(--apagado); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ponto { display:inline-block; width:9px; height:9px; border-radius:50%; background:#555; margin-right:8px; }
-.ponto.on { background:var(--verde); } .ponto.meio { background:var(--laranja); }
-button { font:inherit; border:0; border-radius:8px; padding:6px 12px; cursor:pointer; background:#3a3f4c; color:#fff; }
-button:hover { filter:brightness(1.15); }
-button.verde { background:#2c6fb0; } button.verm { background:#8a2f2f; }
-.oculto { display:none !important; }
+.barra { flex:none; position:relative; z-index:30; }
+.barra svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.botao.mini { min-height:32px; min-width:32px; padding:0 var(--esp-2); }
+.botao.ativo { background:var(--destaque-suave); border-color:var(--destaque); color:var(--texto); }
+#arranjos { display:flex; gap:var(--esp-1); }
+#novaAba { position:relative; }
+#menu { position:absolute; left:0; top:100%; margin-top:var(--esp-1); min-width:240px; padding:var(--esp-1);
+        background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); }
+#menu .item { width:100%; border:0; background:none; font:inherit; text-align:left; }
+#menu .item:hover { background:var(--superficie-alta); }
+#menu .item.aberta { color:var(--texto-3); }
+#menu .item .etiqueta { margin-left:auto; }
+#mesa { flex:1; min-height:0; }
+.oculto, [hidden] { display:none !important; }
+@media (max-width:720px) { #arranjos { display:none; } }
 
-/* OS COMANDOS */
-#cmd { flex:1; display:flex; flex-direction:column; min-height:0; font:14px/1.5 var(--mono); }
-#saida { flex:1; overflow:auto; padding:12px 16px 4px; white-space:pre-wrap; word-break:break-all; }
-#saida div { min-height:1.5em; }
-#saida .t1 { color:#c5ef6a; }          /* a linha digitada, com o prompt */
-#saida .t2 { color:var(--laranja); }   /* o proprio terminal (^C, fila) */
-#linha { display:flex; align-items:center; padding:8px 16px 12px; gap:0; border-top:1px solid #1d2028; }
-#prompt { color:#c5ef6a; white-space:pre; }
-#entrada { flex:1; min-width:0; background:transparent; border:0; outline:none; color:#fff; font:inherit; padding:2px 0; caret-color:var(--verde); }
-#dica { color:var(--apagado); font:12px system-ui, sans-serif; padding:0 16px 10px; }
-#dica code { font-family:var(--mono); color:#cfd6e2; background:#1d2129; padding:1px 5px; border-radius:4px; }
+/* O CONTEUDO DE CADA ABA (as classes valem para varias instancias) */
+.aba { --mono:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; display:flex; flex-direction:column; }
+.ponto { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--texto-3); flex:none; }
+.ponto.on { background:var(--sucesso); } .ponto.meio { background:var(--alerta); }
 
-/* O SSH */
-#ssh { flex:1; display:flex; flex-direction:column; min-height:0; }
-#term { flex:1; min-height:0; padding:6px 8px; }
-#teclas { display:flex; gap:4px; padding:6px; background:var(--painel); border-top:1px solid var(--linha); overflow-x:auto; }
-#teclas button { padding:7px 12px; min-width:44px; font-family:var(--mono); }
-#teclas button.ativa { background:#2c6fb0; }
+/* console */
+.cons { font:14px/1.5 var(--mono); }
+.cons .saida { flex:1; overflow:auto; padding:var(--esp-3) var(--esp-4) var(--esp-1); white-space:pre-wrap; word-break:break-all; }
+.cons .saida div { min-height:1.5em; }
+.cons .t1 { color:var(--sucesso); }   /* a linha digitada, com o prompt */
+.cons .t2 { color:var(--alerta); }    /* o proprio terminal (^C, fila) */
+.cons .linha { display:flex; align-items:center; gap:var(--esp-2); padding:var(--esp-2) var(--esp-4); border-top:1px solid var(--linha); }
+.cons .prompt { color:var(--sucesso); white-space:pre; }
+.cons .entrada { flex:1; min-width:0; background:transparent; border:0; outline:none; color:var(--texto); font:inherit; caret-color:var(--sucesso); }
+.cons .dica { color:var(--texto-2); font:12px system-ui, sans-serif; padding:0 var(--esp-4) var(--esp-2); }
+.cons .semvaga { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--esp-3); text-align:center; padding:var(--esp-4); font:14px system-ui, sans-serif; color:var(--texto-2); }
+.ssh .nota { padding:2px var(--esp-3); font:12px system-ui, sans-serif; color:var(--texto-3); background:var(--superficie); }
+.cons .dica code { color:var(--texto); background:var(--superficie-alta); padding:1px 5px; border-radius:4px; }
 
-.caixa-fundo { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:10; }
-.caixa-fundo.aberto { display:flex; }
-.caixa { background:var(--painel); width:min(460px,92vw); border-radius:12px; padding:20px; border:1px solid var(--linha); }
-.caixa h2 { font-size:17px; margin:0 0 6px; }
-.caixa p { color:var(--apagado); margin:4px 0 12px; }
-.caixa input { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--linha); background:var(--fundo); color:var(--texto); font:inherit; }
-.caixa .botoes { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
-.caixa code { display:block; background:var(--fundo); padding:8px; border-radius:8px; word-break:break-all; color:#ffd479; margin:8px 0; font-family:var(--mono); }
-.erro { color:var(--erro); min-height:18px; margin-top:8px; font-size:13px; }
+/* ssh */
+.ssh .estado { display:flex; align-items:center; gap:var(--esp-2); padding:var(--esp-2) var(--esp-3); background:var(--superficie); border-bottom:1px solid var(--linha); }
+.ssh .txt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--texto-2); }
+.ssh .livre { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--esp-3); }
+.ssh .livre form { display:flex; gap:var(--esp-2); width:min(420px, 90%); }
+.ssh .sessao { flex:1; display:flex; flex-direction:column; min-height:0; }
+.ssh .term { flex:1; min-height:0; padding:6px 8px; }
+.ssh .teclas { display:flex; gap:var(--esp-1); padding:6px; background:var(--superficie); border-top:1px solid var(--linha); overflow-x:auto; }
+.ssh .teclas .botao { min-width:44px; font-family:var(--mono); }
+.ssh .fundo { position:absolute; inset:0; z-index:5; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.6); }
+.ssh .fundo.aberto { display:flex; }
+.ssh .caixa { width:min(460px, 92%); padding:var(--esp-5); background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); }
+.ssh .caixa h2 { margin:0 0 var(--esp-2); }
+.ssh .caixa p { color:var(--texto-2); margin:var(--esp-1) 0 var(--esp-3); }
+.ssh .impressao { display:block; background:var(--fundo); padding:var(--esp-2); border-radius:var(--raio-p); word-break:break-all; color:var(--alerta); margin:var(--esp-2) 0; }
+.ssh .botoes { display:flex; gap:var(--esp-2); justify-content:flex-end; margin-top:var(--esp-4); }
+.ssh .erro { color:var(--perigo); min-height:18px; margin-top:var(--esp-2); font-size:13px; }
 </style>
 </head>
 <body>
 <div id="tudo">
-  <div id="barra">
-    <b><span class="ponto" id="ponto"></span>Terminal</b>
-    <span id="estado">conectando ao Tab5...</span>
-    <button id="pararBt" class="verm oculto" title="Ctrl+C">Parar</button>
-    <button id="limparBt" title="Ctrl+L">Limpar</button>
-    <button id="fecharBt" class="verm oculto" title="ssh fechar">Encerrar SSH</button>
+  <div class="barra">
+    <span class="titulo">Terminal</span>
+    <div id="novaAba">
+      <button class="botao mini" id="novaBt" aria-haspopup="true">+ Nova aba</button>
+      <div id="menu" role="menu" hidden></div>
+    </div>
+    <div id="arranjos" role="group" aria-label="Arranjo das abas"></div>
   </div>
-
-  <div id="cmd">
-    <div id="saida"></div>
-    <div id="linha"><span id="prompt"></span><input id="entrada" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="comando"></div>
-    <div id="dica"><code>help</code> lista os comandos · <code>ssh usuario@servidor</code> abre outra máquina aqui · ↑ ↓ histórico · Ctrl+C para · Ctrl+L limpa</div>
-  </div>
-
-  <div id="ssh" class="oculto">
-    <div id="term"></div>
-    <div id="teclas"></div>
-  </div>
+  <div id="mesa"></div>
 </div>
-
-<div class="caixa-fundo" id="confirmar"><div class="caixa">
-  <h2>Servidor novo</h2>
-  <p>É a primeira conexão com <b id="kHost"></b>. Confira se a impressão digital é a do servidor
-     (nele: <span style="font-family:var(--mono)">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</span>).</p>
-  <code id="kImp"></code>
-  <div class="botoes"><button id="kNao">Recusar</button><button id="kSim" class="verde">Aceitar e guardar</button></div>
-</div></div>
-
-<div class="caixa-fundo" id="senha"><div class="caixa">
-  <h2>Senha</h2>
-  <p id="sQuem"></p>
-  <input id="sTxt" type="password" autocomplete="current-password">
-  <div class="erro" id="sErro"></div>
-  <div class="botoes"><button id="sCancelar">Cancelar</button><button id="sIr" class="verde">Entrar</button></div>
-</div></div>
 
 <script>
 "use strict";
@@ -102,217 +90,503 @@ const $ = (id) => document.getElementById(id);
 const ES = { LIVRE: 0, CONECTANDO: 1, CONFIRMAR: 2, SENHA: 3, ABERTA: 4, FIM: 5 };
 const POST = (corpo) => ({ method: "POST", headers: { "X-Tab5": "1", "Content-Type": "text/plain;charset=utf-8" }, body: corpo || "" });
 const enc = new TextEncoder();
+const SVG = (d) => '<svg viewBox="0 0 24 24">' + d + "</svg>";
 
 // ==================================================================================
-// OS COMANDOS - a sessao do Tab5, por HTTP: o que mudou desde a ultima linha que
-// esta pagina tem. A MESMA sessao da tela do aparelho.
+// AS ABAS. Cada aba e uma janela de /janelas.js e um objeto em 'abas':
+//   { id, tipo, el (o conteudo), visivel (a janela aparece), ativa() (visivel e a
+//     pagina nao esta escondida), atualizar() (liga/desliga o que a aba gasta),
+//     encerrar() (a aba fechou: solta tudo) }.
+// O estado de cada aba fica no proprio objeto (aba.s), nunca em variavel solta:
+// assim a fase 2 pode abrir VARIAS sessoes SSH. Hoje so ha uma de cada tipo
+// ('unica'); para permitir varias basta tirar essa marca (e dar a cada sessao o
+// seu alvo no servidor, que hoje tem uma sessao so, compartilhada com o aparelho).
 // ==================================================================================
-let con = { v: -1, ate: 0, primeira: 0, ocupado: false, lendo: false, oculto: false };
-let mudou_em = 0;   // quando a saida mudou por ultimo (o ritmo das perguntas)
-const hist = [];
-let histK = -1, rascunho = "";
+const abas = {};
+let seq = 0;
+let visivelNoPortal = true;   // o portal avisa pelos iframes: postMessage({ tab5: "visivel", sim })
+const escondida = () => document.hidden || !visivelNoPortal;
+const porTipo = (tipo) => Object.values(abas).find((a) => a.tipo === tipo);
 
-function linhaEl(tipo, txt) {
-  const d = document.createElement("div");
-  if (tipo) d.className = "t" + tipo;
-  d.textContent = txt;
-  return d;
-}
-
-async function lerConsole() {
-  try {
-    const r = await fetch("api/console?v=" + con.v + "&desde=" + Math.max(con.ate - 1, con.primeira), { cache: "no-store" });
-    if (!r.ok) return;
-    const o = await r.json();
-    if (o.linhas === undefined) return;   // nada mudou
-    const s = $("saida");
-    const noFim = s.scrollHeight - s.scrollTop - s.clientHeight < 40;
-    // As linhas mais antigas que o Tab5 ja descartou (ou o 'clear') saem daqui.
-    while (s.firstChild && Number(s.firstChild.dataset.n) < o.primeira) s.firstChild.remove();
-    // A partir de 'de', o que veio substitui (a ultima podia ter crescido).
-    while (s.lastChild && Number(s.lastChild.dataset.n) >= o.de) s.lastChild.remove();
-    o.linhas.forEach(([tipo, txt], i) => { const d = linhaEl(tipo, txt); d.dataset.n = o.de + i; s.appendChild(d); });
-    con = { v: o.mais ? -1 : o.v, ate: o.de + o.linhas.length, primeira: o.primeira, ocupado: o.ocupado, lendo: o.lendo, oculto: o.oculto };
-    mudou_em = Date.now();
-    $("prompt").textContent = o.prompt;
-    $("entrada").type = o.oculto ? "password" : "text";
-    $("pararBt").classList.toggle("oculto", !o.ocupado);
-    if (noFim) s.scrollTop = s.scrollHeight;
-    if (o.mais) lerConsole();
-  } catch (e) { /* a proxima volta tenta de novo */ }
-}
-
-async function enviar(linha) {
-  if (!con.oculto && linha && hist[0] !== linha) hist.unshift(linha);
-  if (hist.length > 50) hist.pop();
-  histK = -1;
-  mudou_em = Date.now();   // a resposta vem a seguir: o ritmo rapido
-  try {
-    const r = await (await fetch("api/enviar", POST(linha))).json();
-    if (!r.ok) $("saida").appendChild(linhaEl(2, "(" + (r.msg || "não foi") + ")"));
-  } catch (e) {}
-  lerConsole();
-}
-const parar = () => fetch("api/parar", POST()).then(lerConsole, () => {});
-const limpar = () => fetch("api/limpar", POST()).then(lerConsole, () => {});
-
-$("entrada").addEventListener("keydown", (e) => {
-  const inp = $("entrada");
-  if (e.key === "Enter") { e.preventDefault(); const l = inp.value; inp.value = ""; enviar(l); }
-  else if (e.key === "ArrowUp" && !con.oculto) {
-    e.preventDefault();
-    if (histK < hist.length - 1) { if (histK < 0) rascunho = inp.value; inp.value = hist[++histK]; }
-  } else if (e.key === "ArrowDown" && !con.oculto) {
-    e.preventDefault();
-    if (histK >= 0) { --histK; inp.value = histK < 0 ? rascunho : hist[histK]; }
-  } else if (e.ctrlKey && (e.key === "c" || e.key === "C") && !inp.value.slice(inp.selectionStart, inp.selectionEnd)) {
-    e.preventDefault(); inp.value = ""; parar();
-  } else if (e.ctrlKey && (e.key === "l" || e.key === "L")) { e.preventDefault(); limpar(); }
+const J = new Janelas($("mesa"), {
+  prefixo: "tab5.terminal.",
+  arranjo: "abas",
+  aoMudarVisibilidade: (id, visivel) => { const a = abas[id]; if (a) { a.visivel = visivel; a.atualizar(); } avisarAbas(); },
+  aoFechar: (id) => { if (abas[id]) { abas[id].encerrar(); delete abas[id]; } avisarAbas(); },
 });
-$("saida").addEventListener("mouseup", () => { if (!getSelection().toString()) $("entrada").focus(); });
-$("pararBt").onclick = parar;
-$("limparBt").onclick = () => (vendoSsh() ? term.clear() : limpar());
 
-// ==================================================================================
-// O SSH - a sessao compartilhada, pelo WebSocket. Enquanto ela esta de pe, a
-// pagina e o terminal remoto; quando termina, volta aos comandos (como no Tab5).
-// ==================================================================================
-let ws = null, sess = { estado: 0, c: 0, l: 0 }, espera = 500, ctrl = false, alt = false;
-const term = new Terminal({ cursorBlink: true, fontSize: 14, scrollback: 2000, fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
-                            theme: { background: "#0f1115" } });
-const fit = new FitAddon.FitAddon();
-term.loadAddon(fit);
-term.open($("term"));
-
-const ativa = (e) => e >= ES.CONECTANDO && e <= ES.ABERTA;
-const vendoSsh = () => ativa(sess.estado);
-function mandar(o) { if (ws && ws.readyState === 1) ws.send(typeof o === "string" ? o : JSON.stringify(o)); }
-
-// O TAMANHO E DE QUEM DIGITOU POR ULTIMO (como no tmux).
-function reclamar() {
-  const d = fit.proposeDimensions();
-  if (d && d.cols && d.rows && (d.cols !== sess.c || d.rows !== sess.l)) mandar({ t: "tamanho", c: d.cols, l: d.rows });
+// Avisa o portal quantas abas ha, os titulos e qual esta na frente: a doca do portal
+// mostra o numero e a lista (clicar numa aba chega aqui como "ir_aba").
+function avisarAbas() {
+  if (parent === window) return;   // aberta sozinha, fora do portal
+  const ids = J.ids().filter((id) => abas[id]);
+  parent.postMessage({ tab5: "abas", n: ids.length, titulos: ids.map((id) => tituloDe(abas[id].tipo)),
+                       atual: Math.max(0, ids.indexOf(J.focada)) }, location.origin);
 }
 
-function teclar(d) {
-  if (sess.estado !== ES.ABERTA) return;
-  if (ctrl && d.length === 1) { const c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c < 96) d = String.fromCharCode(c - 64); }
-  if (alt) d = "\x1b" + d;
-  if (ctrl || alt) { ctrl = alt = false; pintarModificadores(); }
-  reclamar();
-  if (ws && ws.readyState === 1) ws.send(enc.encode(d));
+// ==================================================================================
+// O CONSOLE DESTA PAGINA. O motor tem ate 3 consoles independentes (?t=0, 1, 2); o 0 e o
+// do app Terminal do aparelho. Cada janela do Terminal no portal e um iframe com o
+// 'title' igual ao id da janela ("Terminal", "Terminal 2"...), e e por ele que sabemos
+// se somos a primeira: a "Terminal" usa t=0; as outras pedem um console em api/abrir.
+// Aberta sozinha (fora do portal) tambem usa t=0. O numero fica no sessionStorage,
+// por janela: F5 mantem o console (se o Tab5 ja o liberou, vem 410 e pedimos outro).
+// T: numero do console; -1 = sem vaga (os 3 em uso).
+// ==================================================================================
+let T = 0;
+const nomeJanela = () => { try { return (window.frameElement && window.frameElement.title) || ""; } catch (e) { return ""; } };
+const chaveT = "tab5.terminal.t." + (parent === window ? "solta" : nomeJanela());
+const guardarT = () => { try { sessionStorage.setItem(chaveT, String(T)); } catch (e) {} };
+const primeira = parent === window || nomeJanela() === "Terminal";
+// Pede um console livre ao Tab5. Devolve o numero, ou -1 se nao ha vaga (ou sem resposta).
+async function pedirConsole() {
+  try {
+    const o = await (await fetch("api/abrir", POST())).json();
+    return o.ok ? o.t : -1;
+  } catch (e) { return -1; }
 }
-term.onData(teclar);
-term.onBinary((d) => { if (ws && ws.readyState === 1) ws.send(Uint8Array.from(d, (c) => c.charCodeAt(0) & 255)); });
-window.addEventListener("resize", () => { if (vendoSsh()) { fit.fit(); reclamar(); } });
+// A URL de uma rota de console, com o ?t= (e outros parametros, se houver).
+const rotaT = (rota, extra) => "api/" + rota + "?t=" + T + (extra ? "&" + extra : "");
+const tituloConsole = () => (T >= 0 ? "Console " + (T + 1) : "Console");
+// O titulo de uma aba que ja existe (o Janelas nao tem 'renomear': troca o texto nos dois lugares).
+function renomearJanela(id, titulo) { J.renomear(id, titulo); }
+// A aba SSH e uma so, dividida entre as janelas: nas de console extra, uma nota avisa.
+function notaSsh() { const a = porTipo("ssh"); if (a) a.el.querySelector(".nota").hidden = !(T > 0); }
 
-// A fileira de teclas que o teclado do PC (ou do celular) nao tem a mao.
-const TECLAS = [["Esc", "\x1b"], ["Tab", "\t"], ["Ctrl", "ctrl"], ["Alt", "alt"], ["←", "\x1b[D"], ["↑", "\x1b[A"],
-                ["↓", "\x1b[B"], ["→", "\x1b[C"], ["|", "|"], ["~", "~"], ["/", "/"], ["-", "-"], ["Home", "\x1b[H"], ["End", "\x1b[F"]];
-for (const [rot, v] of TECLAS) {
+// Os tipos de aba: titulo, cor e icone da janela e a funcao que monta o conteudo.
+const TIPOS = {
+  console: { titulo: "Console", cor: "var(--app-verde)", unica: true, montar: montarConsole,
+             icone: SVG('<path d="M5 8l4 4-4 4M12 16h7"/>') },
+  ssh:     { titulo: "SSH", cor: "var(--app-roxo)", unica: true, montar: montarSsh,
+             icone: SVG('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
+};
+
+const tituloDe = (tipo) => (tipo === "console" ? tituloConsole() : TIPOS[tipo].titulo);
+
+// Abre uma aba do tipo pedido (ou foca a que ja existe, nos tipos de uma so).
+function criarAba(tipo) {
+  const t = TIPOS[tipo], ja = t.unica && porTipo(tipo);
+  if (ja) { J.focar(ja.id); return ja; }
+  const aba = { id: tipo + "-" + (++seq), tipo, visivel: false, el: document.createElement("div"), s: {} };
+  aba.ativa = () => aba.visivel && !escondida();
+  abas[aba.id] = aba;       // antes do abrir: ele ja avisa a visibilidade
+  t.montar(aba);
+  J.abrir(aba.id, tituloDe(tipo), t.cor, aba.el, t.icone);
+  avisarAbas();
+  return aba;
+}
+
+// ==================================================================================
+// O CONSOLE - a sessao de comandos do Tab5, por HTTP: o que mudou desde a ultima
+// linha que esta aba tem. A MESMA sessao da tela do aparelho.
+// ==================================================================================
+function montarConsole(aba) {
+  const el = aba.el, q = (c) => el.querySelector(c);
+  el.className = "aba cons";
+  el.innerHTML = '<div class="saida"></div>' +
+    '<div class="linha"><span class="prompt"></span><input class="entrada" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="comando">' +
+    '<button class="botao mini perigo oculto" title="Ctrl+C">Parar</button><button class="botao mini" title="Ctrl+L">Limpar</button></div>' +
+    '<div class="semvaga oculto"><div>Os 3 consoles estão em uso. Feche outro Terminal.</div><button class="botao primario">Tentar de novo</button></div>' +
+    '<div class="dica"><code>help</code> lista os comandos · <code>ssh usuario@servidor</code> abre outra máquina na aba SSH · ↑ ↓ histórico · Ctrl+C para · Ctrl+L limpa</div>';
+  const saida = q(".saida"), entrada = q(".entrada"), [pararBt, limparBt] = el.querySelectorAll(".linha button");
+  // v/ate/primeira: onde esta a leitura; mudouEm: quando a saida mudou (o ritmo das perguntas)
+  const s = Object.assign(aba.s, { v: -1, ate: 0, primeira: 0, ocupado: false, lendo: false, oculto: false,
+                                   mudouEm: 0, hist: [], histK: -1, rascunho: "", timer: 0, focou: false });
+
+  const semVaga = q(".semvaga");
+  // Sem vaga: esconde a saida e a linha de comando e mostra o aviso com o botao.
+  function mostrarSemVaga(sim) {
+    for (const c of [".saida", ".linha", ".dica"]) q(c).classList.toggle("oculto", sim);
+    semVaga.classList.toggle("oculto", !sim);
+  }
+  // Pede outro console (o anterior foi liberado, ou ainda nao tinhamos um). 'aviso': escreve na saida.
+  async function renovar(aviso) {
+    if (s.renovando) return;
+    s.renovando = true;
+    T = await pedirConsole();
+    guardarT();
+    renomearJanela(aba.id, tituloConsole()); avisarAbas(); notaSsh();
+    s.renovando = false;
+    mostrarSemVaga(T < 0);
+    if (T < 0) return;
+    // Recomeca a leitura do zero no console novo.
+    saida.replaceChildren();
+    Object.assign(s, { v: -1, ate: 0, primeira: 0, mudouEm: Date.now() });
+    if (aviso) saida.appendChild(linhaEl(2, "console anterior liberado; novo console " + (T + 1)));
+    aba.atualizar();
+  }
+  semVaga.querySelector("button").onclick = () => renovar(false);
+
+  function linhaEl(tipo, txt) {
+    const d = document.createElement("div");
+    if (tipo) d.className = "t" + tipo;
+    d.textContent = txt;
+    return d;
+  }
+
+  async function lerConsole() {
+    try {
+      if (T < 0) return;
+      const r = await fetch(rotaT("console", "v=" + s.v + "&desde=" + Math.max(s.ate - 1, s.primeira)), { cache: "no-store" });
+      if (r.status === 410) { renovar(s.leu); return; }   // liberado (prazo ou F5): so avisa se ja tinhamos lido algo
+      if (!r.ok) return;
+      s.leu = true;
+      const o = await r.json();
+      if (o.linhas === undefined) return;   // nada mudou
+      const noFim = saida.scrollHeight - saida.scrollTop - saida.clientHeight < 40;
+      // As linhas mais antigas que o Tab5 ja descartou (ou o 'clear') saem daqui.
+      while (saida.firstChild && Number(saida.firstChild.dataset.n) < o.primeira) saida.firstChild.remove();
+      // A partir de 'de', o que veio substitui (a ultima podia ter crescido).
+      while (saida.lastChild && Number(saida.lastChild.dataset.n) >= o.de) saida.lastChild.remove();
+      o.linhas.forEach(([tipo, txt], i) => { const d = linhaEl(tipo, txt); d.dataset.n = o.de + i; saida.appendChild(d); });
+      Object.assign(s, { v: o.mais ? -1 : o.v, ate: o.de + o.linhas.length, primeira: o.primeira, ocupado: o.ocupado, lendo: o.lendo, oculto: o.oculto, mudouEm: Date.now() });
+      q(".prompt").textContent = o.prompt;
+      entrada.type = o.oculto ? "password" : "text";
+      pararBt.classList.toggle("oculto", !o.ocupado);
+      if (noFim) saida.scrollTop = saida.scrollHeight;
+      if (o.mais) lerConsole();
+    } catch (e) { /* a proxima volta tenta de novo */ }
+  }
+
+  async function enviar(linha) {
+    if (!s.oculto && linha && s.hist[0] !== linha) s.hist.unshift(linha);
+    if (s.hist.length > 50) s.hist.pop();
+    s.histK = -1;
+    s.mudouEm = Date.now();   // a resposta vem a seguir: o ritmo rapido
+    // 'ssh servidor' abre a sessao: leva o usuario para a aba SSH (que so escuta o Tab5 enquanto aparece).
+    const ssh = /^\s*ssh\s+(?!fechar\b)\S/.test(linha) && porTipo("ssh");
+    if (ssh) J.focar(ssh.id);
+    try {
+      if (T < 0) return;
+      const resp = await fetch(rotaT("enviar"), POST(linha));
+      if (resp.status === 410) { renovar(true); return; }
+      const r = await resp.json();
+      if (!r.ok) saida.appendChild(linhaEl(2, "(" + (r.msg || "não foi") + ")"));
+    } catch (e) {}
+    lerConsole();
+  }
+  const parar = () => T < 0 ? 0 : fetch(rotaT("parar"), POST()).then(lerConsole, () => {});
+  const limpar = () => T < 0 ? 0 : fetch(rotaT("limpar"), POST()).then(lerConsole, () => {});
+
+  entrada.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); const l = entrada.value; entrada.value = ""; enviar(l); }
+    else if (e.key === "ArrowUp" && !s.oculto) {
+      e.preventDefault();
+      if (s.histK < s.hist.length - 1) { if (s.histK < 0) s.rascunho = entrada.value; entrada.value = s.hist[++s.histK]; }
+    } else if (e.key === "ArrowDown" && !s.oculto) {
+      e.preventDefault();
+      if (s.histK >= 0) { --s.histK; entrada.value = s.histK < 0 ? s.rascunho : s.hist[s.histK]; }
+    } else if (e.ctrlKey && (e.key === "c" || e.key === "C") && !entrada.value.slice(entrada.selectionStart, entrada.selectionEnd)) {
+      e.preventDefault(); entrada.value = ""; parar();
+    } else if (e.ctrlKey && (e.key === "l" || e.key === "L")) { e.preventDefault(); limpar(); }
+  });
+  saida.addEventListener("mouseup", () => { if (!getSelection().toString()) entrada.focus(); });
+  pararBt.onclick = parar;
+  limparBt.onclick = limpar;
+
+  // Uma linha do proprio terminal na saida (a aba SSH avisa aqui quando a sessao termina).
+  aba.aviso = (txt) => saida.appendChild(linhaEl(2, txt));
+
+  // O RITMO: 300 ms enquanto um comando roda ou a saida acabou de mudar (ela aparece
+  // andando); parado ha 3 s, 1 s. Com a aba escondida nao pergunta nada: cada pergunta
+  // e um pedido ao Tab5.
+  function volta() {
+    lerConsole();
+    const ativo = s.ocupado || s.lendo || Date.now() - s.mudouEm < 3000;
+    s.timer = setTimeout(volta, ativo ? 300 : 1000);
+  }
+  aba.atualizar = () => {
+    clearTimeout(s.timer);
+    if (!aba.ativa() || T < 0) return;
+    volta();
+    if (!s.focou) { s.focou = true; entrada.focus(); }
+  };
+  aba.encerrar = () => clearTimeout(s.timer);
+  if (T < 0) mostrarSemVaga(true);   // a pagina abriu e nao havia vaga
+}
+
+// ==================================================================================
+// O SSH - a sessao compartilhada, pela WebSocket. Livre: um campo para abrir a
+// conexao (o mesmo que digitar 'ssh usuario@servidor' no console). De pe: o
+// terminal remoto. Ao terminar, a razao vai para o console, como na tela do Tab5.
+// ==================================================================================
+function montarSsh(aba) {
+  const el = aba.el, q = (c) => el.querySelector(c);
+  el.className = "aba ssh";
+  el.innerHTML =
+    '<div class="estado"><span class="ponto"></span><span class="txt"></span>' +
+    '<button class="botao mini oculto" data-a="limpar" title="Limpa a tela">Limpar</button>' +
+    '<button class="botao mini perigo oculto" data-a="fim" title="ssh fechar">Encerrar SSH</button></div>' +
+    '<div class="nota" hidden>sessão SSH compartilhada com as outras janelas</div>' +
+    '<div class="livre"><div class="vazio">Nenhuma sessão SSH aberta.</div>' +
+    '<form><input class="campo" name="alvo" placeholder="usuario@servidor" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="usuario@servidor">' +
+    '<button class="botao primario">Conectar</button></form><div class="erro"></div></div>' +
+    '<div class="sessao oculto"><div class="term"></div><div class="teclas"></div></div>' +
+    '<div class="fundo conf"><div class="caixa"><h2>Servidor novo</h2>' +
+    '<p>É a primeira conexão com <b class="kHost"></b>. Confira se a impressão digital é a do servidor (nele: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>).</p>' +
+    '<code class="impressao"></code><div class="botoes"><button class="botao kNao">Recusar</button><button class="botao primario kSim">Aceitar e guardar</button></div></div></div>' +
+    '<div class="fundo senha"><div class="caixa"><h2>Senha</h2><p class="sQuem"></p>' +
+    '<input class="campo sTxt" type="password" autocomplete="current-password" aria-label="senha"><div class="erro sErro"></div>' +
+    '<div class="botoes"><button class="botao sCancelar">Cancelar</button><button class="botao primario sIr">Entrar</button></div></div></div>';
+  // ws/espera/tReconexao/tFechar/fechadoEscondido: a conexao; sess: o ultimo estado do Tab5
+  const s = Object.assign(aba.s, { ws: null, sess: { estado: 0, c: 0, l: 0 }, espera: 500, ctrl: false, alt: false,
+                                   term: null, fit: null, tReconexao: 0, tFechar: 0, fechadoEscondido: false, morta: false });
+  const ativa = (e) => e >= ES.CONECTANDO && e <= ES.ABERTA;
+  const vendo = () => ativa(s.sess.estado);
+  const aberta = () => s.ws && s.ws.readyState === 1;
+  const mandar = (o) => { if (aberta()) s.ws.send(typeof o === "string" ? o : JSON.stringify(o)); };
+  const caixa = (c, sim) => q(c).classList.toggle("aberto", sim);
+
+  // O xterm so abre quando a aba aparece pela primeira vez (escondida, nao tem tamanho para medir).
+  function garantirTerm() {
+    if (s.term) return;
+    s.term = new Terminal({ cursorBlink: true, fontSize: 14, scrollback: 2000, fontFamily: getComputedStyle(el).getPropertyValue("--mono"),
+                            theme: { background: "#080C18", cursor: "#5B8CFF" } });
+    s.fit = new FitAddon.FitAddon();
+    s.term.loadAddon(s.fit);
+    s.term.open(q(".term"));
+    s.term.onData(teclar);
+    s.term.onBinary((d) => { if (aberta()) s.ws.send(Uint8Array.from(d, (c) => c.charCodeAt(0) & 255)); });
+  }
+
+  // O TAMANHO E DE QUEM DIGITOU POR ULTIMO (como no tmux).
+  function reclamar() {
+    const d = s.fit.proposeDimensions();
+    if (d && d.cols && d.rows && (d.cols !== s.sess.c || d.rows !== s.sess.l)) mandar({ t: "tamanho", c: d.cols, l: d.rows });
+  }
+
+  function teclar(d) {
+    if (s.sess.estado !== ES.ABERTA) return;
+    if (s.ctrl && d.length === 1) { const c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c < 96) d = String.fromCharCode(c - 64); }
+    if (s.alt) d = "\x1b" + d;
+    if (s.ctrl || s.alt) { s.ctrl = s.alt = false; pintarModificadores(); }
+    reclamar();
+    if (aberta()) s.ws.send(enc.encode(d));
+  }
+
+  // A janela mudou de tamanho ou de arranjo: o terminal se ajusta ao novo espaco.
+  const medida = new ResizeObserver(() => {
+    if (s.term && aba.visivel && el.clientWidth && vendo()) { s.fit.fit(); reclamar(); }
+  });
+  medida.observe(el);
+
+  // A fileira de teclas que o teclado do PC (ou do celular) nao tem a mao.
+  const TECLAS = [["Esc", "\x1b"], ["Tab", "\t"], ["Ctrl", "ctrl"], ["Alt", "alt"], ["←", "\x1b[D"], ["↑", "\x1b[A"],
+                  ["↓", "\x1b[B"], ["→", "\x1b[C"], ["|", "|"], ["~", "~"], ["/", "/"], ["-", "-"], ["Home", "\x1b[H"], ["End", "\x1b[F"]];
+  for (const [rot, v] of TECLAS) {
+    const b = document.createElement("button");
+    b.className = "botao mini";
+    b.textContent = rot; b.dataset.v = v;
+    b.onmousedown = (e) => e.preventDefault();   // o foco fica no terminal
+    b.onclick = () => {
+      if (v === "ctrl") { s.ctrl = !s.ctrl; pintarModificadores(); }
+      else if (v === "alt") { s.alt = !s.alt; pintarModificadores(); }
+      else teclar(v);
+      s.term.focus();
+    };
+    q(".teclas").appendChild(b);
+  }
+  function pintarModificadores() {
+    for (const b of q(".teclas").children) {
+      if (b.dataset.v === "ctrl") b.classList.toggle("ativo", s.ctrl);
+      if (b.dataset.v === "alt") b.classList.toggle("ativo", s.alt);
+    }
+  }
+
+  // A TROCA DE TELA segue a sessao: de pe = terminal remoto; livre = o campo de conexao.
+  function trocar(ssh) {
+    q(".livre").classList.toggle("oculto", ssh);
+    q(".sessao").classList.toggle("oculto", !ssh);
+    q("[data-a=fim]").classList.toggle("oculto", !ssh);
+    q("[data-a=limpar]").classList.toggle("oculto", !ssh);
+    if (ssh) { garantirTerm(); s.fit.fit(); s.term.focus(); }
+  }
+
+  function estado(e) {
+    const antes = s.sess.estado;
+    s.sess = e;
+    const quem = e.u && e.h ? e.u + "@" + e.h + (e.p && e.p !== 22 ? ":" + e.p : "") : "";
+    if (ativa(e.estado) !== ativa(antes)) {
+      if (ativa(e.estado)) { garantirTerm(); s.term.reset(); J.focar(aba.id); }
+      trocar(ativa(e.estado));
+    }
+    pintarEstado();
+    caixa(".conf", e.estado === ES.CONFIRMAR);
+    if (e.estado === ES.CONFIRMAR) { q(".kHost").textContent = quem; q(".impressao").textContent = e.impressao; }
+    caixa(".senha", e.estado === ES.SENHA);
+    if (e.estado === ES.SENHA) {
+      q(".sQuem").textContent = quem;
+      q(".sErro").textContent = e.msg || "";
+      if (antes !== ES.SENHA) { q(".sTxt").value = ""; setTimeout(() => q(".sTxt").focus(), 50); }
+    }
+    if (e.estado === ES.ABERTA) {
+      if (e.c && e.l && (s.term.cols !== e.c || s.term.rows !== e.l)) s.term.resize(e.c, e.l);
+      if (antes !== ES.ABERTA) { s.fit.fit(); reclamar(); s.term.focus(); }
+    }
+    // Terminou: a razao fica na saida do console, como fica na tela do Tab5, e a vista volta para ele.
+    if (e.estado === ES.FIM && ativa(antes)) {
+      const c = porTipo("console");
+      if (c) { c.aviso("[ssh " + quem + ": " + (e.msg || "fim") + "]"); J.focar(c.id); }
+    }
+  }
+
+  function pintarEstado() {
+    const e = s.sess, quem = e.u && e.h ? e.u + "@" + e.h : "";
+    if (!aberta()) {
+      q(".ponto").className = "ponto";
+      q(".txt").textContent = "sem conexão com o Tab5 - tentando de novo...";
+      return;
+    }
+    const txt = { [ES.CONECTANDO]: "conectando a " + quem + "...", [ES.CONFIRMAR]: quem + ": servidor novo, confira",
+                  [ES.SENHA]: quem + ": senha", [ES.ABERTA]: quem + " · " + e.c + "×" + e.l }[e.estado];
+    q(".txt").textContent = txt || "sem sessão SSH · a mesma sessão da tela do aparelho";
+    q(".ponto").className = "ponto" + (e.estado === ES.ABERTA || !ativa(e.estado) ? " on" : " meio");
+  }
+
+  function conectar() {
+    if (s.ws && s.ws.readyState <= 1) return;   // ja conectando ou conectada
+    clearTimeout(s.tReconexao);
+    const ws = s.ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/\/?$/, "/") + "ws");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      s.espera = 500;
+      garantirTerm();
+      // Voltou depois de fechar escondida: o Tab5 manda o retrato da tela, entao comeca limpo.
+      if (s.fechadoEscondido) { s.fechadoEscondido = false; s.term.reset(); }
+      const d = s.fit.proposeDimensions() || { cols: 80, rows: 24 };
+      mandar({ t: "ola", c: d.cols, l: d.rows });
+      pintarEstado();
+    };
+    ws.onmessage = (m) => {
+      if (typeof m.data === "string") { const o = JSON.parse(m.data); if (o.t === "estado") estado(o); }
+      else { garantirTerm(); s.term.write(new Uint8Array(m.data)); }
+    };
+    ws.onclose = () => {
+      if (s.morta) return;
+      pintarEstado();
+      if (!aba.ativa()) return;   // escondida nao reconecta: ao voltar, atualizar() conecta
+      s.tReconexao = setTimeout(conectar, s.espera);
+      s.espera = Math.min(s.espera * 2, 8000);
+    };
+  }
+
+  // A aba apareceu: conecta. Escondida por mais de 30 s: fecha a WebSocket (a sessao SSH
+  // continua no Tab5; ninguem assiste pelo PC) para o Tab5 poder dormir. Uma troca rapida
+  // de aba nao fecha nada.
+  aba.atualizar = () => {
+    clearTimeout(s.tFechar);
+    if (!aba.ativa()) {
+      s.tFechar = setTimeout(() => { if (s.ws && s.ws.readyState <= 1) { s.fechadoEscondido = true; s.ws.close(); } }, 30000);
+      return;
+    }
+    garantirTerm();
+    conectar();
+  };
+  // "vivo": enquanto a aba aparece, avisa o Tab5 de 60 em 60 s que ainda tem alguem aqui.
+  aba.vivo = () => { if (aba.ativa()) mandar({ t: "vivo" }); };
+  aba.encerrar = () => {
+    s.morta = true;
+    clearTimeout(s.tReconexao); clearTimeout(s.tFechar);
+    medida.disconnect();
+    if (s.ws) s.ws.close();      // so a conexao desta aba: a sessao continua no Tab5
+    if (s.term) s.term.dispose();
+  };
+
+  q("form").onsubmit = (ev) => {
+    ev.preventDefault();
+    const alvo = q("[name=alvo]").value.trim();
+    q(".livre .erro").textContent = /^\S+$/.test(alvo) ? "" : "Digite usuario@servidor, sem espaços.";
+    if (!/^\S+$/.test(alvo)) return;
+    fetch(rotaT("enviar"), POST("ssh " + alvo)).catch(() => {});   // o estado volta pela WebSocket
+  };
+  q("[data-a=limpar]").onclick = () => s.term.clear();
+  q("[data-a=fim]").onclick = () => { if (confirm("Encerrar a sessão SSH (no Tab5 também)?")) mandar({ t: "fechar" }); };
+  q(".kSim").onclick = () => mandar({ t: "confirmar", sim: true });
+  q(".kNao").onclick = () => mandar({ t: "confirmar", sim: false });
+  q(".sIr").onclick = () => { mandar({ t: "senha", s: q(".sTxt").value }); q(".sTxt").value = ""; caixa(".senha", false); };
+  q(".sTxt").addEventListener("keydown", (e) => { if (e.key === "Enter") q(".sIr").onclick(); });
+  q(".sCancelar").onclick = () => mandar({ t: "fechar" });
+}
+
+// ==================================================================================
+// A PAGINA: visibilidade, barra (menu de abas e arranjos) e a abertura inicial.
+// ==================================================================================
+// Aba do navegador (ou app) escondida: nao pede nada; ao voltar, cada aba retoma.
+// O portal avisa pelos iframes: postMessage({ tab5: "visivel", sim: true|false }).
+const atualizarTodas = () => Object.values(abas).forEach((a) => a.atualizar());
+document.addEventListener("visibilitychange", atualizarTodas);
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || ev.source !== parent) return;
+  if (ev.data && ev.data.tab5 === "visivel") { visivelNoPortal = !!ev.data.sim; atualizarTodas(); avisarAbas(); }
+  else if (ev.data && ev.data.tab5 === "ir_aba") { const id = J.ids()[ev.data.i]; if (id) J.focar(id); }
+});
+setInterval(() => Object.values(abas).forEach((a) => a.vivo && a.vivo()), 60000);
+
+// O menu "+ Nova aba": os tipos; o que ja esta aberto (e e unico) aparece apagado e so foca.
+function abrirMenu(sim) {
+  const m = $("menu");
+  m.hidden = !sim;
+  if (!sim) return;
+  m.replaceChildren();
+  for (const [tipo, t] of Object.entries(TIPOS)) {
+    const aberta = t.unica && porTipo(tipo);
+    const b = document.createElement("button");
+    b.className = "item" + (aberta ? " aberta" : "");
+    b.setAttribute("role", "menuitem");
+    b.textContent = t.titulo;
+    if (aberta) { b.setAttribute("aria-disabled", "true"); b.insertAdjacentHTML("beforeend", '<span class="etiqueta">já aberta</span>'); }
+    b.onclick = () => { abrirMenu(false); criarAba(tipo); };
+    m.appendChild(b);
+  }
+}
+$("novaBt").onclick = () => abrirMenu($("menu").hidden);
+document.addEventListener("click", (e) => { if (!$("novaAba").contains(e.target)) abrirMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenu(false); });
+
+// Os quatro arranjos: o nome do botao (title) e o desenho (o mesmo do portal).
+const ARRANJOS = [
+  ["abas",   "Abas",           '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M2 7V5h6v2"/>'],
+  ["lado",   "Lado a lado",    '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>'],
+  ["grade",  "Grade",          '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14M2 10h16"/>'],
+  ["soltas", "Janelas soltas", '<rect x="2" y="3" width="10" height="8" rx="1.5"/><rect x="8" y="9" width="10" height="8" rx="1.5" style="fill:var(--fundo)"/>'],
+];
+for (const [id, nome, desenho] of ARRANJOS) {
   const b = document.createElement("button");
-  b.textContent = rot; b.dataset.v = v;
-  b.onmousedown = (e) => e.preventDefault();   // o foco fica no terminal
-  b.onclick = () => {
-    if (v === "ctrl") { ctrl = !ctrl; pintarModificadores(); }
-    else if (v === "alt") { alt = !alt; pintarModificadores(); }
-    else teclar(v);
-    term.focus();
-  };
-  $("teclas").appendChild(b);
+  b.className = "botao mini";
+  b.dataset.arranjo = id;
+  b.title = nome;
+  b.setAttribute("aria-label", nome);
+  b.innerHTML = '<svg viewBox="0 0 20 20">' + desenho + "</svg>";
+  b.onclick = () => { J.definirArranjo(id); marcarArranjo(); };
+  $("arranjos").appendChild(b);
 }
-function pintarModificadores() {
-  for (const b of $("teclas").children) {
-    if (b.dataset.v === "ctrl") b.className = ctrl ? "ativa" : "";
-    if (b.dataset.v === "alt") b.className = alt ? "ativa" : "";
-  }
+function marcarArranjo() {
+  for (const b of $("arranjos").children) b.classList.toggle("ativo", b.dataset.arranjo === J.arranjo);
 }
+// Celular: so cabe o arranjo "abas".
+const celular = matchMedia("(max-width:720px)");
+function ajustarCelular() { J.forcarArranjo(celular.matches ? "abas" : null); marcarArranjo(); }
+celular.addEventListener("change", ajustarCelular);
+ajustarCelular();
 
-function abrirCaixa(id, sim) { $(id).classList.toggle("aberto", sim); }
-
-// A TROCA DE TELA segue a sessao: de pe = terminal remoto; terminou = comandos.
-function trocar(ssh) {
-  $("cmd").classList.toggle("oculto", ssh);
-  $("ssh").classList.toggle("oculto", !ssh);
-  $("fecharBt").classList.toggle("oculto", !ssh);
-  if (ssh) { fit.fit(); term.focus(); } else { $("entrada").focus(); lerConsole(); }
-}
-
-function estado(e) {
-  const antes = sess.estado;
-  sess = e;
-  const quem = e.u && e.h ? e.u + "@" + e.h + (e.p && e.p !== 22 ? ":" + e.p : "") : "";
-  if (ativa(e.estado) !== ativa(antes)) {
-    if (ativa(e.estado)) { term.reset(); }
-    trocar(ativa(e.estado));
-  }
-  pintarEstado();
-  abrirCaixa("confirmar", e.estado === ES.CONFIRMAR);
-  if (e.estado === ES.CONFIRMAR) { $("kHost").textContent = quem; $("kImp").textContent = e.impressao; }
-  abrirCaixa("senha", e.estado === ES.SENHA);
-  if (e.estado === ES.SENHA) {
-    $("sQuem").textContent = quem;
-    $("sErro").textContent = e.msg || "";
-    if (antes !== ES.SENHA) { $("sTxt").value = ""; setTimeout(() => $("sTxt").focus(), 50); }
-  }
-  if (e.estado === ES.ABERTA) {
-    if (e.c && e.l && (term.cols !== e.c || term.rows !== e.l)) term.resize(e.c, e.l);
-    if (antes !== ES.ABERTA) { fit.fit(); reclamar(); term.focus(); }
-  }
-  // Terminou: a razao fica na saida dos comandos, como fica na tela do Tab5.
-  if (e.estado === ES.FIM && ativa(antes)) $("saida").appendChild(linhaEl(2, "[ssh " + quem + ": " + (e.msg || "fim") + "]"));
-}
-
-function pintarEstado() {
-  const e = sess, quem = e.u && e.h ? e.u + "@" + e.h : "";
-  if (!ws || ws.readyState !== 1) {
-    $("ponto").className = "ponto";
-    $("estado").textContent = "sem conexão com o Tab5 - tentando de novo...";
-    return;
-  }
-  const txt = { [ES.CONECTANDO]: "conectando a " + quem + "...", [ES.CONFIRMAR]: quem + ": servidor novo, confira",
-                [ES.SENHA]: quem + ": senha", [ES.ABERTA]: quem + " · " + e.c + "×" + e.l }[e.estado];
-  $("estado").textContent = txt || "comandos do Tab5 · a mesma sessão da tela do aparelho";
-  $("ponto").className = "ponto" + (e.estado === ES.ABERTA || !ativa(e.estado) ? " on" : " meio");
-}
-
-function conectar() {
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + location.pathname.replace(/\/?$/, "/") + "ws");
-  ws.binaryType = "arraybuffer";
-  ws.onopen = () => {
-    espera = 500;
-    const d = fit.proposeDimensions() || { cols: 80, rows: 24 };
-    mandar({ t: "ola", c: d.cols, l: d.rows });
-    pintarEstado();
-  };
-  ws.onmessage = (m) => {
-    if (typeof m.data === "string") { const o = JSON.parse(m.data); if (o.t === "estado") estado(o); }
-    else term.write(new Uint8Array(m.data));
-  };
-  ws.onclose = () => {
-    pintarEstado();
-    setTimeout(conectar, espera);
-    espera = Math.min(espera * 2, 8000);
-  };
-}
-
-$("kSim").onclick = () => mandar({ t: "confirmar", sim: true });
-$("kNao").onclick = () => mandar({ t: "confirmar", sim: false });
-$("sIr").onclick = () => { mandar({ t: "senha", s: $("sTxt").value }); $("sTxt").value = ""; abrirCaixa("senha", false); };
-$("sTxt").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sIr").onclick(); });
-$("sCancelar").onclick = () => mandar({ t: "fechar" });
-$("fecharBt").onclick = () => { if (confirm("Encerrar a sessão SSH (no Tab5 também)?")) mandar({ t: "fechar" }); };
-
-// O RITMO: 300 ms enquanto um comando roda ou a saida acabou de mudar (ela
-// aparece andando); parado ha 3 s, 1 s; com o SSH na frente ou a aba
-// escondida, 2 s. Cada pergunta e um pedido ao Tab5 - parado, nao ha pressa.
-(function volta() {
-  const ativo = con.ocupado || con.lendo || Date.now() - mudou_em < 3000;
-  if (!document.hidden) lerConsole();
-  setTimeout(volta, document.hidden || vendoSsh() ? 2000 : ativo ? 300 : 1000);
+// Ao abrir: o console e o SSH; o console na frente (como era a pagina).
+// A pagina decide o console antes de montar as abas (o titulo ja sai com o numero).
+(async function iniciar() {
+  let guardado = null;
+  try { guardado = sessionStorage.getItem(chaveT); } catch (e) {}
+  if (guardado !== null && Number(guardado) >= 0) T = Number(guardado);        // F5: o mesmo console (410 se ja foi liberado)
+  else if (primeira) T = 0;
+  else T = await pedirConsole();                      // janela extra: console proprio (-1 = sem vaga)
+  guardarT();
+  const consola = criarAba("console");
+  criarAba("ssh");
+  notaSsh();
+  J.focar(consola.id);
 })();
-conectar();
-$("entrada").focus();
+
+// Nao devolvemos o console ao fechar a pagina: o "pagehide" tambem acontece no F5,
+// e ai o console (com a saida dele) se perderia. O Tab5 libera sozinho o console
+// extra que ninguem consulta ha 60 s.
 </script>
 </body>
 </html>

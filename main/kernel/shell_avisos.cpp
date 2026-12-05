@@ -170,13 +170,6 @@ static bool pa_tocar_x(const char* nome)
   return false;
 }
 
-static void mp_tempo(char* out, size_t n, uint32_t ms)
-{
-  const uint32_t s = ms / 1000;
-  if (s >= 3600) { snprintf(out, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60)); }
-  else           { snprintf(out, n, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60)); }
-}
-
 static void desenhar_miniplayer(lgfx::LovyanGFX& d, const area_t& a)
 {
   midia_info_t mi;
@@ -204,8 +197,8 @@ static void desenhar_miniplayer(lgfx::LovyanGFX& d, const area_t& a)
   if (feito > 0) { d.fillRoundRect(g.lin_x, g.lin_y - 3, feito, 6, 3, TEMA_TEXTO); }
   if (dur) { d.fillCircle(g.lin_x + feito, g.lin_y, 9, TEMA_TEXTO); }
   char tp[16], td[16];
-  mp_tempo(tp, sizeof(tp), pos);
-  if (dur) { mp_tempo(td, sizeof(td), dur); } else { snprintf(td, sizeof(td), "--:--"); }
+  tab5_tempo_txt(tp, sizeof(tp), pos);
+  if (dur) { tab5_tempo_txt(td, sizeof(td), dur); } else { snprintf(td, sizeof(td), "--:--"); }
   pa_fonte(d, false, TEMA_LETRA_LEGENDA);
   d.setTextColor(TEMA_TEXTO_2, TEMA_DESTAQUE_SUAVE);
   d.setTextDatum(top_left);
@@ -273,10 +266,12 @@ static bool miniplayer_tocar(const area_t& a, int tx, int ty)
 // As partes de fundo que viram cartao (o tocador com miniplayer fica so nele).
 static int pa_ler_fundos(fundo_info_t* out, const midia_info_t* mi)
 {
-  fundo_info_t todos[FUNDO_MAX];
-  const int n = sistema_fundo_listar(todos, FUNDO_MAX);
+  fundo_info_t todos[FUNDO_LISTA_MAX];
+  const int n = sistema_fundo_listar(todos, FUNDO_LISTA_MAX);
   int k = 0;
-  for (int i = 0; i < n; ++i) {
+  // A faixa tem FUNDO_MAX cartoes e nunca rola: o que passar disso (a midia e
+  // os pedidos na fila somam ate FUNDO_LISTA_MAX) nao tem cartao.
+  for (int i = 0; i < n && k < FUNDO_MAX; ++i) {
     if (mi && mi->ativa && mi->fonte && strcmp(todos[i].nome, mi->fonte) == 0) { continue; }
     out[k++] = todos[i];
   }
@@ -398,8 +393,8 @@ void desenhar_painel_avisos(lgfx::LovyanGFX& d, const area_t& a, bool completo)
     // cartao dela (ou no miniplayer), com o X. Avisos de verdade ficam.
     notif_item_t todos[NOTIF_MAX_FONTES];
     const int n = notif_listar(todos, NOTIF_MAX_FONTES);
-    fundo_info_t f[FUNDO_MAX];
-    const int nf = sistema_fundo_listar(f, FUNDO_MAX);
+    fundo_info_t f[FUNDO_LISTA_MAX];
+    const int nf = sistema_fundo_listar(f, FUNDO_LISTA_MAX);
     s_pa_n = 0;
     for (int i = 0; i < n; ++i) {
       bool de_fundo = false;

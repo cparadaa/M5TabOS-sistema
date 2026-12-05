@@ -1,7 +1,6 @@
 // Comandos do console - TELA: medida de quadros, tela, brilho, piscada, toque, tocar, abrir, ordem, ui.
 // (Partido de console.cpp; a tabela COMANDOS e a ajuda continuam la.)
 
-#include "driver/ledc.h"
 #include "tab5_bmp.hpp"
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
@@ -12,6 +11,7 @@
 #include "internal.hpp"   // sistema_trocar_relogio_painel
 #include "tab5_barramento.hpp"
 #include "tab5_tela.hpp"
+#include "tab5_i2c_interno.hpp"   // tab5_trilho (o gerente do I2C interno)
 #include "console/console_interno.hpp"
 
 // ---------------------------------------------------------------------------
@@ -22,12 +22,76 @@
 // monitor tem a foto dele - um nao apaga a janela do outro.
 static comp_estat_t s_medir_base = {};
 static int64_t      s_medir_desde = 0;
+// Quem sujou e por que (ver tela_medir_motivos): a foto do inicio da janela.
+static comp_origem_t     s_medir_origens[COMP_ORIGENS];
+static int               s_medir_n_origens = 0;
+static sistema_motivos_t s_medir_motivos = {};
 
 static void tela_medir_marcar(void)
 {
   comp_estat(&s_medir_base);
+  s_medir_n_origens = comp_origens(s_medir_origens, COMP_ORIGENS);
+  sistema_motivos(&s_medir_motivos);
   s_medir_desde = esp_timer_get_time();
   printf("%s", tr("medida zerada - use o aparelho (role, abra apps) e rode 'tela'\n"));
+}
+
+// QUEM SUJOU A TELA NA JANELA, e POR QUE a interface desenhou: as areas por
+// etapa do loop (as que mais pintaram primeiro), os pedidos de redesenho, o
+// relogio do app e os avisos de servico por tipo. Uma tela parada que ainda
+// gera quadros aparece aqui com o nome do culpado.
+static void tela_medir_motivos(double seg)
+{
+  comp_origem_t o[COMP_ORIGENS];
+  const int n = comp_origens(o, COMP_ORIGENS);
+  // Tira a foto do inicio (mesma etapa = mesmo ponteiro de nome).
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < s_medir_n_origens; ++j) {
+      if (s_medir_origens[j].etapa == o[i].etapa) {
+        o[i].vezes -= s_medir_origens[j].vezes;
+        o[i].px    -= s_medir_origens[j].px;
+        break;
+      }
+    }
+  }
+  // Ordena pelos pixels, maior primeiro (n e pequeno: insercao basta).
+  for (int i = 1; i < n; ++i) {
+    const comp_origem_t x = o[i];
+    int j = i - 1;
+    while (j >= 0 && o[j].px < x.px) { o[j + 1] = o[j]; --j; }
+    o[j + 1] = x;
+  }
+  printf("%s", tr("  quem sujou (areas por etapa da interface):\n"));
+  bool algum = false;
+  for (int i = 0; i < n; ++i) {
+    if (!o[i].vezes) { continue; }
+    algum = true;
+    printf(tr("    %-40.40s %7lu areas %8.1f MB\n"), o[i].etapa ? o[i].etapa : "?",
+           (unsigned long)o[i].vezes, (double)o[i].px * 2.0 / 1e6);
+  }
+  if (!algum) { printf("%s", tr("    (nada)\n")); }
+
+  sistema_motivos_t m;
+  sistema_motivos(&m);
+  const sistema_motivos_t& b = s_medir_motivos;
+  auto por_s = [&](uint32_t v) { return seg > 0 ? v / seg : 0.0; };
+  printf(tr("  pedidos de redesenho      : parcial %lu (%.1f/s)  completo %lu (%.1f/s)  relogio do app %lu (%.1f/s)\n"),
+         (unsigned long)(m.pedir_dados - b.pedir_dados), por_s(m.pedir_dados - b.pedir_dados),
+         (unsigned long)(m.pedir_completo - b.pedir_completo), por_s(m.pedir_completo - b.pedir_completo),
+         (unsigned long)(m.relogio - b.relogio), por_s(m.relogio - b.relogio));
+  // Os nomes na ordem dos bits AVISO_* do app.h.
+  static const char* const AVISO_NOME[SISTEMA_MOTIVOS_AVISOS] = {
+    "mesh_msg", "mesh_envio", "mesh_nos", "gps", "trilha", "trabalho", "espnow",
+    "volumes", "arquivos", "web", "ssh", "video", "memoria" };
+  printf("%s", tr("  avisos de servico (voltas):"));
+  bool aviso = false;
+  for (int i = 0; i < SISTEMA_MOTIVOS_AVISOS; ++i) {
+    const uint32_t v = m.avisos[i] - b.avisos[i];
+    if (!v) { continue; }
+    aviso = true;
+    printf(" %s %lu (%.1f/s)", AVISO_NOME[i], (unsigned long)v, por_s(v));
+  }
+  printf("%s\n", aviso ? "" : tr(" nenhum"));
 }
 
 static void tela_medir_mostrar(void)
@@ -103,6 +167,7 @@ static void tela_medir_mostrar(void)
     printf(" %s:%lu", FAIXA[f], (unsigned long)(a.voltas[f] - b.voltas[f]));
   }
   printf("\n");
+  tela_medir_motivos(seg);
 }
 
 // ---------------------------------------------------------------------------
@@ -333,8 +398,7 @@ void c_brilho(int argc, char** argv)
   if (b > 255) { b = 255; }
   if (argc >= 3) {
     const uint32_t hz = (uint32_t)atoi(argv[2]);
-    // Canal 7 do M5GFX no Tab5 -> timer (7 >> 1) & 3 = 3, modo lento.
-    const esp_err_t e = ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_3, hz);
+    const esp_err_t e = tab5_tela_pwm_hz(hz);
     printf(tr("PWM do backlight: %lu Hz (%s)\n"), (unsigned long)hz, esp_err_to_name(e));
   }
   M5.Display.setBrightness((uint8_t)b);
@@ -358,16 +422,14 @@ void c_piscada(int argc, char** argv)
     printf(tr("piscada: %lums - reaplicando o perfil inteiro (trilhos + brilho + pm)\n"), t);
     sistema_reaplicar_perfil();
   } else if (eh(o, "pm")) {
-    esp_pm_config_t c = { };
-    esp_pm_get_configuration(&c);
-    printf(tr("piscada: %lums - esp_pm_configure(%d..%d MHz) de novo\n"), t, c.min_freq_mhz, c.max_freq_mhz);
-    esp_pm_configure(&c);
+    printf(tr("piscada: %lums - esp_pm_configure de novo (pela ui)\n"), t);
+    if (!sistema_reaplicar_pm()) { printf("%s", tr("RECUSADO - ver o log de 'power' (sono leve ligado?)\n")); }
   } else if (eh(o, "grove")) {
     printf(tr("piscada: %lums - 5V do Grove OFF, 1s, ON (o C6L reinicia)\n"), t);
-    M5.Power.setExtOutput(false, m5::ext_PA);
+    tab5_trilho(TAB5_TRILHO_GROVE, false);
     vTaskDelay(pdMS_TO_TICKS(1000));
     printf(tr("piscada: %lums - 5V do Grove ON agora\n"), (unsigned long)(esp_timer_get_time() / 1000));
-    M5.Power.setExtOutput(true, m5::ext_PA);
+    tab5_trilho(TAB5_TRILHO_GROVE, true);
   } else if (eh(o, "quadro")) {
     printf(tr("piscada: %lums - redesenho completo pelo compositor\n"), t);
     tela_virtual_invalidar_tudo();

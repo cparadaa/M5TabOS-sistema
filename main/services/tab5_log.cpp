@@ -3,6 +3,7 @@
 #include "tab5_sd.hpp"
 #include "tab5_hora.hpp"   // tab5_hora_nome_do_dia
 #include "tab5_heap_psram.hpp"   // reinicios limpos da checagem do boot
+#include "tab5_caixa_preta.hpp"   // diagnostico do ADR-004: ultimo passo antes do travamento
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -23,6 +24,17 @@
 #include <atomic>
 
 static const char* TAG = "log";
+
+// UMA PARTE DO DIA NAO PASSA DE 1 MB. Num dia agitado o log chegou a 11 MB,
+// pesado demais para abrir no computador. A parte 1 mantem o nome de sempre
+// (log_AAAA-MM-DD.txt); as seguintes sao log_AAAA-MM-DD_2.txt, _3, ...
+#define LOG_PARTE_MAX  (1024 * 1024)
+
+// Os logs com mais de LOG_GUARDAR_DIAS dias sao apagados (so os de nome
+// log_AAAA-MM-DD[_N].txt, e so com a hora certa). No maximo LOG_APAGAR_POR_VEZ
+// por descarga: o que sobrar fica para a proxima, sem prender a tarefa "cartao".
+#define LOG_GUARDAR_DIAS    14
+#define LOG_APAGAR_POR_VEZ  50
 
 // 12KB - poucas dezenas de linhas de log num sistema com varios servicos
 // falando ao mesmo tempo (GPS, Mesh, camera, interface) cabem tranquilas
@@ -64,8 +76,17 @@ static SemaphoreHandle_t    s_escrita  = nullptr;
 static uint32_t s_linhas_pendentes = 0;   // enfileiradas, ainda nao gravadas
 static uint32_t s_linhas_gravadas  = 0;   // confirmadas no cartao
 static uint32_t s_linhas_perdidas  = 0;   // buffer cheio, linha descartada
-static char     s_arquivo_atual[24] = "";
+static char     s_arquivo_atual[32] = "";
 static bool     s_boot_marcado     = false;
+
+// A PARTE ATUAL, em RAM (so a tarefa "cartao" mexe): de que dia e (prefixo
+// "log_AAAA-MM-DD"), qual parte, quantos bytes ja tem, e se ja descobrimos
+// no cartao onde o dia parou (primeira descarga do boot e a cada virada de dia).
+static char     s_dia[16]          = "";
+static int      s_parte_n          = 1;
+static long     s_parte_bytes      = 0;
+static bool     s_parte_descoberta = false;
+static bool     s_limpo_hoje       = false;   // a limpeza dos velhos deste dia ja rodou
 
 void tab5_log_estado(size_t* bytes_pendentes, uint32_t* linhas_gravadas,
                       uint32_t* linhas_perdidas, char* arquivo, size_t arquivo_tam)
@@ -152,11 +173,116 @@ static int log_vprintf(const char* fmt, va_list args)
   return ret;
 }
 
-// Dia LOCAL no nome, como energia e monitor (tab5_hora_nome_do_dia); as linhas
-// e a marca de boot continuam em UTC.
-static void nome_arquivo_hoje(char* out, size_t tam)
+// Prefixo do dia, "log_AAAA-MM-DD": dia LOCAL no nome, como energia e monitor
+// (tab5_hora_nome_do_dia); as linhas e a marca de boot continuam em UTC.
+static void prefixo_de_hoje(char* out, size_t tam)
 {
-  tab5_hora_nome_do_dia((uint32_t)time(nullptr), "log_", ".txt", out, tam);
+  tab5_hora_nome_do_dia((uint32_t)time(nullptr), "log_", "", out, tam);
+}
+
+// Nome da parte N do dia: a 1 sem sufixo (compativel), as outras com "_N".
+static void nome_da_parte(const char* dia, int n, char* out, size_t tam)
+{
+  if (n <= 1) { snprintf(out, tam, "%s.txt", dia); }
+  else        { snprintf(out, tam, "%s_%d.txt", dia, n); }
+}
+
+// Descobre no cartao onde o dia parou: a ultima parte que existe e o tamanho
+// dela. Nao existe nada ainda = parte 1, vazia.
+static void descobrir_parte(void)
+{
+  char nome[32];
+  int n = 1;
+  while (n < 999) {
+    nome_da_parte(s_dia, n + 1, nome, sizeof(nome));
+    if (tab5_sd_tamanho_de(TAB5_SD_LOGS, nome) < 0) { break; }
+    ++n;
+  }
+  nome_da_parte(s_dia, n, nome, sizeof(nome));
+  const long t = tab5_sd_tamanho_de(TAB5_SD_LOGS, nome);
+  s_parte_n = n;
+  s_parte_bytes = t > 0 ? t : 0;
+  s_parte_descoberta = true;
+}
+
+// Acrescenta um bloco na parte atual. Se ele faria a parte passar de
+// LOG_PARTE_MAX, abre a proxima antes, com uma linha dizendo de onde continua.
+// 'pode_medir' = false (cartao emprestado ao PC, o lote vai para o diario na
+// flash): nao da para medir o arquivo, entao fica na parte atual sem trocar.
+static bool gravar_na_parte(const void* dados, size_t n, bool pode_medir)
+{
+  char nome[32];
+  if (pode_medir && s_parte_bytes > 0 && s_parte_bytes + (long)n > LOG_PARTE_MAX) {
+    char anterior[32], aviso[96];
+    nome_da_parte(s_dia, s_parte_n, anterior, sizeof(anterior));
+    nome_da_parte(s_dia, s_parte_n + 1, nome, sizeof(nome));
+    const int k = snprintf(aviso, sizeof(aviso), "=== continua da parte %d (%s) ===\n", s_parte_n, anterior);
+    if (!tab5_sd_acrescentar(TAB5_SD_LOGS, nome, aviso, (size_t)k)) { return false; }
+    ++s_parte_n;
+    s_parte_bytes = k;
+  }
+  nome_da_parte(s_dia, s_parte_n, nome, sizeof(nome));
+  if (!tab5_sd_acrescentar(TAB5_SD_LOGS, nome, dados, n)) { return false; }
+  s_parte_bytes += (long)n;
+  return true;
+}
+
+// ---- LIMPEZA DOS LOGS VELHOS -------------------------------------------------
+// O nome casa EXATAMENTE com log_AAAA-MM-DD.txt ou log_AAAA-MM-DD_N.txt? Qualquer
+// outro arquivo da pasta (de quem a abriu no computador, por exemplo) nao e tocado.
+static bool nome_de_log(const char* nome)
+{
+  if (strncmp(nome, "log_", 4) != 0) { return false; }
+  for (int i = 0; i < 10; ++i) {
+    const char c = nome[4 + i];
+    const bool traco = (i == 4 || i == 7);
+    if (traco ? (c != '-') : (c < '0' || c > '9')) { return false; }
+  }
+  const char* r = nome + 14;
+  if (*r == '_') {
+    ++r;
+    if (*r < '0' || *r > '9') { return false; }
+    while (*r >= '0' && *r <= '9') { ++r; }
+  }
+  return strcmp(r, ".txt") == 0;
+}
+
+struct velhos_t {
+  char corte[16];                                 // "log_AAAA-MM-DD" do limite: mais velho que isto vai embora
+  int  n;                                         // nomes juntados
+  bool tem_mais;                                  // passou do limite por vez
+  char nomes[LOG_APAGAR_POR_VEZ][32];
+};
+EXT_RAM_BSS_ATTR static velhos_t s_velhos;   // na PSRAM: 1,6 KB fora da pilha da tarefa "cartao"
+
+// Chamado por tab5_sd_listar: SO junta o nome (nao pode usar outra porta do cartao).
+static void juntar_velho(const char* nome, void* ctx)
+{
+  velhos_t* v = (velhos_t*)ctx;
+  // AAAA-MM-DD em ordem de texto = em ordem de data.
+  if (!nome_de_log(nome) || strncmp(nome, v->corte, 14) >= 0) { return; }
+  if (v->n >= LOG_APAGAR_POR_VEZ) { v->tem_mais = true; return; }
+  snprintf(v->nomes[v->n++], sizeof(v->nomes[0]), "%s", nome);
+}
+
+// Apaga os logs com mais de LOG_GUARDAR_DIAS dias. Uma vez por boot e a cada
+// virada de dia, e SO com a hora certa (sem ela nao se sabe o que e velho).
+// Chamada pela descarga, ja na tarefa "cartao" - nunca na interface.
+static void limpar_velhos(void)
+{
+  if (s_limpo_hoje || !tab5_hora_valida((uint32_t)time(nullptr))) { return; }
+  tab5_hora_nome_do_dia((uint32_t)time(nullptr) - LOG_GUARDAR_DIAS * 86400u, "log_", "", s_velhos.corte, sizeof(s_velhos.corte));
+  s_velhos.n = 0;
+  s_velhos.tem_mais = false;
+  if (tab5_sd_listar(TAB5_SD_LOGS, juntar_velho, &s_velhos) < 0) { return; }   // sem cartao: tenta na proxima
+
+  int apagados = 0;
+  for (int i = 0; i < s_velhos.n; ++i) {
+    if (tab5_sd_apagar(TAB5_SD_LOGS, s_velhos.nomes[i])) { ++apagados; }
+  }
+  ESP_LOGI(TAG, "limpeza: %d log(s) com mais de %d dias apagado(s)%s", apagados, LOG_GUARDAR_DIAS,
+           s_velhos.tem_mais ? " (tem mais, continua na proxima descarga)" : "");
+  if (!s_velhos.tem_mais) { s_limpo_hoje = true; }
 }
 
 // Esvazia o que estiver no buffer para o arquivo de HOJE. Chamada so pela
@@ -177,8 +303,20 @@ static void descarregar(void)
   const bool montou = tab5_sd_montar();
   if (!montou && !tab5_sd_emprestado()) { return; }
 
-  char nome[24];
-  nome_arquivo_hoje(nome, sizeof(nome));
+  // QUAL PARTE DO DIA. Dia novo (ou primeiro uso do boot): recomeca a conta e
+  // descobre no cartao onde o dia parou. Emprestado ao PC nao da para medir:
+  // continua na parte atual (a descoberta fica para a proxima descarga).
+  char dia[sizeof(s_dia)];
+  prefixo_de_hoje(dia, sizeof(dia));
+  if (strcmp(dia, s_dia) != 0) {
+    snprintf(s_dia, sizeof(s_dia), "%s", dia);
+    s_parte_n = 1;
+    s_parte_bytes = 0;
+    s_parte_descoberta = false;
+    s_limpo_hoje = false;
+  }
+  const bool pode_medir = montou && !tab5_sd_emprestado();
+  if (!s_parte_descoberta && pode_medir) { descobrir_parte(); }
 
   // MARCA DE BOOT, uma vez por sessao - o mesmo raciocinio do "BOOT" em
   // registro.cpp/energia.csv: como varios boots do mesmo dia caem no MESMO
@@ -194,7 +332,7 @@ static void descarregar(void)
     const int n = snprintf(marca, sizeof(marca), "=== boot %04d-%02d-%02dT%02d:%02d:%02dZ, uptime %llums ===\n",
                            t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec,
                            (unsigned long long)(esp_timer_get_time() / 1000));
-    if (tab5_sd_acrescentar(TAB5_SD_LOGS, nome, marca, (size_t)n)) { s_boot_marcado = true; }
+    if (gravar_na_parte(marca, (size_t)n, pode_medir)) { s_boot_marcado = true; }
   }
 
   // Drena em blocos, sem alocar por linha, num bloco estatico do tamanho do
@@ -203,13 +341,16 @@ static void descarregar(void)
   size_t total = 0;
   size_t n;
   while ((n = xStreamBufferReceive(s_buf, bloco, sizeof(bloco), 0)) > 0) {
-    if (!tab5_sd_acrescentar(TAB5_SD_LOGS, nome, bloco, n)) { s_linhas_perdidas++; break; }
+    if (!gravar_na_parte(bloco, n, pode_medir)) { s_linhas_perdidas++; break; }
     total += n;
   }
+
+  // Limpeza dos velhos: aproveita o cartao ja montado (so com ele de verdade).
+  if (pode_medir) { limpar_velhos(); }
   if (montou) { tab5_sd_desmontar(); }
 
   if (total > 0) {
-    snprintf(s_arquivo_atual, sizeof(s_arquivo_atual), "%s", nome);
+    nome_da_parte(s_dia, s_parte_n, s_arquivo_atual, sizeof(s_arquivo_atual));
     s_linhas_gravadas  += s_linhas_pendentes;
     s_linhas_pendentes  = 0;
   }
@@ -268,8 +409,8 @@ void tab5_log_iniciar(void)
   // log_na_carona). O bloco de dreno de 12KB e 'static' na PSRAM, fora da pilha.
   tab5_sd_carona(log_na_carona);
 
-  ESP_LOGI(TAG, "captura no ar: buffer %dKB, descarga a cada %lus, /sdcard/apps/Sistema/logs/log_AAAA-MM-DD.txt",
-           LOG_BUF_TAM / 1024, (unsigned long)(LOG_FLUSH_MS / 1000));
+  ESP_LOGI(TAG, "captura no ar: buffer %dKB, descarga a cada %lus, /sdcard/apps/Sistema/logs/log_AAAA-MM-DD.txt (partes de %d KB: _2, _3...; guarda %d dias)",
+           LOG_BUF_TAM / 1024, (unsigned long)(LOG_FLUSH_MS / 1000), LOG_PARTE_MAX / 1024, LOG_GUARDAR_DIAS);
 
   // POR QUE O APARELHO REINICIOU. Um travamento perde as linhas que ainda
   // estavam no buffer (ate 60 s de log informativo) - sem esta linha, um
@@ -298,6 +439,8 @@ void tab5_log_iniciar(void)
   } else {
     ESP_LOGI(TAG, "boot: o ultimo reinicio foi %s (codigo %d, chip %d)", motivo, (int)r, cru);
   }
+  // Caixa-preta do ADR-004 (watchdog ao tirar o cabo, 03/12): o ultimo passo de cada ponto.
+  tab5_caixa_preta_boot();
   if (const uint32_t n = tab5_heap_psram_reinicios()) {
     ESP_LOGW(TAG, "boot: heap da PSRAM estragado antes do M5.begin - %lu reinicio(s) limpo(s) seguido(s)",
              (unsigned long)n);

@@ -149,11 +149,20 @@ typedef enum {
   // vindo do PROPRIO destinatario. Numero novo no FIM do enum: o envios.txt
   // guarda o valor, e os antigos continuam significando o mesmo.
   MESH_OUVIDO,
+  // DIFUSAO (CANAL) SEM ECO AINDA. O radio desistiu de retransmitir (Routing
+  // erro 5, MAX_RETRANSMIT) porque nenhum vizinho repetiu o pacote a tempo.
+  // Nao e falha: so ninguem ecoou ate agora, e um ACK implicito pode chegar
+  // depois e virar ENTREGUE. Por isso nao e terminal. Numero novo no FIM.
+  MESH_SEM_ECO,
 } mesh_envio_t;
 
 // Codigo nosso, fora da faixa do Routing.Error do Meshtastic: o radio recusou
 // pôr o pacote na queue (QueueStatus com res != 0).
 #define MESH_ERRO_FILA 200
+
+// Codigo nosso: a mensagem ficou na fila do Tab5 sem via para sair (rádio sem
+// aperto de mao, sem internet...) ate o prazo, ou o servico parou antes.
+#define MESH_ERRO_SEM_VIA 201
 
 // Nome do motivo, para a tela. Devolve "?" para codigo que nao conhecemos - a
 // lista do Meshtastic cresce a cada versao e inventar nome seria pior.
@@ -410,6 +419,14 @@ typedef struct {
   char     sub[MESH_NOME_LONGO];
   int      nao_lidas;
   uint32_t ultima_em;
+  // A PREVIA DA ULTIMA MENSAGEM, para a coluna de conversas mostrar o comeco
+  // dela sem ler o cartao a cada desenho. Preenchida quando a mensagem chega
+  // ou sai (guardar_msg) e, para conversa que veio do cartao, na carga
+  // (tab5_mesh_carregar_do_cartao). ultima_texto vazio = ainda nao conhecida.
+  // O texto vem numa linha so (quebras viram espaco) e cortado em 47 bytes;
+  // ultima_em (acima) e a hora dela e ultima_de, quem escreveu.
+  uint32_t ultima_de;
+  char     ultima_texto[48];
   bool     usada;
 } mesh_conversa_t;
 
@@ -470,6 +487,15 @@ bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto);
 // sobrevive ao reinicio. Nao saber e um estado legitimo: melhor nao desenhar
 // marca nenhuma do que desenhar uma errada.
 uint8_t tab5_mesh_estado_envio(uint32_t id, uint8_t* erro);
+
+// Um envio da tabela, para o console ('mesh envios'). saiu = false: ainda na
+// fila do Tab5; true: entregue ao enlace. idade_ms conta da entrada na fila ou,
+// se ja saiu, de quando saiu.
+typedef struct { uint32_t id, para, idade_ms; uint8_t estado, erro; bool saiu; } mesh_envio_info_t;
+
+// Copia as vagas ocupadas (mais recentes primeiro); devolve quantas. Confere
+// os prazos antes. 'max' deve ser 32 (tamanho da tabela) para ver tudo.
+int tab5_mesh_envios_copiar(mesh_envio_info_t* saida, int max);
 
 // Muda a cada vez que algum estado de envio muda. A tela compara com o valor
 // que ela viu por ultimo e so repinta quando ha novidade - sem isso o ACK

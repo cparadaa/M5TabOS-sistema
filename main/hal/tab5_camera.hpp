@@ -30,7 +30,7 @@
 // exemplo oficial da Espressif usa para ESTA placa
 // (esp-bsp/examples/display_camera_video) - so trocamos LVGL por M5GFX e
 // callback assincrono por tarefa_app_t (o molde que este projeto ja usa para
-// todo servico de fundo, ver kernel/tarefa_app.h).
+// todo servico de fundo, ver hal/tarefa_app.h).
 #pragma once
 
 #include <stddef.h>

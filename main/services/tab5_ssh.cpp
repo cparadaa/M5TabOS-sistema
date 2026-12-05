@@ -12,6 +12,7 @@
 #include "lwip/sockets.h"
 #include "libssh2.h"
 #include "tab5_rede.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_por
 #include "tab5_sd.hpp"
 #include <atomic>
 #include "freertos/semphr.h"
@@ -428,6 +429,11 @@ static bool esperar_resposta(bool senha)
   return false;
 }
 
+// SESSAO PARADA NAO FICA ABERTA: sem um byte indo ou vindo por tanto tempo, o
+// laco encerra a sessao pelo caminho normal (o "fim:" abaixo libera tudo).
+// Roda na propria tarefa da sessao: a interface nao espera por isso.
+static const int64_t SESSAO_OCIOSA_US = 15LL * 60 * 1000 * 1000;
+
 static void corpo_sessao(void*)
 {
   char usuario[32], host[64], erro[96] = "";
@@ -445,6 +451,7 @@ static void corpo_sessao(void*)
   LIBSSH2_CHANNEL* ch = nullptr;
   ctx_t* c = nullptr;
   char* buf = nullptr;
+  int64_t ultimo_trafego_us = 0;   // ociosidade da sessao (aqui em cima: os goto fim pulam o laco)
   int sock = -1;
   uint32_t ms = 0;
   if (!garantir_libssh2()) { snprintf(erro, sizeof(erro), "o libssh2 nao iniciou"); goto fim; }
@@ -535,6 +542,7 @@ static void corpo_sessao(void*)
   // O LACO: sem bloquear - o que chega vai a tela e aos assinantes; o que
   // foi digitado (a fila) vai ao servidor; o tamanho pedido vira o do PTY.
   libssh2_session_set_blocking(ses, 0);
+  ultimo_trafego_us = esp_timer_get_time();
   while (!s_sair.load()) {
     bool fez = false;
     trava_s();
@@ -558,6 +566,7 @@ static void corpo_sessao(void*)
     const size_t nt = xStreamBufferReceive(s_entrada, buf, 512, 0);
     if (nt > 0) {
       if (!escrever_tudo(ses, ch, sock, buf, nt)) { snprintf(erro, sizeof(erro), "a conexao caiu"); break; }
+      ultimo_trafego_us = esp_timer_get_time();
       fez = true;
     }
     for (int k = 0; k < 2; ++k) {
@@ -569,12 +578,17 @@ static void corpo_sessao(void*)
         solta_s();
         sistema_avisar(AVISO_SSH);
         avisar_assinantes(buf, (size_t)n);
+        ultimo_trafego_us = esp_timer_get_time();
         fez = true;
       } else if (n < 0 && n != LIBSSH2_ERROR_EAGAIN) {
         snprintf(erro, sizeof(erro), "a conexao caiu");
       }
     }
     if (erro[0] || libssh2_channel_eof(ch)) { break; }
+    if (esp_timer_get_time() - ultimo_trafego_us > SESSAO_OCIOSA_US) {
+      snprintf(erro, sizeof(erro), "sessao fechada: 15 min sem trafego");
+      break;
+    }
     if (!fez) { esperar_socket(ses, sock, 20); }
   }
   if (!erro[0]) { snprintf(erro, sizeof(erro), s_sair.load() ? "sessao encerrada" : "o servidor fechou a sessao"); }
@@ -742,12 +756,7 @@ size_t tab5_ssh_sessao_retrato(char* out, size_t max)
       if (cel.chars[0] == 0 || cel.chars[0] == (uint32_t)-1) { if (cel.chars[0] == 0) { por(" ", 1); } continue; }
       for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && cel.chars[i]; ++i) {
         char u[4];
-        const uint32_t cp = cel.chars[i];
-        int nu;
-        if (cp < 0x80)         { u[0] = (char)cp; nu = 1; }
-        else if (cp < 0x800)   { u[0] = (char)(0xC0 | (cp >> 6)); u[1] = (char)(0x80 | (cp & 0x3F)); nu = 2; }
-        else if (cp < 0x10000) { u[0] = (char)(0xE0 | (cp >> 12)); u[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); u[2] = (char)(0x80 | (cp & 0x3F)); nu = 3; }
-        else { u[0] = (char)(0xF0 | (cp >> 18)); u[1] = (char)(0x80 | ((cp >> 12) & 0x3F)); u[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); u[3] = (char)(0x80 | (cp & 0x3F)); nu = 4; }
+        const int nu = tab5_utf8_por(cel.chars[i], u);
         por(u, (size_t)nu);
       }
       if (cel.width == 2) { ++col; }

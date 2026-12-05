@@ -2,16 +2,15 @@
 #include "tab5_mutex.hpp"
 #include "tab5_donos.hpp"
 #include "pool_tarefas.h"
-#include "parada.hpp"      // parada cooperativa da tarefa (kernel)
+#include "parada.hpp"      // parada cooperativa da tarefa
 #include "tab5_grove.hpp"
-#include "recursos.h"      // sistema_recurso: segura o sono leve enquanto a UART recebe
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_tempo.hpp"   // tab5_agora_ms
 #include <string.h>
 
 static const char* TAG = "gps";
@@ -20,9 +19,7 @@ static const char* TAG = "gps";
 // MOVIDA de app_azimutal.cpp - o modulo e o mesmo, so quem liga
 // a UART mudou de "o app, ao abrir" para "o servico, quando o Grove tem um
 // GPS de verdade".
-static const uart_port_t GPS_UART   = UART_NUM_1;
-static const int         GPS_RX_PIN = 54;   // GPIO54 = SCL do Port A, recebe o TX do GPS
-static const int         GPS_TX_PIN = 53;   // GPIO53 = SDA do Port A
+// A UART em si (pinos 54/53, driver) e do HAL: ver tab5_grove_uart_*.
 static const int         GPS_BAUD   = 9600;
 
 static bool     s_servico_ativo = false;
@@ -43,10 +40,8 @@ static QueueHandle_t s_assinante = nullptr;   // quem quiser sentenca crua (Azim
 // escrever no meio da copia. Com UM leitor de cada vez isso quase nunca se
 // nota (a posicao fica errada por um frame so); a intencao declarada e
 // varios apps lendo ao mesmo tempo, e ai a chance de pegar um valor
-// "rasgado" (latitude nova com longitude velha) sobe. Lazy-create e nunca
-// destruida, MESMO MOLDE de services/notificacao.cpp - o primeiro uso e
-// sempre antes de qualquer disputa de verdade (o boot chama tab5_gps_iniciar
-// antes de qualquer app poder ler), entao criar aqui e seguro.
+// "rasgado" (latitude nova com longitude velha) sobe. A Trava nasce junto com
+// os construtores globais (ver tab5_mutex.hpp), antes de qualquer tarefa.
 static Trava s_trava;
 
 
@@ -145,14 +140,14 @@ static void vTaskGPS_corpo(void*)
     if (xQueueReceive(s_uart_ev, &ev, portMAX_DELAY) != pdTRUE) { continue; }
     if (ev.type == UART_FIFO_OVF || ev.type == UART_BUFFER_FULL) {
       // Ninguem leu a tempo: o que esta no buffer e uma sentenca cortada.
-      uart_flush_input(GPS_UART);
+      tab5_grove_uart_descartar_entrada(GROVE_DONO_GPS);
       xQueueReset(s_uart_ev);
       gravando = false; idx = 0;
       continue;
     }
     if (ev.type != UART_DATA) { continue; }   // o cutucao da parada, ou outro aviso
     int lidos;
-    while ((lidos = uart_read_bytes(GPS_UART, entrada, sizeof(entrada), 0)) > 0) {   // tudo o que ja chegou
+    while ((lidos = tab5_grove_uart_ler(GROVE_DONO_GPS, entrada, sizeof(entrada), 0)) > 0) {   // tudo o que ja chegou
       for (int k = 0; k < lidos; ++k) {
         const char c = (char)entrada[k];
 
@@ -205,7 +200,7 @@ static void vTaskGPS_corpo(void*)
   }
 
   parada_confirmar(&s_parada);
-  // Retorna: a vaga do pool devolve o dono e volta a dormir (kernel/pool_tarefas.h).
+  // Retorna: a vaga do pool devolve o dono e volta a dormir (hal/pool_tarefas.h).
 }
 
 bool tab5_gps_parar(void)
@@ -213,16 +208,15 @@ bool tab5_gps_parar(void)
   if (!s_servico_ativo) { return true; }
 
   ESP_LOGI(TAG, "parando o servico...");
-  // A tarefa le a UART em fatias de 50 ms: a saida custa isso no pior caso.
+  // A tarefa dorme na fila de eventos; gps_cutucar a acorda na hora.
   if (!parada_pedir(&s_parada, 1000, gps_cutucar)) {
     ESP_LOGE(TAG, "a tarefa nao confirmou em 1s - segue parando, nada foi desmontado");
     return false;
   }
 
-  uart_driver_delete(GPS_UART);
+  // O HAL apaga o driver, solta o sono leve (so a parte do GPS) e a posse do Grove.
+  tab5_grove_uart_fechar(GROVE_DONO_GPS, "GPS");
   s_uart_ev = nullptr;   // a fila de eventos vai junto com o driver
-  tab5_grove_soltar(GROVE_DONO_GPS);
-  sistema_recurso(RECURSO_SERIAL_GROVE, "GPS", false);   // solta so a parte do GPS (a contagem e por nome)
 
   s_ultima_sentenca_ms = 0;
   travar();
@@ -246,31 +240,16 @@ bool tab5_gps_iniciar(void)
     return true;
   }
 
-  if (!tab5_grove_tomar(GROVE_DONO_GPS)) {
-    ESP_LOGE(TAG, "Grove ocupado - servico nao vai subir");
-    return false;
-  }
-
-  uart_config_t cfg = { };
-  cfg.baud_rate  = GPS_BAUD;
-  cfg.data_bits  = UART_DATA_8_BITS;
-  cfg.parity     = UART_PARITY_DISABLE;
-  cfg.stop_bits  = UART_STOP_BITS_1;
-  cfg.flow_ctrl  = UART_HW_FLOWCTRL_DISABLE;
-  cfg.source_clk = UART_SCLK_DEFAULT;
-
   // NAO mexa no M5.Ex_I2C aqui - ver o mesmo aviso que existia em
   // app_azimutal.cpp: o teclado do ExtPort1 e quem usa esse barramento hoje,
   // e soltar/reiniciar o Ex_I2C derrubaria ele.
-  if (uart_driver_install(GPS_UART, 2048, 0, 16, &s_uart_ev, 0) != ESP_OK
-   || uart_param_config(GPS_UART, &cfg) != ESP_OK
-   || uart_set_pin(GPS_UART, GPS_TX_PIN, GPS_RX_PIN,
-                   UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK)
-  {
-    ESP_LOGE(TAG, "nao consegui abrir a UART do Grove");
-    uart_driver_delete(GPS_UART);
-    s_uart_ev = nullptr;   // a fila de eventos vai junto com o driver
-    tab5_grove_soltar(GROVE_DONO_GPS);
+  //
+  // O HAL toma a posse do Grove, instala a UART e, se falhar (Grove ocupado ou
+  // driver), desfaz tudo - inclusive a posse. Tambem segura o sono leve
+  // (a UART NAO RECEBE COM O P4 EM SONO LEVE; mesmo motivo do Mesh em
+  // services/mesh/tab5_mesh_enlace_serial.cpp) enquanto a porta estiver aberta.
+  if (!tab5_grove_uart_abrir(GROVE_DONO_GPS, "GPS", GPS_BAUD, 2048, 0, 16, &s_uart_ev)) {
+    ESP_LOGE(TAG, "nao consegui abrir a UART do Grove (ocupado ou falha) - servico nao vai subir");
     return false;
   }
 
@@ -281,9 +260,8 @@ bool tab5_gps_iniciar(void)
   s_ultima_sentenca_ms = 0;
 
   if (!parada_preparar(&s_parada)) {
-    uart_driver_delete(GPS_UART);
+    tab5_grove_uart_fechar(GROVE_DONO_GPS, "GPS");
     s_uart_ev = nullptr;   // a fila de eventos vai junto com o driver
-    tab5_grove_soltar(GROVE_DONO_GPS);
     ESP_LOGE(TAG, "sem memoria para a tarefa do GPS");
     return false;
   }
@@ -295,17 +273,11 @@ bool tab5_gps_iniciar(void)
   if (!pool_criar(nullptr, vTaskGPS_corpo, nullptr, "gps", 4096, 3, DONO_SERVICO, "GPS")) {
     parada_desistir(&s_parada);
     s_servico_ativo = false;
-    uart_driver_delete(GPS_UART);
+    tab5_grove_uart_fechar(GROVE_DONO_GPS, "GPS");
     s_uart_ev = nullptr;   // a fila de eventos vai junto com o driver
-    tab5_grove_soltar(GROVE_DONO_GPS);
     ESP_LOGE(TAG, "sem memoria para a tarefa do GPS");
     return false;
   }
-  // A UART NAO RECEBE COM O P4 EM SONO LEVE (mesmo motivo do Mesh em
-  // services/tab5_mesh.cpp): segura o sono leve enquanto o GPS roda. So aqui,
-  // com a tarefa de pe: as falhas acima nunca seguraram nada.
-  sistema_recurso(RECURSO_SERIAL_GROVE, "GPS", true);
-  ESP_LOGI(TAG, "servico no ar (Grove %d baud, RX=%d TX=%d)",
-           GPS_BAUD, GPS_RX_PIN, GPS_TX_PIN);
+  ESP_LOGI(TAG, "servico no ar (Grove %d baud)", GPS_BAUD);
   return true;
 }

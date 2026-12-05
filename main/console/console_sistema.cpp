@@ -3,12 +3,14 @@
 
 #include "tab5_heap_psram.hpp"
 #include "tab5_musica.hpp"
+#include "tab5_codec.hpp"
 #include "tab5_video.hpp"
 #include "tab5_h264.hpp"
 #include "tab5_arquivos.hpp"   // TAB5_ARQ_CAMINHO_MAX
 #include "tab5_bateria.hpp"
 #include "tab5_ensaio.hpp"
 #include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_energia_medidas.hpp"   // energia quem / medidas (ADR-004 fase 1)
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
 #include "tab5_pendrive.hpp"
@@ -20,12 +22,17 @@
 #include "tab5_mesh_admin.hpp"  // mesh_cfg_ler (Wi-Fi do no)
 #include "lwip/netdb.h"
 #include "esp_app_desc.h"   // esp_app_desc_t (versao do programa)
+#include "esp_err.h"        // esp_err_to_name (usb medidas)
 #include "registro.h"
 #include "tab5_log.hpp"
 #include "ajustes.h"
 #include "tab5_ble.hpp"
 #include "internal.hpp"   // sistema_trocar_relogio_painel
+#include "energia.hpp"   // modo e transicoes (ADR-004 fase 2)
+#include "tab5_caixa_preta.hpp"   // energia caixa (diagnostico do ADR-004)
 #include "tab5_monitor.hpp"   // tab5_mem_extrato
+#include "tab5_memoria.hpp"   // niveis de memoria e malloc falho
+#include "esp_attr.h"          // EXT_RAM_BSS_ATTR
 #include "console/console_interno.hpp"
 
 // LE O QUE O MONITOR JA MEDIU (tab5_monitor_foto), em vez de tirar duas fotos
@@ -65,6 +72,8 @@ static void cmd_tarefas(void)
   // dois nucleos juntos), a mesma conta do app Tarefas. Os dois IDLE juntos
   // sao a ociosidade do aparelho; um nucleo inteiro ocupado aparece como 50%.
   printf("%s", tr("\n  CPU%% do aparelho (os dois nucleos somam 100%%): um nucleo cheio = 50%%.\n"));
+  printf(tr("  Tarefas do enlace com o C6 (sdio_*, eh_*) criadas/encerradas neste boot: %lu (ciclo de sono, nao logadas).\n"),
+         (unsigned long)tab5_monitor_tarefas_do_ciclo_c6());
   heap_caps_free(f);
 }
 
@@ -171,9 +180,11 @@ static bool mapa_visitar(walker_heap_into_t h, walker_block_info_t b, void* u)
 
 static void cmd_mem_mapa(void)
 {
-  // static: ~1 KB, fora da pilha do console.
-  static mapa_t m;
-  memset(&m, 0, sizeof(m));
+  // ~1 KB: fora da pilha do console (PSRAM) e por chamada, nao estatico (dois
+  // consoles podem pedir o mapa juntos).
+  lista_tmp<mapa_t> mapa(1);
+  if (!mapa.ok()) { console_sem_memoria(); return; }
+  mapa_t& m = mapa[0];
   heap_caps_walk(MALLOC_CAP_INTERNAL, mapa_visitar, &m);
 
   printf("%s", tr("--- mapa da RAM interna, por regiao ---\n"));
@@ -241,7 +252,9 @@ static void cmd_mem_marca(void)
 static void cmd_mem_delta(void)
 {
   if (!s_marca_mem.ok) { printf("%s", tr("sem marca - rode 'mem marca' primeiro\n")); return; }
-  static marca_mem_t agora;
+  lista_tmp<marca_mem_t> foto(1);   // por chamada (~1 KB), fora da pilha
+  if (!foto.ok()) { console_sem_memoria(); return; }
+  marca_mem_t& agora = foto[0];
   foto_mem(&agora);
   printf("%s", tr("--- o que mudou desde a marca ---\n"));
   printf(tr("  interna : %+ld B em %+ld blocos\n"), (long)agora.i_bytes - (long)s_marca_mem.i_bytes,
@@ -267,7 +280,9 @@ static void cmd_mem_delta(void)
 
 static void cmd_mem_extrato(void)
 {
-  static mem_marco_t e[MEM_MARCOS_N];
+  lista_tmp<mem_marco_t> marcos(MEM_MARCOS_N);   // por chamada, fora da pilha
+  if (!marcos.ok()) { console_sem_memoria(); return; }
+  mem_marco_t* e = marcos.dados();
   const int n = tab5_mem_extrato(e, MEM_MARCOS_N);
   printf("%s", tr("--- extrato da RAM interna (boot e subida dos servicos) ---\n"));
   printf("  %8s  %-26s %8s %8s %8s %8s\n", tr("ms"), tr("etapa"), tr("livre"), tr("delta"), tr("maior"), tr("minimo"));
@@ -339,55 +354,19 @@ static void cmd_travas(int segundos)
 #endif
 }
 
-// FORCA O REPOUSO AGORA, no clock que voce escolher - para descobrir se um
-// piso MENOR que os 40MHz de hoje (ver o "int piso = ... : 40" em
-// core.cpp) e aceito pelo silicio e pelo painel, sem regravar a cada
-// numero novo. Mesma ideia do 'tela relogio <mhz>' - comparar em execucao em
-// vez de adivinhar.
-//
-// SEGURO CHAMAR DO CONSOLE (uma tarefa diferente da interface): reli
-// tab5_power_repouso()/retomar() e nenhuma das duas toca I2C - so mexem no
-// painel DSI, no PM (esp_pm_configure) e no AXI-ICM. A regra de "so a
-// interface fala com o barramento interno" e sobre o INA226/touch/teclado/
-// IMU, e nao vale aqui.
-//
-// UM CUIDADO QUE FICA COM QUEM TESTA: se o repouso AUTOMATICO (o timer de
-// ociosidade da tela, em Ajustes) disparar no MESMO instante que este comando,
-// as duas chamadas correm sem trava nenhuma por cima do mesmo estado
-// (s_em_repouso e companhia sao globais do modulo, sem mutex) - e o resultado
-// seria desmontar o painel duas vezes. Na pratica a janela e estreitissima
-// (o guard "ja em repouso?" barra o caso comum), mas para testar com sossego
-// aumente o tempo de tela em Ajustes antes, ou teste logo depois de tocar a
-// tela (o relogio de ociosidade acabou de reiniciar).
-//
-// Se o MHz pedido nao existir nesta revisao de silicio (validos: 360, 180,
-// 90 e XTAL/N -> 40, 20, 10, 8, 5, 4, 2, 1), tab5_power_repouso() ja desfaz
-// sozinho e devolve false - a tela volta a acender, sem travar nada.
+// FORCA O REPOUSO AGORA, num teto de clock escolhido. Pelo gerente: quem apaga
+// e a tarefa ui (desenhar com o painel desmontado derrubaria o aparelho). Vale
+// o repouso inteiro: USB, sono leve, avisos.
 static void cmd_repouso_forcar(int mhz)
 {
-  if (mhz <= 0) {
-    printf("uso: energia repouso <mhz>   (ex: energia repouso 20)\n"
-           "valores validos nesta placa: " TAB5_CPU_DEGRAUS "\n");
-    return;
-  }
-  if (tab5_power_em_repouso()) {
-    printf("%s", tr("ja esta em repouso - toque a tela para acordar e tente de novo\n"
-           "(chamar de novo agora nao faz nada: tab5_power_repouso() e "
-           "idempotente enquanto dormindo)\n"));
-    return;
-  }
-
-  printf(tr("entrando em repouso a %d MHz...\n"), mhz);
-  fflush(stdout);
-  const bool ok = tab5_power_repouso(mhz);
-  if (ok) {
-    printf("%s", tr("repouso confirmado. a tela esta apagada, mas este console continua\n"
-           "vivo - use 'energia' agora (e de novo daqui uns segundos, para a\n"
-           "corrente assentar) para medir. toque a tela para acordar.\n"));
-  } else {
-    printf("%s", tr("o repouso RECUSOU esse clock - o log de erro acima (ESP_LOGE de "
-           "'power') explica o motivo. a tela deve ter voltado a acender sozinha.\n"));
-  }
+  if (mhz <= 0) { printf("uso: energia repouso <mhz>   (ex: energia repouso 180)\n"
+                         "valores validos nesta placa: " TAB5_CPU_DEGRAUS "\n"); return; }
+  if (tab5_power_em_repouso()) { printf("%s", tr("ja esta em repouso - 'tocar 360 640' acorda\n")); return; }
+  energia_pedir_repouso_forcado(mhz);
+  for (int i = 0; i < 30 && tab5_power_modo() != TAB5_MODO_REPOUSO; ++i) { vTaskDelay(pdMS_TO_TICKS(100)); }
+  printf(tab5_power_modo() == TAB5_MODO_REPOUSO
+           ? tr("repouso confirmado (modo REPOUSO). 'energia quem' mostra o estado.\n")
+           : tr("o repouso nao aconteceu em 3 s - ver o log de 'power'/'energia'\n"));
 }
 
 // TETO DO CPU COM A TELA ACORDADA - ver o aviso grande em tab5_power.hpp.
@@ -403,17 +382,11 @@ static void cmd_teto_cpu(int mhz)
            "valores validos nesta placa: " TAB5_CPU_DEGRAUS "\n");
     return;
   }
-  const bool ok = tab5_power_teto_cpu(mhz);
+  const bool ok = sistema_trocar_teto_cpu(mhz);
   if (ok) {
     printf(tr("teto aceito - a tela continua ligada, de olho em underrun/piscada azul\n"
-           "agora. Se der problema, 'energia teto %d' desfaz na hora.\n"
-           "\n"
-           "ATENCAO se for deixar o aparelho parado: o repouso fotografa o clock\n"
-           "ATUAL como \"normal\" e acorda de volta nele - se a tela apagar sozinha\n"
-           "com o teto ainda em %d, ela acorda PRESA em %d, nao em %d. Volte para\n"
-           "%d antes de largar o aparelho, ou abra/feche qualquer app (que\n"
-           "reaplica o perfil e resolve sozinho).\n"),
-           TAB5_CPU_MAX_MHZ, mhz, mhz, TAB5_CPU_MAX_MHZ, TAB5_CPU_MAX_MHZ);
+           "agora. Se der problema, 'energia teto %d' desfaz na hora.\n"),
+           TAB5_CPU_MAX_MHZ);
   } else {
     printf("%s", tr("RECUSADO - o log de erro acima ('power') explica o motivo.\n"));
   }
@@ -561,6 +534,85 @@ void c_tarefas(int argc, char** argv)
   else                                      { cmd_tarefas(); }
 }
 
+// 'mem nivel': o nivel de memoria (services/tab5_memoria), a medicao de agora,
+// os limites e os mallocs que falharam.
+static void cmd_mem_nivel(void)
+{
+  // A mesma medicao do monitor e do supervisor (RAM interna com DMA).
+  const mem_medida_t m  = tab5_memoria_medir();
+  const uint32_t ram    = m.ram;
+  const uint32_t bloco  = m.bloco;
+  const uint32_t psram  = m.psram;
+  const uint32_t bpsram = m.bloco_psram;
+  const mem_nivel_t pub = tab5_memoria_nivel();
+  // O publicado e o do monitor (atualiza em ate 1 s, 10 s com a tela apagada);
+  // o outro e o que a medicao de agora daria, partindo do publicado.
+  const mem_nivel_t agora = tab5_memoria_avaliar(pub, ram, bloco, psram, bpsram);
+  printf(tr("nivel publicado: %s   (pela medicao de agora: %s)\n"), tab5_memoria_nome(pub), tab5_memoria_nome(agora));
+  printf(tr("agora: ram com DMA %lu KB, bloco %lu KB, psram %lu KB, bloco psram %lu KB\n"),
+         (unsigned long)(ram / 1024), (unsigned long)(bloco / 1024),
+         (unsigned long)(psram / 1024), (unsigned long)(bpsram / 1024));
+  printf("%s", tr("\nlimites em KB (entra com QUALQUER abaixo; sai com TODOS acima):\n"));
+  printf("%s", tr("  nivel      ram         bloco       psram         bloco psram\n"));
+  printf("  atencao    <%3lu >=%3lu  <%3lu >=%3lu  <%5lu >=%5lu  <%5lu >=%5lu\n",
+         (unsigned long)(MEM_ATENCAO_RAM_ENTRA / 1024), (unsigned long)(MEM_ATENCAO_RAM_SAI / 1024),
+         (unsigned long)(MEM_ATENCAO_BLOCO_ENTRA / 1024), (unsigned long)(MEM_ATENCAO_BLOCO_SAI / 1024),
+         (unsigned long)(MEM_ATENCAO_PSRAM_ENTRA / 1024), (unsigned long)(MEM_ATENCAO_PSRAM_SAI / 1024),
+         (unsigned long)(MEM_ATENCAO_BLOCO_PSRAM_ENTRA / 1024), (unsigned long)(MEM_ATENCAO_BLOCO_PSRAM_SAI / 1024));
+  printf("  critico    <%3lu >=%3lu  <%3lu >=%3lu  <%5lu >=%5lu  <%5lu >=%5lu\n",
+         (unsigned long)(MEM_CRITICO_RAM_ENTRA / 1024), (unsigned long)(MEM_CRITICO_RAM_SAI / 1024),
+         (unsigned long)(MEM_CRITICO_BLOCO_ENTRA / 1024), (unsigned long)(MEM_CRITICO_BLOCO_SAI / 1024),
+         (unsigned long)(MEM_CRITICO_PSRAM_ENTRA / 1024), (unsigned long)(MEM_CRITICO_PSRAM_SAI / 1024),
+         (unsigned long)(MEM_CRITICO_BLOCO_PSRAM_ENTRA / 1024), (unsigned long)(MEM_CRITICO_BLOCO_PSRAM_SAI / 1024));
+
+  mem_falha_t f[MEM_FALHAS_N];
+  const int n = tab5_memoria_falhas(f, MEM_FALHAS_N);
+  printf(tr("\nmalloc que falhou: %lu no total\n"), (unsigned long)tab5_memoria_falhas_total());
+  const int64_t agora_us = esp_timer_get_time();
+  for (int i = 0; i < n; ++i) {
+    printf(tr("  ha %6lu ms  %8lu B  caps 0x%05lx  tarefa %s\n"), (unsigned long)((agora_us - f[i].quando_us) / 1000),
+           (unsigned long)f[i].tamanho, (unsigned long)f[i].caps, f[i].tarefa);
+  }
+}
+
+// 'mem encher <KB> [psram]' e 'mem soltar': SO PARA TESTE. Enche a memoria em
+// blocos para levar o nivel a atencao/critico e ver o monitor reagir. Acumula
+// entre chamadas; 'mem soltar' devolve tudo. A lista de ponteiros fica na PSRAM
+// (a RAM interna e justamente o que o teste aperta).
+#define ENCHER_MAX         512
+#define ENCHER_BLOCO_RAM   (4u * 1024)     // interna: blocos pequenos
+#define ENCHER_BLOCO_PSRAM (256u * 1024)   // PSRAM: blocos grandes
+EXT_RAM_BSS_ATTR static void* s_encher[ENCHER_MAX];
+static int s_encher_n = 0;
+
+static void cmd_mem_encher(int argc, char** argv)
+{
+  const uint32_t kb = (argc >= 3) ? (uint32_t)atoi(argv[2]) : 0;
+  if (kb == 0) { mostrar_uso("mem"); return; }
+  const bool psram = (argc >= 4 && eh(argv[3], "psram"));
+  const uint32_t bloco = psram ? ENCHER_BLOCO_PSRAM : ENCHER_BLOCO_RAM;
+  const uint32_t caps  = psram ? MALLOC_CAP_SPIRAM : (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  uint32_t pego = 0;
+  while (pego < kb * 1024 && s_encher_n < ENCHER_MAX) {
+    void* p = heap_caps_malloc(bloco, caps);
+    if (!p) { break; }
+    s_encher[s_encher_n++] = p;
+    pego += bloco;
+  }
+  printf(tr("pegou %lu KB na %s (%d blocos guardados no total)%s\n"), (unsigned long)(pego / 1024),
+         psram ? "PSRAM" : "RAM interna", s_encher_n,
+         pego < kb * 1024 ? tr(" - parou antes: falhou ou lista cheia") : "");
+  printf(tr("nivel publicado: %s (o monitor atualiza em ate 1 s)\n"), tab5_memoria_nome(tab5_memoria_nivel()));
+}
+
+static void cmd_mem_soltar(void)
+{
+  const int n = s_encher_n;
+  for (int i = 0; i < s_encher_n; ++i) { heap_caps_free(s_encher[i]); s_encher[i] = nullptr; }
+  s_encher_n = 0;
+  printf(tr("soltou %d blocos\n"), n);
+}
+
 void c_mem(int argc, char** argv)
 {
   const char* o = (argc >= 2) ? argv[1] : "";
@@ -572,6 +624,9 @@ void c_mem(int argc, char** argv)
   else if (eh(o, "mapa"))    { cmd_mem_mapa(); }
   else if (eh(o, "marca"))   { cmd_mem_marca(); }
   else if (eh(o, "delta"))   { cmd_mem_delta(); }
+  else if (eh(o, "nivel"))   { cmd_mem_nivel(); }
+  else if (eh(o, "encher"))  { cmd_mem_encher(argc, argv); }
+  else if (eh(o, "soltar"))  { cmd_mem_soltar(); }
   else if (eh(o, "integridade")) {
     // O heap inteiro (interna e PSRAM): a estrutura e, com o envenenamento
     // leve ligado (sdkconfig.defaults), as marcas antes e depois de cada
@@ -596,6 +651,39 @@ void c_energia(int argc, char** argv)
   else if (eh(argv[1], "quem")) {
     // QUEM SEGURA O QUE (kernel/recursos.h): o que cada servico declarou e o
     // que a suspensao preserva por causa disso.
+    //
+    // ANTES dos recursos: o modo (acordado/repouso) e os bits que seguram o sono
+    // e a tela. DEPOIS: as travas de PM do IDF (quem impede o sono leve).
+    energia_transicao_t tr_ult; energia_ultima_transicao(&tr_ult);
+    printf(tr("modo: %s ha %lu s (sono leve %s)\n"), tab5_power_modo_nome(tab5_power_modo()),
+           (unsigned long)(tab5_energia_desde_transicao_ms() / 1000),
+           tab5_power_sono_leve_ligado() ? tr("ligado") : tr("desligado"));
+    if (tr_ult.ms) {
+      printf(tr("ultima transicao: %s -> %s ha %lu s (%s)\n"), tab5_power_modo_nome(tr_ult.de),
+             tab5_power_modo_nome(tr_ult.para), (unsigned long)((tab5_agora_ms() - tr_ult.ms) / 1000), tr_ult.motivo);
+    }
+    char pq[160]; energia_porque_nao_dormiu(pq, sizeof(pq));
+    printf(tr("por que nao dormiu: %s\n"), pq[0] ? pq : tr("nada barrou"));
+    energia_pedido_t p[ENERGIA_PEDIDOS_MAX];
+    const int np = energia_pedidos(p, ENERGIA_PEDIDOS_MAX);
+    const uint32_t ag = tab5_agora_ms();
+    printf(tr("%d pedido(s) de energia:\n"), np);
+    for (int i = 0; i < np; ++i) {
+      if (p[i].vence_ms) { printf(tr("  %-10s %-22s ha %lu s, vence em %ld s\n"), energia_tipo_nome((energia_tipo_t)p[i].tipo), p[i].dono,
+                                  (unsigned long)((ag - p[i].desde_ms) / 1000), (long)((int32_t)(p[i].vence_ms - ag) / 1000)); }
+      else               { printf(tr("  %-10s %-22s ha %lu s\n"), energia_tipo_nome((energia_tipo_t)p[i].tipo), p[i].dono,
+                                  (unsigned long)((ag - p[i].desde_ms) / 1000)); }
+    }
+    {
+      const char* on[8]; uint32_t ou[8], om[8];
+      const int no = energia_ouvintes_info(on, ou, om, 8);
+      printf("%s", tr("ouvintes (ultimo/maior ms):"));
+      for (int i = 0; i < no; ++i) { printf(" %s %lu/%lu ", on[i], (unsigned long)(ou[i] / 1000), (unsigned long)(om[i] / 1000)); }
+      printf("\n");
+    }
+    printf(tr("travas do gerente: sem_sono %s, cpu_max %s\n"),
+           energia_trava_pega(ENERGIA_SEM_SONO) ? tr("PEGA") : tr("solta"),
+           energia_trava_pega(ENERGIA_CPU_MAX) ? tr("PEGA") : tr("solta"));
     recurso_uso_t u[RECURSOS_MAX];
     const int n = sistema_recursos(u, RECURSOS_MAX);
     const uint32_t agora = tab5_agora_ms();
@@ -603,6 +691,18 @@ void c_energia(int argc, char** argv)
     for (int i = 0; i < n; ++i) {
       printf(tr("  %-16s %-20s ha %lu s\n"), sistema_recurso_nome(u[i].r), u[i].quem, (unsigned long)((agora - u[i].desde_ms) / 1000));
     }
+    tab5_power_travas("energia quem");   // esp_pm_dump_locks (so com CONFIG_PM_ENABLE)
+  }
+  else if (eh(argv[1], "caixa")) { tab5_caixa_preta_imprimir(); }   // caixa-preta viva (ADR-004)
+  else if (eh(argv[1], "medidas")) {
+    // Sono leve, corrente e toque->luz (hal/tab5_energia_medidas).
+    if (argc >= 3 && eh(argv[2], "zerar")) { tab5_energia_zerar(); printf("%s", tr("medidas de energia zeradas: janela nova\n")); }
+    else                                   { tab5_energia_imprimir(); }
+  }
+  else if (eh(argv[1], "tortura")) {
+    // 2 tarefas alternando o pedido SEM_SONO; confere as contas (kernel/energia).
+    const int n = argc >= 3 ? atoi(argv[2]) : 10000;
+    printf("%s", energia_tortura(n > 0 ? n : 10000) ? tr("tortura: OK\n") : tr("tortura: FALHOU\n"));
   }
   else if (eh(argv[1], "repouso")) { cmd_repouso_forcar(argc >= 3 ? atoi(argv[2]) : 0); }
   else if (eh(argv[1], "teto"))    { cmd_teto_cpu(argc >= 3 ? atoi(argv[2]) : 0); }
@@ -616,15 +716,20 @@ void c_energia(int argc, char** argv)
       sistema_economia_segurar(ECONOMIA_SEGURA_TESTE, sim);
       printf(tr("teste %s o sono\n"), sim ? tr("segurando") : tr("soltou"));
     } else {
-      static char r[256];
+      char r[256];
       recursos_resumo(r, sizeof(r));
-      printf(tr("sono leve: ajuste %s, agora %s, seguram: 0x%02lx%s%s%s\nrecursos em uso: %s\n"),
+      printf(tr("sono leve: ajuste %s, agora %s\nrecursos em uso: %s\n"),
              ajustes_sono_leve() ? tr("ligado") : tr("desligado"),
-             tab5_power_sono_leve_ligado() ? tr("DORMINDO entre eventos") : tr("acordado"),
-             (unsigned long)sistema_economia_seguros(),
-             (sistema_economia_seguros() & ECONOMIA_SEGURA_WIFI) ? tr(" (Wi-Fi com receptor pedido)") : "",
-             (sistema_economia_seguros() & ECONOMIA_SEGURA_RECURSOS) ? tr(" (recursos)") : "",
-             (sistema_economia_seguros() & ECONOMIA_SEGURA_TESTE) ? tr(" (teste)") : "", r);
+             tab5_power_sono_leve_ligado() ? tr("DORMINDO entre eventos") : tr("acordado"), r);
+      // Quem segura o sono: os pedidos SEM_SONO (kernel/energia).
+      energia_pedido_t sp[ENERGIA_PEDIDOS_MAX];
+      const int nsp = energia_pedidos(sp, ENERGIA_PEDIDOS_MAX);
+      printf("%s", tr("seguram o sono:"));
+      int nseg = 0;
+      for (int i = 0; i < nsp; ++i) {
+        if (sp[i].tipo == ENERGIA_SEM_SONO) { printf("%s %s", nseg ? "," : "", sp[i].dono); ++nseg; }
+      }
+      printf("%s\n", nseg ? "" : tr(" ninguem"));
       printf("%s", tr("com o cabo USB ligado o console impede o sono - meca na bateria ('energia ensaio')\n"));
     }
   }
@@ -760,6 +865,16 @@ void c_musica(int argc, char** argv)
          (unsigned long)e.ler_soma_ms, (unsigned long)e.ler_no_pior_us, (unsigned long)e.esp_max_us);
 }
 
+// SOM - o estado do codec (hal/tab5_codec): fone, amplificador e volume.
+// So le o que a interface ja guardou; nao fala I2C.
+void c_som(int argc, char** argv)
+{
+  (void)argc; (void)argv;   // "som" e "som fone" mostram o mesmo texto
+  char txt[160];
+  tab5_codec_estado(txt, sizeof(txt));
+  printf("%s\n", txt);
+}
+
 // VIDEO - o tocador de video do sistema (services/tab5_video), pela serial:
 // da para testar a decodificacao e o sincronismo sem olhar a tela.
 void c_video(int argc, char** argv)
@@ -813,19 +928,125 @@ void c_video(int argc, char** argv)
          (double)e.fps, (unsigned long)e.mostrados, (unsigned long)e.quadros, (unsigned long)e.perdidos);
 }
 
+// ---------------------------------------------------------------------------
+// SO PARA TESTE: partes de fundo falsas que provam o supervisor no aparelho
+// (kernel/fundo, docs/SUPERVISOR_FUNDO.md). Nao fazem trabalho nenhum.
+// ---------------------------------------------------------------------------
+#define TESTE_FUNDO_N 6
+
+// Cada uma conta voltas e marca atividade a cada volta: nao fica ociosa.
+static void teste_corpo(fundo_t* f)
+{
+  int n = 0;
+  while (fundo_esperar(f, 1000)) {
+    fundo_atividade(f);
+    char txt[24];
+    snprintf(txt, sizeof(txt), "volta %d", ++n);
+    fundo_estado(f, n, txt);
+  }
+}
+
+// Nunca marca atividade (fundo_esperar e so sinal de vida): o sistema deve
+// fecha-la sozinho em ~20 s, com o aviso "sem uso".
+static void teste_ocioso_corpo(fundo_t* f)
+{
+  while (fundo_esperar(f, 1000)) { }
+}
+
+// Fica 30 s sem chamar nenhuma funcao fundo_*: depois de ~10 s o sistema deve
+// marcar "nao responde"; ao voltar a chamar fundo_esperar, volta ao normal.
+// Se pedirem parada nesse meio tempo, o laco sai quando voltar ao fundo_esperar.
+static void teste_trava_corpo(fundo_t* f)
+{
+  for (int i = 0; i < 60; ++i) { vTaskDelay(pdMS_TO_TICKS(500)); }
+  while (fundo_esperar(f, 1000)) { fundo_estado(f, 0, "voltou"); }
+}
+
+static const char* const TESTE_NOMES[TESTE_FUNDO_N] = { "Teste1", "Teste2", "Teste3", "Teste4", "Teste5", "Teste6" };
+static const fundo_def_t TESTE_DEFS[TESTE_FUNDO_N] = {
+  { .nome = TESTE_NOMES[0], .corpo = teste_corpo, .pilha = 3072 },
+  { .nome = TESTE_NOMES[1], .corpo = teste_corpo, .pilha = 3072 },
+  { .nome = TESTE_NOMES[2], .corpo = teste_corpo, .pilha = 3072 },
+  { .nome = TESTE_NOMES[3], .corpo = teste_corpo, .pilha = 3072 },
+  { .nome = TESTE_NOMES[4], .corpo = teste_corpo, .pilha = 3072 },
+  { .nome = TESTE_NOMES[5], .corpo = teste_corpo, .pilha = 3072 },
+};
+static const fundo_def_t TESTE_OCIOSO = { .nome = "TesteOcioso", .corpo = teste_ocioso_corpo, .pilha = 3072, .ocioso_s = 20 };
+static const fundo_def_t TESTE_TRAVA  = { .nome = "TesteTrava",  .corpo = teste_trava_corpo,  .pilha = 3072, .travado_s = 10 };
+
+// RODIZIO DE NOMES: TESTE_RODIZIO_N fundos com nomes DIFERENTES, um de cada
+// vez, ligados e parados em seguida. Prova que o registro de avisos
+// (services/notificacao) devolve a vaga de quem terminou: sem isso, na 13a
+// parte de fundo aparecia "sem vaga" no log e a pastilha sumia.
+#define TESTE_RODIZIO_N 20
+static char        s_rodizio_nomes[TESTE_RODIZIO_N][12];   // estaticos: o fundo guarda o ponteiro
+static fundo_def_t s_rodizio_defs[TESTE_RODIZIO_N];
+
+static void teste_rodizio(void)
+{
+  for (int i = 0; i < TESTE_RODIZIO_N; ++i) {
+    snprintf(s_rodizio_nomes[i], sizeof(s_rodizio_nomes[i]), "Rodizio%02d", i + 1);
+    s_rodizio_defs[i] = fundo_def_t{};
+    s_rodizio_defs[i].nome  = s_rodizio_nomes[i];
+    s_rodizio_defs[i].corpo = teste_corpo;
+    s_rodizio_defs[i].pilha = 3072;
+  }
+  for (int i = 0; i < TESTE_RODIZIO_N; ++i) {
+    if (!sistema_fundo_pedir(&s_rodizio_defs[i])) { printf(tr("%s: fila cheia\n"), s_rodizio_nomes[i]); continue; }
+    vTaskDelay(pdMS_TO_TICKS(1500));   // a interface liga e a pastilha aparece
+    const bool rodou = sistema_fundo_ativo(&s_rodizio_defs[i]);
+    sistema_fundo_parar_nome(s_rodizio_nomes[i]);
+    vTaskDelay(pdMS_TO_TICKS(1000));   // a interface para e solta a vaga
+    printf("%s: %s\n", s_rodizio_nomes[i], rodou ? tr("rodou e parou") : tr("NAO rodou"));
+  }
+  printf("%s", tr("rodizio pronto: procure 'sem vaga' no log (nao deve haver)\n"));
+}
+
+// fundo teste <n 1..6> | ocioso | trava | rodizio | parar
+static void c_fundo_teste(int argc, char** argv)
+{
+  if (argc >= 3 && eh(argv[2], "rodizio")) { teste_rodizio(); return; }
+  if (argc >= 3 && eh(argv[2], "parar")) {
+    for (int i = 0; i < TESTE_FUNDO_N; ++i) { sistema_fundo_parar_nome(TESTE_NOMES[i]); }
+    sistema_fundo_parar_nome(TESTE_OCIOSO.nome);
+    sistema_fundo_parar_nome(TESTE_TRAVA.nome);
+    printf("%s", tr("parada pedida para todos os Teste*\n"));
+    return;
+  }
+  if (argc >= 3 && eh(argv[2], "ocioso")) {
+    printf(sistema_fundo_pedir(&TESTE_OCIOSO) ? tr("TesteOcioso pedido: deve fechar em ~20 s (sem uso)\n")
+                                              : tr("fila cheia\n"));
+    return;
+  }
+  if (argc >= 3 && eh(argv[2], "trava")) {
+    printf(sistema_fundo_pedir(&TESTE_TRAVA) ? tr("TesteTrava pedido: 'nao responde' em ~10 s, normal em ~30 s\n")
+                                             : tr("fila cheia\n"));
+    return;
+  }
+  const int n = argc >= 3 ? atoi(argv[2]) : 0;
+  if (n < 1 || n > TESTE_FUNDO_N) { mostrar_uso("fundo"); return; }
+  for (int i = 0; i < n; ++i) {
+    printf(sistema_fundo_pedir(&TESTE_DEFS[i]) ? tr("%s pedido\n") : tr("%s: fila cheia\n"), TESTE_NOMES[i]);
+  }
+}
+
 void c_fundo(int argc, char** argv)
 {
+  if (argc >= 2 && eh(argv[1], "teste")) { c_fundo_teste(argc, argv); return; }
   if (argc >= 3 && eh(argv[1], "parar")) {
     printf(sistema_fundo_parar_nome(argv[2]) ? tr("pedido de parada enviado para '%s'\n")
                                              : tr("'%s' nao esta rodando\n"), argv[2]);
     return;
   }
   if (argc >= 2) { mostrar_uso("fundo"); return; }
-  fundo_info_t l[FUNDO_MAX];
-  const int n = sistema_fundo_listar(l, FUNDO_MAX);
+  fundo_info_t l[FUNDO_LISTA_MAX];
+  const int n = sistema_fundo_listar(l, FUNDO_LISTA_MAX);
   if (n == 0) { printf("%s", tr("nenhuma parte de fundo rodando\n")); }
   for (int i = 0; i < n; ++i) {
-    printf(tr("  %-12s ha %5lus  %s\n"), l[i].nome, (unsigned long)l[i].ha_s, l[i].resumo);
+    static const char* const ESTADO[] = { "rodando", "na fila", "parando", "travado" };
+    printf(tr("  %-12s %-6s %-8s ha %5lus  sem atividade %5lus  %s\n"), l[i].nome,
+           l[i].classe == FUNDO_MIDIA ? "midia" : "trab.", ESTADO[l[i].estado],
+           (unsigned long)l[i].ha_s, (unsigned long)l[i].sem_atividade_s, l[i].resumo);
   }
 }
 
@@ -1013,6 +1234,34 @@ void c_usb(int argc, char** argv)
   if (argc >= 2 && (eh(argv[1], "ligar") || eh(argv[1], "desligar"))) {
     tab5_usb_ligar(eh(argv[1], "ligar"));
     printf(tr("USB-A %s (ajuste gravado)\n"), eh(argv[1], "ligar") ? tr("ligado") : tr("desligado - os 5V do conector cortados"));
+    return;
+  }
+  if (argc >= 2 && eh(argv[1], "medidas")) {
+    // ADR-002 fase 2: cada etapa do 5V ao /usb montado.
+    if (argc >= 3 && eh(argv[2], "zerar")) {
+      tab5_usb_medidas_zerar();
+      printf("%s", tr("medidas do USB-A zeradas: janela nova\n"));
+      return;
+    }
+    tab5_usb_medidas_t m;
+    tab5_usb_medidas(&m);
+    printf(tr("--- USB-A: janela de %lu s ---\n"), (unsigned long)(m.janela_ms / 1000));
+    printf(tr("5V ligados %lu; chegaram ao descritor %lu (com sono leve liberado %lu); aparelhos %lu; discos %lu; montados %lu\n"),
+           (unsigned long)m.ligou_5v, (unsigned long)m.descritor, (unsigned long)m.enum_com_sono,
+           (unsigned long)m.aparelhos, (unsigned long)m.discos, (unsigned long)m.montou);
+    printf(tr("falhas: abrir %lu; instalar %lu (%s); montar %lu (%s); sem drive livre %lu\n"),
+           (unsigned long)m.abrir_falhou,
+           (unsigned long)m.instalar_falhou, m.instalar_falhou ? esp_err_to_name((esp_err_t)m.instalar_erro) : "-",
+           (unsigned long)m.montar_falhou, m.montar_falhou ? esp_err_to_name((esp_err_t)m.montar_erro) : "-",
+           (unsigned long)m.sem_vaga_drive);
+    printf(tr("ignorados: aparelho ocupado %lu, disco ocupado %lu; eventos perdidos %lu; saidas %lu\n"),
+           (unsigned long)m.aparelho_ocupado, (unsigned long)m.disco_ocupado,
+           (unsigned long)m.fila_cheia, (unsigned long)m.saidas);
+    printf(tr("5V -> aparelho: ultimo %ld ms, maior %ld ms; 5V -> /usb: ultimo %ld ms, maior %ld ms; espetados com a porta ligada %lu\n"),
+           (long)m.ate_aparelho_ms, (long)m.ate_aparelho_maior_ms, (long)m.ate_montar_ms, (long)m.ate_montar_maior_ms,
+           (unsigned long)m.espetados_quentes);
+    printf(tr("porta segurou o sono %lu vez(es); prazo vencido sem aparelho %lu; corte dos 5V adiado %lu\n"),
+           (unsigned long)m.porta_segurou, (unsigned long)m.porta_sem_aparelho, (unsigned long)m.corte_adiado);
     return;
   }
   if (argc >= 3 && eh(argv[1], "ler")) {

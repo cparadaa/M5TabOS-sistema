@@ -1,5 +1,5 @@
 #include "tab5_imu.hpp"
-#include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_tempo.hpp"   // tab5_agora_ms
 #include "tab5_mutex.hpp"
 #include <M5Unified.h>
 #include "utility/imu/BMI270_Class.hpp"   // DEFAULT_ADDRESS (chip_responde)
@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "freertos/semphr.h"
 
 static const char* TAG = "imu";
@@ -150,6 +151,24 @@ bool tab5_imu_ultima(tab5_imu_dados_t* saida)
   *saida = s_cache;
   destravar();
   return saida->valida;
+}
+
+// O cache do IMU e atualizado 1x/s e pode estar velho; e a primeira leitura
+// depois de o chip ficar quieto pode vir zerada (o M5Unified so atualiza os
+// valores quando ha dado novo, e no modo de economia do BMI270 o dado novo
+// demora). Uma leitura zerada caia na zona morta, e a tela abria deitada com o
+// aparelho em pe.
+bool tab5_imu_ler_fresca(tab5_imu_dados_t* m)
+{
+  for (int k = 0; k < 6; ++k) {
+    tab5_imu_medir();
+    if (tab5_imu_ultima(m)) {
+      const float g2 = m->ax * m->ax + m->ay * m->ay + m->az * m->az;
+      if (g2 > 0.36f && g2 < 1.96f) { return true; }
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  return false;
 }
 
 bool tab5_imu_disponivel(void)

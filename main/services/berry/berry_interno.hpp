@@ -13,6 +13,7 @@
 #include "berry_apps.hpp"
 #include "berry_vm.hpp"      // berry_prazo_conferir (so_janela)
 #include "teclado_virtual.hpp"
+#include "berry_fantasma.hpp"
 
 // ---------------------------------------------------------------------------
 // O ESTADO DE CADA APP
@@ -22,7 +23,6 @@ typedef struct {
   char  arquivo[96];       // caminho completo do .be
   bvm*  vm;                // nullptr = fechado
   char  erro[160];         // o ultimo erro do script ("" = nenhum): aparece na tela
-  int   notif;             // fonte de aviso (sistema.avisar), -1 = ainda nao
   bool  usa_imu;           // o quadro anterior chamou sistema.imu()/giro(): ler o sensor antes deste
   uint8_t funcs;           // F_*: as funcoes que o script definiu (vistas ao abrir)
   char  pasta[96];         // a pasta do app no cartao, apps/Berry/<nome> ("" = ainda nao criada nesta abertura)
@@ -42,6 +42,14 @@ typedef struct {
   int      fundo_n;
   fundo_def_t fundo_def;   // a descricao para o kernel (nome = o do app)
 } berry_app_t;
+
+// As funcoes do script que o sistema chama (vistas ao abrir, em berry_app_t.funcs).
+// Sem a funcao, o evento nem vai a tarefa do Berry: uma ida e volta a menos
+// (o toque de um app sem tocar(), a tecla de um app sem tecla()...).
+enum { F_DESENHAR = 1, F_TOCAR = 2, F_DEDO = 4, F_TECLA = 8, F_AVISO = 16, F_FUNDO = 32 };
+
+// Os eventos que a tarefa do Berry executa (o 'trabalho' de berry_apps.cpp).
+enum { EV_ABRIR, EV_FECHAR, EV_DESENHAR, EV_TOCAR, EV_TECLA, EV_DEDO, EV_AVISO, EV_FUNDO, EV_APAGAR, EV_N };
 
 // O pedido de ligar/desligar o fundo (sistema.fundo), aplicado pela interface.
 enum { FP_NADA, FP_LIGAR, FP_DESLIGAR };
@@ -68,6 +76,10 @@ typedef struct {
   lgfx::LovyanGFX*  tela_d;
   area_t            tela_a;
   int               alvo;     // 0 = a tela; N = a camada N
+  // O APP FANTASMA (berry_fantasma.cpp): roda por tras, so o navegador o ve. 'd'
+  // e um sprite na PSRAM (nunca a tela do sistema) e nada de interface do
+  // aparelho vale: teclado, camera, bip, tela acesa e fundo.
+  bool              fantasma;
 } contexto_t;
 
 extern contexto_t* s_ctx;   // definido em berry_apps.cpp
@@ -88,6 +100,8 @@ extern const membro_t BERRY_MOD_MESH[];
 extern const membro_t BERRY_MOD_CAMERA[];
 extern const membro_t BERRY_MOD_GNSS[];
 extern const membro_t BERRY_MOD_MUSICA[];
+extern const membro_t BERRY_MOD_WEBRADIO[];
+extern const membro_t BERRY_MOD_LAN[];
 extern const membro_t BERRY_MOD_IDIOMA[];
 extern const membro_t BERRY_MOD_TRANSFERENCIA[];
 extern const membro_t BERRY_MOD_REDE[];
@@ -189,6 +203,30 @@ extern tecvirt_t s_kb;
 enum { KB_NADA, KB_ABRIR, KB_FECHAR };
 extern int     s_kb_pedido;
 extern uint8_t s_kb_tipo;   // o tipo do campo do ultimo teclado.abrir(tipo)
+
+// ---------------------------------------------------------------------------
+// O QUE O APP FANTASMA USA DO MOTOR (berry_apps.cpp)
+// ---------------------------------------------------------------------------
+// Roda UM evento do script na tarefa do Berry com o contexto 'ctx' (o do
+// fantasma, nao o da janela) e espera. So o evento: nada da interface do
+// aparelho (bip, camera, teclado, fundo) e aplicado depois - quem pede e a
+// tarefa de interface (berry_fantasma.cpp, pelo gancho da volta).
+void berry_evento(berry_app_t* app, contexto_t* ctx, int evento, bool tudo = false,
+                  int x = 0, int y = 0, const char* texto = nullptr, int codigo = 0);
+// Monta um berry_app_t de um .be (nome e periodo do cabecalho).
+void berry_app_de_arquivo(berry_app_t* a, const char* caminho);
+// Ha um app Berry aberto na tela do Tab5 (janela)?
+bool berry_apps_janela_aberta(void);
+// O erro do script, no navegador da "Tela ao vivo" (so os comandos, sem tela).
+void espelhar_erro(const berry_app_t* app);
+
+// Pede redesenho: do app da janela, o da tela; do fantasma, o do fantasma.
+static inline void redesenhar(bool completo)
+{
+  if (C->fantasma)    { berry_fantasma_redesenhar(completo); }
+  else if (completo)  { sistema_pedir_redesenho_completo(); }
+  else                { sistema_pedir_redesenho(); }
+}
 
 // ---------------------------------------------------------------------------
 // O QUE O MOTOR CHAMA DENTRO DOS MODULOS

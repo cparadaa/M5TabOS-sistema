@@ -344,7 +344,7 @@ broadcast/multicast e ARP alheio. O `c6 sono` mostra os contadores.
 
 ### O modo automático e o que ele custa
 
-`c6 sono auto ligar` (ajuste `c6_sono`, **desligado de fábrica**): com a tela
+`c6 sono auto ligar` (ajuste `c6_sono2`, **ligado de fábrica**; `c6 sono auto desligar` desliga): com a tela
 apagada, o P4 3 s sem transmitir e o Bluetooth desligado, a janela do ESP-NOW
 fecha e o enlace desmonta; a tela acesa traz tudo de volta. O preço: **com a
 tela apagada o ESP-NOW não ouve** (uma mensagem de outro aparelho nesse tempo

@@ -7,7 +7,9 @@
 // apagado assim que eles vao para o cartao. O desgaste e desprezivel: alguns
 // KB por uso do pendrive, contra ~100 mil apagamentos por setor.
 //
-// Seguro de qualquer tarefa (uma trava por dentro).
+// Seguro de qualquer tarefa (uma trava por dentro) e de qualquer pilha: com a
+// pilha de quem chama na PSRAM, a flash e acessada numa pilha interna
+// emprestada (ver A FLASH SO DE PILHA INTERNA em tab5_reserva.cpp).
 #pragma once
 
 #include "reserva_nucleo.hpp"

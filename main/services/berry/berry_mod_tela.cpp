@@ -9,6 +9,7 @@
 #include "teclado_virtual.hpp"
 #include "tela_virtual.hpp"
 #include "tab5_glifos.hpp"
+#include "berry_espelho.hpp"
 #include "berry_interno.hpp"
 
 // O TECLADO VIRTUAL DO SISTEMA (um so: so um app Berry fica aberto por vez).
@@ -21,6 +22,7 @@ uint8_t   s_kb_tipo = TECVIRT_TEXTO;
 
 static bool kb_aberto(void)
 {
+  if (C->fantasma) { return false; }   // no navegador as teclas vem do PC: nao ha teclado na tela
   return s_kb_pedido == KB_ABRIR || (tecvirt_aberto(&s_kb) && s_kb_pedido != KB_FECHAR);
 }
 
@@ -59,7 +61,12 @@ static lgfx::LGFX_Sprite* camada_de(bvm* vm, int i)
 
 void camadas_liberar(berry_app_t* a)
 {
-  for (auto& c : a->camadas) { if (c) { c->deleteSprite(); delete c; c = nullptr; } }
+  for (int i = 0; i < 8; ++i) {
+    lgfx::LGFX_Sprite*& c = a->camadas[i];
+    if (!c) { continue; }
+    if (berry_espelho_ativo()) { berry_espelho_camada_liberar(i + 1); }
+    c->deleteSprite(); delete c; c = nullptr;
+  }
 }
 
 static int t_camada(bvm* vm)
@@ -86,6 +93,7 @@ static int t_camada(bvm* vm)
   if (!c->createSprite(l, al)) { delete c; be_raise(vm, "tela_error", "sem memoria para a camada"); be_return_nil(vm); }
   c->fillScreen(TFT_BLACK);
   C->app->camadas[vaga] = c;
+  if (berry_espelho_ativo()) { berry_espelho_camada_criar(vaga + 1, l, al); }
   be_pushint(vm, vaga + 1);
   be_return(vm);
 }
@@ -111,6 +119,7 @@ static int t_liberar(bvm* vm)
   const int n = arg_int(vm, 1, 0);
   if (C->alvo == n) { alvo_tela(); }
   tab5_glifos_canvas_direto(nullptr, nullptr, 0, 0);
+  if (berry_espelho_ativo()) { berry_espelho_camada_liberar(n); }
   c->deleteSprite();
   delete c;
   C->app->camadas[n - 1] = nullptr;
@@ -159,12 +168,17 @@ static int t_colar(bvm* vm)
   if (x + rl > C->a.x + C->a.largura) { rl = C->a.x + C->a.largura - x; }
   if (y + ra > C->a.y + C->a.altura)  { ra = C->a.y + C->a.altura - y; }
   if (rl <= 0 || ra <= 0) { be_return_nil(vm); }
+  // O navegador recebe o pedaco ja recortado (o mesmo que vai para a tela), relativo a area.
+  if (berry_espelho_ativo()) { berry_espelho_colar(0, arg_int(vm, 1, 0), x - C->a.x, y - C->a.y, rx, ry, rl, ra); }
   const uint16_t* img = (const uint16_t*)c->getBuffer();
   const int passo = c->width();
-  // Direto da memoria da camada para a pagina de tras (memcpy por linha).
-  if (tela_virtual_colar(C->d, x, y, rl, ra, img + (size_t)ry * passo + rx, passo)) { be_return_nil(vm); }
-  // Outro alvo (nao deveria acontecer): pelo M5GFX, linha a linha.
-  tela_virtual_cobrir(x, y, rl, ra);
+  // Direto da memoria da camada para a pagina de tras (memcpy por linha). O
+  // fantasma nao desenha na tela do sistema: so o pushImage, no sprite dele.
+  if (!C->fantasma) {
+    if (tela_virtual_colar(C->d, x, y, rl, ra, img + (size_t)ry * passo + rx, passo)) { be_return_nil(vm); }
+    // Outro alvo (nao deveria acontecer): pelo M5GFX, linha a linha.
+    tela_virtual_cobrir(x, y, rl, ra);
+  }
   C->d->startWrite();
   if (rx == 0 && rl == passo) {   // largura inteira: as linhas sao contiguas, uma copia so
     C->d->pushImage(x, y, rl, ra, (const lgfx::rgb565_t*)(img + (size_t)ry * passo));
@@ -201,16 +215,17 @@ static int t_limpar(bvm* vm)
   if (!exige_tela(vm)) { be_return_nil(vm); }
   medir_prim _m(P_LIMPAR);
   const uint16_t cor = (uint16_t)arg_int(vm, 1, TFT_BLACK);
-  if (C->alvo) { C->d->fillScreen(cor); }   // a camada inteira
-  else        { tab5_tela_limpar(C->a.x, C->a.y, C->a.largura, C->a.altura, cor); }
+  if (C->alvo || C->fantasma) { C->d->fillScreen(cor); }   // a camada (ou o sprite do fantasma) inteira
+  else                        { tab5_tela_limpar(C->a.x, C->a.y, C->a.largura, C->a.altura, cor); }
+  if (berry_espelho_ativo()) { berry_espelho_limpar(C->alvo, cor); }
   be_return_nil(vm);
 }
 
 // Retangulo grande vai em faixas (tab5_tela_limpar), como pede o ESCREVENDO_APPS.
 static void preencher(int x, int y, int l, int a, uint16_t cor)
 {
-  // tab5_tela_limpar e da TELA do sistema: numa camada, o fillRect dela.
-  if (!C->alvo && (int64_t)l * a > 40000) { tab5_tela_limpar(x, y, l, a, cor); }
+  // tab5_tela_limpar e da TELA do sistema: numa camada (ou no fantasma), o fillRect dela.
+  if (!C->alvo && !C->fantasma && (int64_t)l * a > 40000) { tab5_tela_limpar(x, y, l, a, cor); }
   else                        { C->d->fillRect(x, y, l, a, cor); }
 }
 
@@ -224,6 +239,7 @@ static int t_retangulo(bvm* vm)
   const bool cheio = be_top(vm) < 6 || be_tobool(vm, 6);
   if (cheio) { preencher(x, y, l, a, cor); }
   else       { C->d->drawRect(x, y, l, a, cor); }
+  if (berry_espelho_ativo()) { berry_espelho_ret(C->alvo, x - C->a.x, y - C->a.y, l, a, cor, cheio); }
   be_return_nil(vm);
 }
 
@@ -233,8 +249,10 @@ static int t_circulo(bvm* vm)
   medir_prim _m(P_CIRCULO);
   const int x = C->a.x + arg_int(vm, 1, 0), y = C->a.y + arg_int(vm, 2, 0), r = arg_int(vm, 3, 10);
   const uint16_t cor = (uint16_t)arg_int(vm, 4, TFT_WHITE);
-  if (be_top(vm) < 5 || be_tobool(vm, 5)) { C->d->fillCircle(x, y, r, cor); }
-  else                                     { C->d->drawCircle(x, y, r, cor); }
+  const bool cheio = be_top(vm) < 5 || be_tobool(vm, 5);
+  if (cheio) { C->d->fillCircle(x, y, r, cor); }
+  else       { C->d->drawCircle(x, y, r, cor); }
+  if (berry_espelho_ativo()) { berry_espelho_circ(C->alvo, x - C->a.x, y - C->a.y, r, cor, cheio); }
   be_return_nil(vm);
 }
 
@@ -242,9 +260,10 @@ static int t_linha(bvm* vm)
 {
   if (!exige_tela(vm)) { be_return_nil(vm); }
   medir_prim _m(P_LINHA);
-  C->d->drawLine(C->a.x + arg_int(vm, 1, 0), C->a.y + arg_int(vm, 2, 0),
-                C->a.x + arg_int(vm, 3, 0), C->a.y + arg_int(vm, 4, 0),
-                (uint16_t)arg_int(vm, 5, TFT_WHITE));
+  const int x0 = arg_int(vm, 1, 0), y0 = arg_int(vm, 2, 0), x1 = arg_int(vm, 3, 0), y1 = arg_int(vm, 4, 0);
+  const uint16_t cor = (uint16_t)arg_int(vm, 5, TFT_WHITE);
+  C->d->drawLine(C->a.x + x0, C->a.y + y0, C->a.x + x1, C->a.y + y1, cor);
+  if (berry_espelho_ativo()) { berry_espelho_linha(C->alvo, x0, y0, x1, y1, cor); }
   be_return_nil(vm);
 }
 
@@ -261,13 +280,16 @@ static int t_texto(bvm* vm)
   if (!exige_tela(vm)) { be_return_nil(vm); }
   medir_prim _m(P_TEXTO);
   const lgfx::TextStyle estilo = C->d->getTextStyle();
+  const float tam = arg_tam(vm, 4);
+  const uint16_t cor = (uint16_t)arg_int(vm, 5, TFT_WHITE);
   tab5_fonte_corpo(*C->d);
-  tab5_texto(*C->d, arg_tam(vm, 4));
+  tab5_texto(*C->d, tam);
   const int al = arg_int(vm, 6, 0);
   C->d->setTextDatum(al == 1 ? top_center : al == 2 ? top_right : top_left);
-  C->d->setTextColor((uint16_t)arg_int(vm, 5, TFT_WHITE));   // sem fundo: transparente
+  C->d->setTextColor(cor);   // sem fundo: transparente
   C->d->drawString(arg_txt(vm, 1), C->a.x + arg_int(vm, 2, 0), C->a.y + arg_int(vm, 3, 0));
   C->d->setTextStyle(estilo);
+  if (berry_espelho_ativo()) { berry_espelho_texto(C->alvo, arg_int(vm, 2, 0), arg_int(vm, 3, 0), tam, cor, al, arg_txt(vm, 1)); }
   be_return_nil(vm);
 }
 
@@ -308,8 +330,10 @@ static int t_arredondado(bvm* vm)
   const int x = C->a.x + arg_int(vm, 1, 0), y = C->a.y + arg_int(vm, 2, 0);
   const int l = arg_int(vm, 3, 0), a = arg_int(vm, 4, 0), r = arg_int(vm, 5, 12);
   const uint16_t cor = (uint16_t)arg_int(vm, 6, TFT_WHITE);
-  if (be_top(vm) < 7 || be_tobool(vm, 7)) { C->d->fillRoundRect(x, y, l, a, r, cor); }
-  else                                     { C->d->drawRoundRect(x, y, l, a, r, cor); }
+  const bool cheio = be_top(vm) < 7 || be_tobool(vm, 7);
+  if (cheio) { C->d->fillRoundRect(x, y, l, a, r, cor); }
+  else       { C->d->drawRoundRect(x, y, l, a, r, cor); }
+  if (berry_espelho_ativo()) { berry_espelho_arred(C->alvo, x - C->a.x, y - C->a.y, l, a, r, cor, cheio); }
   be_return_nil(vm);
 }
 
@@ -321,8 +345,12 @@ static int t_triangulo(bvm* vm)
   const int x1 = C->a.x + arg_int(vm, 3, 0), y1 = C->a.y + arg_int(vm, 4, 0);
   const int x2 = C->a.x + arg_int(vm, 5, 0), y2 = C->a.y + arg_int(vm, 6, 0);
   const uint16_t cor = (uint16_t)arg_int(vm, 7, TFT_WHITE);
-  if (be_top(vm) < 8 || be_tobool(vm, 8)) { C->d->fillTriangle(x0, y0, x1, y1, x2, y2, cor); }
-  else                                     { C->d->drawTriangle(x0, y0, x1, y1, x2, y2, cor); }
+  const bool cheio = be_top(vm) < 8 || be_tobool(vm, 8);
+  if (cheio) { C->d->fillTriangle(x0, y0, x1, y1, x2, y2, cor); }
+  else       { C->d->drawTriangle(x0, y0, x1, y1, x2, y2, cor); }
+  if (berry_espelho_ativo()) {
+    berry_espelho_tri(C->alvo, x0 - C->a.x, y0 - C->a.y, x1 - C->a.x, y1 - C->a.y, x2 - C->a.x, y2 - C->a.y, cor, cheio);
+  }
   be_return_nil(vm);
 }
 
@@ -330,7 +358,10 @@ static int t_pixel(bvm* vm)
 {
   if (!exige_tela(vm)) { be_return_nil(vm); }
   medir_prim _m(P_PIXEL);
-  C->d->drawPixel(C->a.x + arg_int(vm, 1, 0), C->a.y + arg_int(vm, 2, 0), (uint16_t)arg_int(vm, 3, TFT_WHITE));
+  const int x = arg_int(vm, 1, 0), y = arg_int(vm, 2, 0);
+  const uint16_t cor = (uint16_t)arg_int(vm, 3, TFT_WHITE);
+  C->d->drawPixel(C->a.x + x, C->a.y + y, cor);
+  if (berry_espelho_ativo()) { berry_espelho_pixel(C->alvo, x, y, cor); }
   be_return_nil(vm);
 }
 
@@ -338,9 +369,10 @@ static int t_botao(bvm* vm)
 {
   if (!exige_tela(vm)) { be_return_nil(vm); }
   medir_prim _m(P_BOTAO);
-  tab5_botao(*C->d, C->a.x + arg_int(vm, 1, 0), C->a.y + arg_int(vm, 2, 0),
-             arg_int(vm, 3, 200), arg_int(vm, 4, 64), arg_txt(vm, 5),
-             (uint16_t)arg_int(vm, 6, TFT_SKYBLUE));
+  const int x = arg_int(vm, 1, 0), y = arg_int(vm, 2, 0), l = arg_int(vm, 3, 200), a = arg_int(vm, 4, 64);
+  const uint16_t cor = (uint16_t)arg_int(vm, 6, TFT_SKYBLUE);
+  tab5_botao(*C->d, C->a.x + x, C->a.y + y, l, a, arg_txt(vm, 5), cor);
+  if (berry_espelho_ativo()) { berry_espelho_botao(C->alvo, x, y, l, a, cor, arg_txt(vm, 5)); }
   be_return_nil(vm);
 }
 
@@ -351,6 +383,7 @@ static int t_botao(bvm* vm)
 // "numero", "busca", "paragrafo", "codigo" ou "comando".
 static int k_abrir(bvm* vm)
 {
+  if (C->fantasma) { be_return_nil(vm); }   // no navegador: as teclas vem do PC
   if (so_janela(vm, "o teclado")) {
     static const char* const NOMES[TECVIRT_TIPOS] = { "texto", "ascii", "senha", "numero", "busca",
                                                        "paragrafo", "codigo", "comando" };
@@ -361,7 +394,7 @@ static int k_abrir(bvm* vm)
   }
   be_return_nil(vm);
 }
-static int k_fechar(bvm* vm) { if (so_janela(vm, "o teclado")) { s_kb_pedido = KB_FECHAR; } be_return_nil(vm); }
+static int k_fechar(bvm* vm) { if (!C->fantasma && so_janela(vm, "o teclado")) { s_kb_pedido = KB_FECHAR; } be_return_nil(vm); }
 static int k_aberto(bvm* vm) { be_pushbool(vm, kb_aberto()); be_return(vm); }
 static int k_fisico(bvm* vm) { be_pushbool(vm, tab5_teclado_presente()); be_return(vm); }
 

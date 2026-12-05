@@ -60,6 +60,13 @@ static int      s_ordem_votos = 0;
 static bool     s_acel_primeiro = false;
 static tab5_imu_fifo_diag_t s_dg;              // contadores (so da tarefa de interface)
 
+// Le um registrador do BMI270 e diz se o I2C respondeu (readRegister8 devolve 0
+// na falha, igual a um registrador valendo 0).
+static bool ler(uint8_t reg, uint8_t* v)
+{
+  return M5.In_I2C.readRegister(s_bmi, reg, v, 1, BMI_I2C_HZ);
+}
+
 bool tab5_imu_fifo_ligado(void) { return s_bmi != 0; }
 
 bool tab5_imu_fifo_ligar(tab5_imu_fifo_info_t* info)
@@ -70,16 +77,25 @@ bool tab5_imu_fifo_ligar(tab5_imu_fifo_info_t* info)
   }
   if (!s_bmi) { return false; }
 
-  s_fifo_buf = (uint8_t*)heap_caps_malloc(FIFO_BUF, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  // Na PSRAM (R2): o FIFO e lido pela CPU, por I2C sem DMA. Eram 2 KB da
+  // SRAM interna presos enquanto o Radar estivesse aberto.
+  s_fifo_buf = (uint8_t*)heap_caps_malloc(FIFO_BUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!s_fifo_buf) { s_bmi = 0; return false; }
 
   // Giro e acelerometro ligados (alguem pode ter deixado so o acelerometro
   // para economizar - ver tab5_power_imu_so_acelerometro).
-  const uint8_t pwr = M5.In_I2C.readRegister8(s_bmi, BMI_PWR_CTRL, BMI_I2C_HZ);
+  // Qualquer leitura que falhe: sem IMU (libera o buffer e desliga).
+  uint8_t pwr = 0, pconf = 0, ar = 0, gr = 0;
+  if (!ler(BMI_PWR_CTRL, &pwr) || !ler(BMI_PWR_CONF, &pconf) || !ler(BMI_ACC_RANGE, &ar) ||
+      !ler(BMI_GYR_RANGE, &gr) || !ler(BMI_GYR_CONF, &s_gyr_conf_antes)) {
+    heap_caps_free(s_fifo_buf);
+    s_fifo_buf = nullptr;
+    s_bmi = 0;
+    return false;
+  }
   if ((pwr & 0x06) != 0x06) { M5.In_I2C.writeRegister8(s_bmi, BMI_PWR_CTRL, pwr | 0x06, BMI_I2C_HZ); }
   // Economia avancada (PWR_CONF bit0) desligada: com ela o chip pode
   // cochilar entre amostras. O M5Unified ja deixa 0; aqui so garante.
-  const uint8_t pconf = M5.In_I2C.readRegister8(s_bmi, BMI_PWR_CONF, BMI_I2C_HZ);
   if (pconf & 0x01) {
     M5.In_I2C.writeRegister8(s_bmi, BMI_PWR_CONF, pconf & ~0x01, BMI_I2C_HZ);
     vTaskDelay(pdMS_TO_TICKS(2));   // o datasheet pede 450 us antes da proxima escrita
@@ -87,9 +103,8 @@ bool tab5_imu_fifo_ligar(tab5_imu_fifo_info_t* info)
 
   // Escalas e taxa: lidas do chip, nao supostas - o M5Unified nao as muda
   // hoje, mas se mudar o rumo continua certo.
-  const uint8_t ar = M5.In_I2C.readRegister8(s_bmi, BMI_ACC_RANGE, BMI_I2C_HZ) & 0x03;
-  const uint8_t gr = M5.In_I2C.readRegister8(s_bmi, BMI_GYR_RANGE, BMI_I2C_HZ) & 0x07;
-  s_gyr_conf_antes = M5.In_I2C.readRegister8(s_bmi, BMI_GYR_CONF, BMI_I2C_HZ);
+  ar &= 0x03;
+  gr &= 0x07;
   if (!(s_gyr_conf_antes & BMI_GYR_RUIDO)) {
     M5.In_I2C.writeRegister8(s_bmi, BMI_GYR_CONF, s_gyr_conf_antes | BMI_GYR_RUIDO, BMI_I2C_HZ);
   }
@@ -103,7 +118,12 @@ bool tab5_imu_fifo_ligar(tab5_imu_fifo_info_t* info)
   s_odr_n = 0;
   memset(&s_dg, 0, sizeof(s_dg));
 
-  s_fifo_cfg1_antes = M5.In_I2C.readRegister8(s_bmi, BMI_FIFO_CFG1, BMI_I2C_HZ);
+  if (!ler(BMI_FIFO_CFG1, &s_fifo_cfg1_antes)) {
+    heap_caps_free(s_fifo_buf);
+    s_fifo_buf = nullptr;
+    s_bmi = 0;
+    return false;
+  }
   M5.In_I2C.writeRegister8(s_bmi, BMI_FIFO_CFG0, 0x00, BMI_I2C_HZ);   // fila corrente, sem relogio
   M5.In_I2C.writeRegister8(s_bmi, BMI_FIFO_CFG1, BMI_FIFO_LIGADO, BMI_I2C_HZ);
   M5.In_I2C.writeRegister8(s_bmi, BMI_CMD, BMI_FIFO_FLUSH, BMI_I2C_HZ);

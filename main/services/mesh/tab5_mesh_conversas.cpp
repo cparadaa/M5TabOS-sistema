@@ -17,6 +17,7 @@
 static const char *TAG = "mesh";
 
 static int      visivel_de(int interno);
+static int      ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max, bool com_desfechos);
 
 // NAO LIDAS QUE SOBREVIVEM AO SERVICO. Parar o servico (troca de via, Wi-Fi
 // caindo no modo internet, Bluetooth caindo, C6L achado no Grove) zera
@@ -40,12 +41,41 @@ static nao_lida_guardada_t* guardada_de(bool canal, uint8_t idx, uint32_t no, bo
   return livre;
 }
 
+// A PREVIA TAMBEM SOBREVIVE AO SERVICO, pelo mesmo motivo: parar e subir o servico
+// zera s_conv[], e reler a ultima mensagem de cada conversa no cartao a cada
+// vez seria caro a toa (o historico nao mudou). Aqui fica a previa de cada
+// conversa que a teve, pela chave; achar_ou_criar_conversa() a devolve.
+typedef struct {
+  bool usada; bool canal; uint8_t idx; uint32_t no;
+  uint32_t em, de; char texto[sizeof(((mesh_conversa_t*)0)->ultima_texto)];
+} previa_guardada_t;
+static previa_guardada_t s_previas[MESH_MAX_CONVERSAS];
+
+static previa_guardada_t* previa_de(bool canal, uint8_t idx, uint32_t no, bool criar)
+{
+  previa_guardada_t* livre = nullptr;
+  for (auto& p : s_previas) {
+    if (!p.usada) { if (!livre) { livre = &p; } continue; }
+    if (canal && p.canal && p.idx == idx) { return &p; }
+    if (!canal && !p.canal && p.no == no) { return &p; }
+  }
+  if (!criar || !livre) { return nullptr; }
+  *livre = { true, canal, idx, no, 0, 0, "" };
+  return livre;
+}
+
 // Com a trava tomada (ou com o servico parado). Fotografa as conversas vivas.
 void guardar_nao_lidas(void)
 {
   for (int i = 0; i < MESH_MAX_CONVERSAS; ++i) {
     const mesh_conversa_t& c = s_conv[i];
     if (!c.usada) { continue; }
+    if (c.ultima_texto[0]) {
+      if (previa_guardada_t* p = previa_de(c.canal, c.idx, c.no, true)) {
+        p->em = c.ultima_em; p->de = c.ultima_de;
+        snprintf(p->texto, sizeof(p->texto), "%s", c.ultima_texto);
+      }
+    }
     nao_lida_guardada_t* g = guardada_de(c.canal, c.idx, c.no, c.nao_lidas > 0);
     if (!g) { continue; }
     if (c.nao_lidas > 0) { g->n = (uint16_t)(c.nao_lidas > 0xFFFF ? 0xFFFF : c.nao_lidas); }
@@ -322,6 +352,10 @@ int achar_ou_criar_conversa(bool canal, uint8_t idx, uint32_t no)
     s_conv[i].idx = idx;
     s_conv[i].no  = no;
     if (const nao_lida_guardada_t* g = guardada_de(canal, idx, no, false)) { s_conv[i].nao_lidas = g->n; }
+    if (const previa_guardada_t* p = previa_de(canal, idx, no, false)) {
+      s_conv[i].ultima_em = p->em; s_conv[i].ultima_de = p->de;
+      snprintf(s_conv[i].ultima_texto, sizeof(s_conv[i].ultima_texto), "%s", p->texto);
+    }
     if (canal) {
       // Nome REAL, se o radio ja nos contou (FromRadio campo 10). O rotulo
       // inventado abaixo e so o que resta enquanto a configuracao nao chegou.
@@ -377,6 +411,27 @@ void gravar_msg(int ci, const mesh_msg_t* m)
   if (!tab5_sd_anexar(MESH_PASTA, arquivo, linha, nullptr, true)) {
     ESP_LOGW(TAG, "gravador cheio - mensagem NAO foi salva no cartao");
   }
+}
+
+// A PREVIA DA CONVERSA: o comeco da ultima mensagem, numa linha, para a coluna de
+// conversas do app mostrar sem ler o cartao a cada desenho. COM A TRAVA tomada.
+void anotar_ultima(int ci, const mesh_msg_t* m)
+{
+  if (ci < 0) { return; }
+  mesh_conversa_t& c = s_conv[ci];
+  c.ultima_de = m->de;
+  size_t k = 0;
+  const char* p = m->texto;
+  for (; *p && k + 1 < sizeof(c.ultima_texto); ++p) {
+    c.ultima_texto[k++] = (*p == '\n' || *p == '\r') ? ' ' : *p;
+  }
+  // Parou no meio de um caractere UTF-8 (o proximo byte e continuacao): tira o
+  // pedaco, para nao sobrar meia letra.
+  if (*p && ((unsigned char)*p & 0xC0) == 0x80) {
+    while (k > 0 && ((unsigned char)c.ultima_texto[k - 1] & 0xC0) == 0x80) { --k; }
+    if (k > 0) { --k; }
+  }
+  c.ultima_texto[k] = 0;
 }
 
 // AS CONVERSAS QUE ESTAO NO CARTAO, sem precisar do radio.
@@ -449,6 +504,30 @@ int tab5_mesh_carregar_do_cartao(void)
   }
   destravar();
   closedir(dir);
+
+  // A PREVIA das conversas que ainda nao a tem (so as que vieram do cartao: as
+  // que receberam mensagem ao vivo ja ganharam em guardar_msg): le a ultima
+  // mensagem de cada uma, UMA vez, aqui no worker - o desenho nunca le o cartao.
+  for (int i = 0; i < MESH_MAX_CONVERSAS; ++i) {
+    travar();
+    const bool precisa = s_conv[i].usada && !s_conv[i].ultima_texto[0];
+    const bool canal = s_conv[i].canal;
+    const uint8_t idx = s_conv[i].idx;
+    const uint32_t no = s_conv[i].no;
+    destravar();
+    if (!precisa) { continue; }
+
+    mesh_msg_t m;
+    if (ler_historico(canal, idx, no, &m, 1, false) < 1) { continue; }   // so o texto: sem o envios.txt
+    travar();
+    // A coluna pode ter mudado enquanto o cartao era lido: confere a chave.
+    if (s_conv[i].usada && s_conv[i].canal == canal && s_conv[i].idx == idx && s_conv[i].no == no
+     && !s_conv[i].ultima_texto[0]) {
+      s_conv[i].ultima_em = m.quando;
+      anotar_ultima(i, &m);
+    }
+    destravar();
+  }
   tab5_sd_desmontar();
 
   ESP_LOGI(TAG, "cartao: %d conversa(s) no arquivo", achadas);
@@ -487,8 +566,7 @@ int tab5_mesh_conversa_com(uint32_t no)
 // Mesmo papel de tab5_mesh_conversa_com(), para CANAL - criado
 // junto da opcao de apagar canal, para "canais disponiveis" poder reabrir um
 // que foi escondido (ver o aviso grande da flag de apagados, e
-// tab5_mesh_num_canais_disponiveis()/tab5_mesh_canal_disponivel() no fim
-// deste arquivo).
+// tab5_mesh_num_canais()/tab5_mesh_canal(), em mesh/tab5_mesh_canais.cpp).
 int tab5_mesh_conversa_do_canal(uint8_t idx)
 {
   if (idx >= MESH_MAX_CANAIS) { return -1; }
@@ -736,7 +814,10 @@ int tab5_mesh_historico(int conversa, mesh_msg_t* saida, int max)
   return tab5_mesh_historico_de(c.canal, c.idx, c.no, saida, max);
 }
 
-int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max)
+// O leitor do historico. 'com_desfechos' false: nao le o envios.txt (os desfechos
+// ficam so no que o anel ao vivo sabe) - para quem so quer o TEXTO da cauda (a
+// previa da coluna de conversas), sem varrer o arquivo de desfechos.
+static int ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max, bool com_desfechos)
 {
   mesh_conversa_t c = { };
   c.canal = canal; c.idx = idx; c.no = no;
@@ -770,8 +851,12 @@ int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* sai
   }
 
   // Desfechos carregados UMA VEZ, antes do loop. Ver o comentario da tabela.
-  static desfecho_t desf[MESH_DESFECHOS];
-  const int n_desf = carregar_desfechos(desf, MESH_DESFECHOS);
+  // Uma tabela POR CHAMADA (PSRAM, ~1 KB): esta funcao e chamada ao mesmo
+  // tempo pelo app (worker) e pela pagina web (tarefa do httpd) - uma tabela
+  // static unica era sobrescrita por uma no meio da leitura da outra. Sem
+  // memoria, segue sem desfechos (as mensagens aparecem sem o tique).
+  desfecho_t* desf = com_desfechos ? (desfecho_t*)heap_caps_malloc(MESH_DESFECHOS * sizeof(desfecho_t), MALLOC_CAP_SPIRAM) : nullptr;
+  const int n_desf = desf ? carregar_desfechos(desf, MESH_DESFECHOS) : 0;
 
   int n = 0, primeiro = 0, voltas = 0;
   // TEM QUE CABER O PREFIXO (~60 bytes: "M4,quando,de,snr,rssi,vmqtt,saltos,
@@ -836,6 +921,7 @@ int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* sai
   }
   fclose(f);
   heap_caps_free(vbuf);
+  heap_caps_free(desf);
   tab5_sd_desmontar();
 
   // Desenrola a janela para a ordem cronologica.
@@ -851,3 +937,9 @@ int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* sai
   }
   return n;
 }
+
+int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max)
+{
+  return ler_historico(canal, idx, no, saida, max, true);
+}
+

@@ -34,6 +34,7 @@
 #include "tab5_musica.hpp"
 #include "tab5_volumes.hpp"
 #include "tab5_hora.hpp"   // tab5_agora_ms
+#include "tab5_memoria.hpp"   // tab5_memoria_ao_apertar
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -66,13 +67,6 @@ static uint16_t destaque(void)
 static uint16_t sobre_destaque(void)
 {
   return (ajustes_tema_espectro() % 5) == 1 ? (uint16_t)TEMA_SOBRE_DESTAQUE : (uint16_t)TFT_BLACK;   // 1 = o tema azul
-}
-
-static void tempo_txt(char* out, size_t n, uint32_t ms)
-{
-  const uint32_t s = ms / 1000;
-  if (s >= 3600) { snprintf(out, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60)); }
-  else           { snprintf(out, n, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60)); }
 }
 
 // O que mostrar de um arquivo: "Artista - Titulo (Video).mp3" -> titulo
@@ -217,10 +211,15 @@ static uint32_t s_dur_gen = 0;
 // A capa: um sprite (PSRAM) que o worker pinta; a interface so le com s_capa_ok.
 static M5Canvas* s_capa = nullptr;
 static bool      s_capa_ok = false;
+// A minicapa da barra "tocando agora": 72x72, tirada de s_capa por media de area
+// (reduzir de ate 560 para 72 pulando pixels fica serrilhado). Mesma regra de posse de s_capa.
+static const int MINI_CAPA_L = 72;
+static M5Canvas* s_mini_capa = nullptr;
 static uint32_t  s_capa_ver = 0xFFFFFFFF;
 static char      s_capa_arq[200] = "";
 static std::atomic<int> s_capa_feita{0};   // 1 = pintou, -1 = nao abriu
 static bool      s_capa_rodando = false;   // o worker esta pintando o sprite
+static bool      s_aberto = false;         // o app esta na tela (a capa guardada so e solta com ele fechado)
 static uint16_t  s_tinta = 0;              // o fundo da tela Tocando (da cor da capa)
 static uint16_t  s_tinta_tras = 0;
 static bool      s_ver_espectro = false;   // tocar na capa troca capa <-> espectro
@@ -474,6 +473,29 @@ static void duracoes_seguir(void)
 typedef struct { char arq[200]; } capa_arg_t;
 static capa_arg_t s_capa_arg;
 
+// Reduz s_capa para s_mini_capa: cada pixel da miniatura e a media (RGB) do bloco
+// correspondente da capa. readPixel ja devolve RGB565 normal (sem se preocupar com a
+// ordem de bytes do buffer); roda no worker, entao o custo nao pesa na interface.
+static void mini_capa_pintar(void)
+{
+  const int L = s_capa->width(), M = MINI_CAPA_L;
+  for (int j = 0; j < M; ++j) {
+    const int y0 = j * L / M, y1 = (j + 1) * L / M > y0 ? (j + 1) * L / M : y0 + 1;
+    for (int i = 0; i < M; ++i) {
+      const int x0 = i * L / M, x1 = (i + 1) * L / M > x0 ? (i + 1) * L / M : x0 + 1;
+      uint32_t sr = 0, sg = 0, sb = 0;
+      for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+          const uint16_t p = s_capa->readPixel(x, y);
+          sr += (p >> 11) & 31; sg += (p >> 5) & 63; sb += p & 31;
+        }
+      }
+      const uint32_t n = (uint32_t)(y1 - y0) * (x1 - x0);
+      s_mini_capa->writePixel(i, j, (uint16_t)((((sr + n / 2) / n) << 11) | (((sg + n / 2) / n) << 5) | ((sb + n / 2) / n)));
+    }
+  }
+}
+
 static void trab_capa(void* arg)
 {
   const capa_arg_t* c = (const capa_arg_t*)arg;
@@ -507,6 +529,7 @@ static void trab_capa(void* arg)
         const float esc = 0.32f;
         s_tinta_tras = (uint16_t)(((int)(lim(r5) * esc * 31) << 11) | ((int)(lim(g6) * esc * 63) << 5) | (int)(lim(b5) * esc * 31));
       }
+      if (s_mini_capa) { mini_capa_pintar(); }
       r = 1;
     }
   }
@@ -829,10 +852,10 @@ static void desenhar_progresso(lgfx::LovyanGFX& d, const area_t& a, const geo_tc
   if (feito > 0) { d.fillRoundRect(lx, ly - 3, feito, 6, 3, TEMA_TEXTO); }
   if (e.ativo && dur) { d.fillCircle(lx + feito, ly, 10, TEMA_TEXTO); }
   char tp[16], td[20];
-  tempo_txt(tp, sizeof(tp), e.ativo ? pos : 0);
+  tab5_tempo_txt(tp, sizeof(tp), e.ativo ? pos : 0);
   if (e.ativo && dur) {
-    if (s_restante) { char r[16]; tempo_txt(r, sizeof(r), dur - pos); snprintf(td, sizeof(td), "-%s", r); }
-    else            { tempo_txt(td, sizeof(td), dur); }
+    if (s_restante) { char r[16]; tab5_tempo_txt(r, sizeof(r), dur - pos); snprintf(td, sizeof(td), "-%s", r); }
+    else            { tab5_tempo_txt(td, sizeof(td), dur); }
   } else {
     snprintf(td, sizeof(td), "--:--");
   }
@@ -1008,7 +1031,7 @@ static void linha_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int largura
       uint32_t ms;
       if (tab5_musica_duracao_lembrada(l.caminho, &ms) && ms) {
         char dt[16];
-        tempo_txt(dt, sizeof(dt), ms);
+        tab5_tempo_txt(dt, sizeof(dt), ms);
         tab5_escrever(d, dt, bx - 40, cy, 24, false, TEMA_TEXTO_2, TEMA_FUNDO, middle_right);
       }
       dir = bx - 40 - 80;
@@ -1041,10 +1064,10 @@ static void miniplayer(lgfx::LovyanGFX& d, const area_t& a, const tab5_musica_es
   const uint16_t bg = s_tinta ? s_tinta : TEMA_SUPERFICIE;
   d.fillRoundRect(a.x + 12, y + 8, W - 24, MINI_A - 16, TEMA_RAIO_G, bg);
   const int cy = y + MINI_A / 2;
-  const int q = 72, qx = a.x + 28;
-  if (s_capa_ok && s_capa) {
-    const float z = (float)q / s_capa->width();
-    s_capa->pushRotateZoomWithAA(&d, qx + q / 2.0f, cy, 0.0f, z, z);
+  const int q = MINI_CAPA_L, qx = a.x + 28;
+  if (s_capa_ok && s_mini_capa) {
+    s_mini_capa->pushSprite(&d, qx, cy - q / 2);
+    cantos(d, qx, cy - q / 2, q, TEMA_RAIO_P, bg);
   } else {
     d.fillRoundRect(qx, cy - q / 2, q, q, TEMA_RAIO_P, TEMA_SUPERFICIE_ALTA);
     ic_nota(d, qx + q / 2, cy - 2, 28, destaque());
@@ -1315,7 +1338,9 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
     if (ce == TAB5_MUSICA_CAPA_PRONTA && e.ativo) {
       if (strcmp(arq, s_capa_arq) != 0 || !s_capa_ok) {
         if (!s_capa) { const int L = geo_tc(a).capa_l; s_capa = tab5_sprite_novo(&d, L, L); }
+        if (!s_mini_capa) { s_mini_capa = tab5_sprite_novo(&d, MINI_CAPA_L, MINI_CAPA_L); }   // sem memoria: a barra usa o icone
         if (s_capa) {
+          if (s_capa_ok) { tudo = true; }   // a capa velha sai: o quadrado se redesenha (senao o espectro pinta por cima)
           s_capa_ok = false;   // a interface solta o sprite ate o worker terminar
           snprintf(s_capa_arq, sizeof(s_capa_arq), "%s", arq);
           snprintf(s_capa_arg.arq, sizeof(s_capa_arg.arq), "%s", arq);
@@ -1560,6 +1585,7 @@ static void ao_teclar(const char* txt, uint8_t codigo, uint8_t)
 // ---- ciclo de vida --------------------------------------------------------------------------
 static bool ao_abrir(void)
 {
+  s_aberto = true;
   if (!s_lin)      { s_lin      = (linha_t*)heap_caps_malloc(sizeof(linha_t) * LIN_MAX, MALLOC_CAP_SPIRAM); }
   if (!s_lin_tras) { s_lin_tras = (linha_t*)heap_caps_malloc(sizeof(linha_t) * LIN_MAX, MALLOC_CAP_SPIRAM); }
   if (!s_lin || !s_lin_tras) { return false; }
@@ -1592,8 +1618,22 @@ static bool ao_abrir(void)
   return true;
 }
 
+// O GANCHO DE MEMORIA (ver tab5_memoria.hpp): com o app FECHADO a capa guardada
+// (~627 KB) so serve para a volta ser rapida - se a memoria aperta, solta; ao
+// reabrir o desenhar pinta de novo. Roda na interface, a mesma tarefa de
+// ao_abrir/ao_fechar, entao s_aberto nao muda no meio. Nao espera nada.
+static void soltar_capa_guardada(void)
+{
+  if (s_aberto || !s_capa || s_capa_rodando) { return; }
+  tab5_sprite_soltar(&s_capa);
+  tab5_sprite_soltar(&s_mini_capa);
+  s_capa_ok = false;
+  s_capa_arq[0] = '\0';
+}
+
 static void ao_fechar(void)
 {
+  s_aberto = false;
   // A musica continua (parte de fundo); a lista, a capa e o resto saem da
   // memoria. O worker ja terminou (o sistema espera antes de chamar isto).
   if (s_nova) { s_nova = false; tecvirt_fechar(&s_kb); }
@@ -1610,8 +1650,11 @@ static void ao_fechar(void)
   tab5_musica_estado(&e);
   if (!e.ativo || !s_capa_ok) {
     tab5_sprite_soltar(&s_capa);
+    tab5_sprite_soltar(&s_mini_capa);
     s_capa_ok = false;
     s_capa_arq[0] = '\0';
+  } else {
+    tab5_memoria_ao_apertar(soltar_capa_guardada);   // fica guardada, mas solta se a memoria apertar (repetir e ignorado)
   }
   s_capa_rodando = s_dur_rodando = false;
   s_n = 0;
@@ -1626,6 +1669,7 @@ static void ao_girar(void)
 {
   if (!s_capa_rodando) {
     tab5_sprite_soltar(&s_capa);
+    tab5_sprite_soltar(&s_mini_capa);
     s_capa_ok = false;
     s_capa_arq[0] = '\0';
     s_capa_ver = 0xFFFFFFFF;

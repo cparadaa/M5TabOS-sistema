@@ -206,7 +206,7 @@ static bool passa_filtro(const char* nome, const char* filtro)
   return false;
 }
 
-// Tres comparadores em vez de um com a ordem numa estatica: listar e chamado
+// Quatro comparadores em vez de um com a ordem numa estatica: listar e chamado
 // de mais de uma tarefa (o worker do app, o Berry).
 static int pastas_antes(const tab5_arq_item_t* a, const tab5_arq_item_t* b)
 {
@@ -236,6 +236,44 @@ static int por_data(const void* x, const void* y)
   if (a->data != b->data) { return a->data > b->data ? -1 : 1; }
   return strcasecmp(a->nome, b->nome);
 }
+static int por_tamanho(const void* x, const void* y)
+{
+  const tab5_arq_item_t* a = (const tab5_arq_item_t*)x;
+  const tab5_arq_item_t* b = (const tab5_arq_item_t*)y;
+  const int p = pastas_antes(a, b);
+  if (p) { return p; }
+  if (a->bytes != b->bytes) { return a->bytes > b->bytes ? -1 : 1; }
+  return strcasecmp(a->nome, b->nome);
+}
+
+// Contexto da listagem: o que a callback precisa para filtrar e preencher.
+typedef struct {
+  tab5_arq_item_t* out;
+  int              max;
+  int              n;         // quantos foram preenchidos em 'out'
+  int              achados;   // quantos passaram nos filtros (pode passar de 'max')
+  const char*      filtro;
+  const char*      pasta;
+} listar_ctx_t;
+
+// Uma entrada da pasta (vinda do FatFs): aplica os filtros e preenche o item.
+static bool listar_entrada(const char* nome, bool dir, uint64_t bytes, int64_t data, void* ctx)
+{
+  listar_ctx_t* c = (listar_ctx_t*)ctx;
+  if (nome_escondido(nome)) { return true; }
+  if (!dir && !passa_filtro(nome, c->filtro)) { return true; }
+  char cheio[TAB5_ARQ_CAMINHO_MAX + TAB5_ARQ_NOME_MAX];
+  snprintf(cheio, sizeof(cheio), "%s/%s", c->pasta, nome);
+  if (!dir && !tab5_arq_visivel(cheio)) { return true; }
+  ++c->achados;
+  if (c->n >= c->max) { return true; }
+  tab5_arq_item_t* it = &c->out[c->n++];
+  snprintf(it->nome, sizeof(it->nome), "%s", nome);
+  it->tipo  = dir ? TAB5_ARQ_PASTA : tab5_arq_tipo(nome);
+  it->bytes = (!dir && bytes > 0) ? bytes : 0;
+  it->data  = data;
+  return true;
+}
 
 int tab5_arq_listar(const char* pasta, tab5_arq_item_t* out, int max, int* total,
                     tab5_arq_ordem_t ordem, const char* filtro)
@@ -244,36 +282,15 @@ int tab5_arq_listar(const char* pasta, tab5_arq_item_t* out, int max, int* total
   if (!tab5_arq_visivel(pasta) || !tab5_volume_montar(pasta)) { return -1; }
   // O que o gravador do cartao ainda segura tem que aparecer (tamanho, arquivo novo).
   if (tab5_volume_de(pasta) == TAB5_VOL_CARTAO) { tab5_sd_gravar_pendentes(); }
-  DIR* d = opendir(pasta);
-  if (!d) { tab5_volume_desmontar(pasta); return -1; }
-  int n = 0, achados = 0;
-  char cheio[TAB5_ARQ_CAMINHO_MAX + TAB5_ARQ_NOME_MAX];
-  struct dirent* e;
-  while ((e = readdir(d)) != nullptr) {
-    if (nome_escondido(e->d_name)) { continue; }
-    const bool dir = e->d_type == DT_DIR;
-    if (!dir && !passa_filtro(e->d_name, filtro)) { continue; }
-    snprintf(cheio, sizeof(cheio), "%s/%s", pasta, e->d_name);
-    if (!dir && !tab5_arq_visivel(cheio)) { continue; }
-    ++achados;
-    if (n >= max) { continue; }
-    tab5_arq_item_t* it = &out[n++];
-    snprintf(it->nome, sizeof(it->nome), "%s", e->d_name);
-    it->tipo  = dir ? TAB5_ARQ_PASTA : tab5_arq_tipo(e->d_name);
-    it->bytes = 0;
-    it->data  = 0;
-    // stat le so a entrada de diretorio (nao abre o arquivo).
-    struct stat st;
-    if (stat(cheio, &st) == 0) {
-      if (!dir && st.st_size > 0) { it->bytes = (uint64_t)st.st_size; }
-      it->data = (int64_t)st.st_mtime;
-    }
-  }
-  closedir(d);
+  // Pelo FatFs: cada entrada ja chega com tamanho e data, sem um stat() por arquivo.
+  listar_ctx_t c = { out, max, 0, 0, filtro, pasta };
+  if (tab5_volume_listar_pasta(pasta, listar_entrada, &c) < 0) { tab5_volume_desmontar(pasta); return -1; }
+  const int n = c.n, achados = c.achados;
   tab5_volume_desmontar(pasta);
   if (n > 1) {
     qsort(out, n, sizeof(tab5_arq_item_t),
           ordem == TAB5_ARQ_ORDEM_DATA ? por_data
+          : ordem == TAB5_ARQ_ORDEM_TAMANHO ? por_tamanho
           : ordem == TAB5_ARQ_ORDEM_NOME_INVERSA ? por_nome_inversa : por_nome);
   }
   if (total) { *total = achados; }

@@ -63,6 +63,11 @@ void tab5_imu_repouso(void);
 // Devolve false (com 'valida'=false em '*saida') se a IMU nunca mediu.
 bool tab5_imu_ultima(tab5_imu_dados_t* saida);
 
+// UMA LEITURA EM QUE DA PARA CONFIAR: ate 6 medidas, 10 ms entre elas, ate o
+// modulo da gravidade fazer sentido (0,6 a 1,4 g - parado, so a gravidade).
+// ~60 ms no pior caso. SO DA TAREFA DE INTERFACE, como tab5_imu_medir().
+bool tab5_imu_ler_fresca(tab5_imu_dados_t* m);
+
 // A IMU subiu e responde? (nao toca no I2C)
 bool tab5_imu_disponivel(void);
 

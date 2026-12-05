@@ -243,6 +243,7 @@ static void laco_trilha(fundo_t* f)
     if (tab5_sd_anexar(TRILHA_PASTA, s_nome, linha, "data_hora_utc,lat,lon,altitude_m,qualidade\n")) {
       mapa_adicionar(pos.lat, pos.lon, dia_chave);
       ++s_pontos;   // palavra sozinha, sem trava - ver o aviso no topo do arquivo
+      fundo_atividade(f);   // gravou: o relogio do ocioso volta a zero
       char resumo[NOTIF_RESUMO];
       snprintf(resumo, sizeof(resumo), "%lu ponto(s)", (unsigned long)s_pontos);
       fundo_estado(f, (int)s_pontos, resumo);
@@ -297,6 +298,9 @@ const fundo_def_t TRILHA_FUNDO = {
   .ao_iniciar = ao_iniciar,
   .ao_parar   = ao_parar,
   .com_som    = ajustes_beep_trilha,
+  // Nunca "ociosa": dentro de casa o GPS fica minutos sem fix e a trilha so
+  // espera - quem a ligou quer que ela continue ate mandar parar.
+  .ocioso_s   = FUNDO_NUNCA,
 };
 
 uint32_t tab5_trilha_pontos(void) { return s_pontos; }
@@ -340,7 +344,11 @@ void tab5_trilha_definir_beep(bool tocar)
 {
   ajustes_definir_beep_trilha(tocar);
   // A fonte da notificacao e a do kernel, pelo nome (registro idempotente).
-  notif_silenciar(notif_registrar(TRILHA_FUNDO.nome), !tocar);
+  // Solta logo: quem segura a vaga e o fundo enquanto roda; parado, o proximo
+  // inicio le a preferencia de novo (fundo_def_t.com_som).
+  const int id = notif_registrar(TRILHA_FUNDO.nome);
+  notif_silenciar(id, !tocar);
+  notif_soltar(id);
 }
 
 bool tab5_trilha_beep_ligado(void) { return ajustes_beep_trilha(); }

@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <atomic>
+#include "esp_err.h"
 #include <M5Unified.h>
 #include "tab5_quadro.hpp"
 
@@ -83,3 +84,8 @@ void tab5_tela_rolagem_custo(uint64_t* px, uint64_t* us);
 // respirar entre rajadas na pagina visivel. Fica so porque o app Cobra (aba do
 // jogo) ainda chama; sai quando ele deixar de chamar.
 static inline void tab5_tela_gastou(size_t) { }
+
+// Muda a frequencia do PWM do backlight (Hz). So o PWM: o brilho continua o
+// mesmo. Teste de bancada: driver de LED com tempo minimo de ligado nao obedece
+// duty pequeno em frequencia alta. Devolve o erro do driver LEDC.
+esp_err_t tab5_tela_pwm_hz(uint32_t hz);

@@ -3,7 +3,9 @@
 #include "tab5_donos.hpp"
 #include "tab5_wifi.hpp"
 #include "tab5_sd.hpp"
+#include "tab5_volumes.hpp"   // tab5_volume_ler_cauda
 #include "tab5_power.hpp"   // tab5_power_em_repouso
+#include "tab5_c6_sono.hpp"   // tab5_c6_sono_uso
 #include "notificacao.h"
 #include "ajustes.h"
 #include "app.h"
@@ -13,6 +15,7 @@
 #include "esp_wifi.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -49,11 +52,33 @@ static volatile uint8_t s_canal  = 0;
 static uint8_t          s_mac[6] = { };
 static int              s_notif  = -1;
 
-// Aparelhos ouvidos (so para contar "quantos"), e o ultimo frame.
+// APARELHOS OUVIDOS, e em que canal cada um mora. O canal vem do C6 (contrato
+// v4) a cada mensagem recebida: "este MAC falou no canal N". Fora do canal do
+// roteador, o envio para ele vai por VISITA (ver mais abaixo). Cheia, a vaga
+// do ouvido ha mais tempo e reaproveitada.
 #define VISTOS_MAX 16
-static uint8_t  s_vistos[VISTOS_MAX][6];
+typedef struct {
+  uint8_t mac[6];
+  uint8_t canal;      // 0 = nao sabido (C6 antigo)
+  int8_t  rssi;
+  int64_t visto_us;
+} par_t;
+static par_t    s_pares[VISTOS_MAX];
 static int      s_n_vistos = 0;
 static int64_t  s_ultimo_rx_us = 0;
+static uint8_t  s_proto = 0;   // versao do contrato do C6 (vem no PRONTO)
+
+// VISITA A OUTRO CANAL SEM SOLTAR O ROTEADOR (docs/ESPNOW_CANAIS.md). O C6
+// sai do canal de casa por alguns ms, manda (ou escuta) e volta; a conexao com
+// o roteador nao cai. Uma visita por vez: o servico pede e espera o
+// C6_VIS_ENCERRADA, que chega por este semaforo (direto do callback - pela
+// fila, uma ronda de 13 visitas encheria a fila e empurraria mensagens).
+#define VISITA_RESPOSTA_MS 150    // espera no canal do outro, para a resposta dele
+#define RONDA_ESCUTA_MS    60     // escuta por canal numa ronda
+#define RONDA_MS           30000  // uma ronda a cada 30 s, so com o app aberto e a tela acesa
+static SemaphoreHandle_t s_visita_fim = nullptr;
+static volatile bool     s_visita_ok = false;
+static volatile uint32_t s_visitas_ok = 0, s_visitas_falha = 0;
 
 // ENERGIA. O receptor do C6 so fica ligado o tempo todo quando o
 // ESP-NOW esta de fato em uso - ver quer_receptor_ligado(). Fora disso, modem
@@ -77,13 +102,15 @@ typedef struct {
   uint32_t tipo;                         // C6_MSG_* recebido, ou EV_ENVIAR
   uint16_t n;
   uint8_t  mac[6];                       // destino de EV_ENVIAR/EV_VARRER (FF.. = difusao)
-  uint8_t  dados[7 + C6_TEXTO_MAX + 1];
+  uint8_t  dados[C6_RECEBIDO_CAB_V4 + C6_TEXTO_MAX + 1];   // o maior cabecalho (RECEBIDO v4) + texto
 } evento_t;
 
 #define EV_ENVIAR 0x1000
 #define EV_CANAL  0x1001   // dados[0] = canal fixo (0 = o do roteador)
 #define EV_NADA   0x1002   // so acorda o loop (reavaliar o receptor)
 #define EV_VARRER 0x1003   // mac = destino, dados = texto: envia nos canais 1 a 13
+#define EV_VISITA 0x1004   // mac = destino, dados = canal + espera (2B) + texto: visita sem soltar o roteador
+#define EV_RONDA  0x1005   // escutar os outros canais agora
 
 static volatile uint8_t s_canal_fixo = 0;
 static int s_notif_canal = -1;   // pastilha cinza enquanto o WiFi esta solto do roteador
@@ -93,6 +120,15 @@ static QueueHandle_t s_fila = nullptr;
 static void ao_peer_data(uint32_t msg_id, const uint8_t* dados, size_t n, void*)
 {
   if (!s_fila) { return; }
+  // A VISITA nao passa pela fila (ver VISITA acima): conta e solta o semaforo.
+  if (msg_id == C6_MSG_VISITA) {
+    if (n >= sizeof(c6_visita_t) && dados && dados[0] == C6_VIS_ENCERRADA) {
+      s_visita_ok = (dados[4] != 0);   // c6_visita_t.status
+      if (s_visita_ok) { ++s_visitas_ok; } else { ++s_visitas_falha; }
+      if (s_visita_fim) { xSemaphoreGive(s_visita_fim); }
+    }
+    return;
+  }
   // ESTATICO: este callback roda na tarefa de recepcao do esp_hosted, cuja
   // stack nao e nossa - 270 bytes a mais nela e aposta. So essa tarefa chama
   // aqui (uma por vez), e o xQueueSend copia antes de voltar.
@@ -165,27 +201,31 @@ static void gravar_no_cartao(const espnow_msg_t* m)
 // historico so cresce, e antes era lido INTEIRO com a trava presa - a
 // interface, que pergunta pelas mensagens a cada desenho do app, ficava
 // esperando o cartao, e cada vez mais conforme o arquivo engordasse. Agora:
-// pula direto para os ultimos ~ESPNOW_HIST x 300 bytes (uma linha nao passa
-// de ~290: epoch, MAC, flags e ate 250 de texto), descarta a primeira linha
-// (provavelmente cortada no meio) e trava so o instante de guardar cada uma.
-#define ESPNOW_CAUDA_BYTES ((long)ESPNOW_HIST * 300)
+// le so os ultimos ~ESPNOW_HIST x 300 bytes (uma linha nao passa de ~290:
+// epoch, MAC, flags e ate 250 de texto; tab5_volume_ler_cauda ja descarta a
+// primeira linha, cortada no meio) e trava so o instante de guardar cada uma.
+#define ESPNOW_CAUDA_BYTES (ESPNOW_HIST * 300)
 static void carregar_do_cartao(void)
 {
   if (!tab5_sd_montar()) { return; }
   s_lendo_cartao = true;
-  FILE* f = tab5_sd_abrir(ESPNOW_PASTA, ESPNOW_ARQUIVO, "r");
-  if (f) {
+  char* cauda = nullptr;
+  char pasta[96], caminho[160];
+  if (tab5_sd_pasta_caminho(ESPNOW_PASTA, pasta, sizeof(pasta))) {
+    snprintf(caminho, sizeof(caminho), "%s/%s", pasta, ESPNOW_ARQUIVO);
+    size_t tam = 0;
+    cauda = tab5_volume_ler_cauda(caminho, (size_t)ESPNOW_CAUDA_BYTES, &tam);
+  }
+  if (cauda) {
     static char linha[400];   // estatico: a stack e da montagem do cartao
     int lidas = 0;
-    if (fseek(f, 0, SEEK_END) == 0) {
-      const long tam = ftell(f);
-      if (tam > ESPNOW_CAUDA_BYTES && fseek(f, tam - ESPNOW_CAUDA_BYTES, SEEK_SET) == 0) {
-        fgets(linha, sizeof(linha), f);   // o pedaco da linha cortada
-      } else {
-        fseek(f, 0, SEEK_SET);
-      }
-    }
-    while (fgets(linha, sizeof(linha), f)) {
+    // Uma linha por vez (com o '\n', como o fgets entregava; o que passa de
+    // sizeof(linha) fica de fora).
+    for (const char* p = cauda; *p; ) {
+      const char* fim = strchr(p, '\n');
+      const size_t len = fim ? (size_t)(fim - p) + 1 : strlen(p);
+      snprintf(linha, sizeof(linha), "%.*s", (int)len, p);
+      p += len;
       static espnow_msg_t m;
       memset(&m, 0, sizeof(m));
       unsigned long quando = 0;
@@ -216,17 +256,37 @@ static void carregar_do_cartao(void)
       destravar();
       ++lidas;
     }
-    fclose(f);
+    heap_caps_free(cauda);
     if (lidas) { ESP_LOGI(TAG, "cartao: %d mensagem(ns) no historico", lidas); }
   }
   s_lendo_cartao = false;
   tab5_sd_desmontar();
 }
 
-static void contar_visto(const uint8_t mac[6])
+// Chamar com a trava. canal 0 = nao sabido: nao apaga o que ja se sabia.
+static void contar_visto(const uint8_t mac[6], uint8_t canal, int8_t rssi)
 {
-  for (int i = 0; i < s_n_vistos; ++i) { if (memcmp(s_vistos[i], mac, 6) == 0) { return; } }
-  if (s_n_vistos < VISTOS_MAX) { memcpy(s_vistos[s_n_vistos++], mac, 6); }
+  par_t* p = nullptr;
+  for (int i = 0; i < s_n_vistos && !p; ++i) { if (memcmp(s_pares[i].mac, mac, 6) == 0) { p = &s_pares[i]; } }
+  if (!p && s_n_vistos < VISTOS_MAX) { p = &s_pares[s_n_vistos++]; memset(p, 0, sizeof(*p)); }
+  if (!p) {   // cheia: a vaga do mais antigo
+    p = &s_pares[0];
+    for (int i = 1; i < VISTOS_MAX; ++i) { if (s_pares[i].visto_us < p->visto_us) { p = &s_pares[i]; } }
+    memset(p, 0, sizeof(*p));
+  }
+  memcpy(p->mac, mac, 6);
+  if (canal) { p->canal = canal; p->rssi = rssi; }
+  p->visto_us = esp_timer_get_time();
+}
+
+// O canal onde o MAC foi ouvido por ultimo (0 = nao sabido).
+static uint8_t canal_do_par(const uint8_t mac[6])
+{
+  uint8_t c = 0;
+  travar();
+  for (int i = 0; i < s_n_vistos; ++i) { if (memcmp(s_pares[i].mac, mac, 6) == 0) { c = s_pares[i].canal; } }
+  destravar();
+  return c;
 }
 
 static uint32_t agora_epoch(void) { return tab5_hora_epoch(); }
@@ -277,17 +337,8 @@ static bool ir_para_canal(uint8_t c)
   for (int k = 0; k < 30 && tab5_wifi_estado() == TAB5_WIFI_CONECTADO; ++k) {
     vTaskDelay(pdMS_TO_TICKS(100));
   }
-  // CONFERE NO C6, e repete. Pedido no meio de uma
-  // reconexao (toque rapido roteador -> 1), o C6 recusa a troca calado e
-  // o radio fica no canal anterior - visto no log: "canal 1 -> 11". A
-  // unica verdade e o canal que o C6 diz que esta.
-  uint8_t real = 0; wifi_second_chan_t sec;
-  for (int tent = 0; tent < 5; ++tent) {
-    vTaskDelay(pdMS_TO_TICKS(200));
-    eh_host_peer_data_send(C6_MSG_HOST_CANAL, &c, 1);
-    vTaskDelay(pdMS_TO_TICKS(100));
-    if (esp_wifi_get_channel(&real, &sec) == ESP_OK && real == c) { break; }
-  }
+  // Pede ao C6 e confere o que ele diz que ficou (a conferencia mora no hal).
+  const uint8_t real = tab5_wifi_c6_canal(c);
   s_canal = real ? real : c;
   if (real == c) { ESP_LOGI(TAG, "canal fixo %u (WiFi solto do roteador)", (unsigned)c); }
   else           { ESP_LOGW(TAG, "canal fixo %u pedido, mas o C6 ficou no %u", (unsigned)c, (unsigned)real); }
@@ -313,6 +364,65 @@ static void falhar_envio(void)
   memset(falha.dados, 0xFF, 6);
   falha.dados[6] = 0;
   tratar(&falha);
+}
+
+// O envio feito por visita nao tem ESTADO do C6: o resultado e o da visita.
+static void resolver_envio(bool ok)
+{
+  if (!ok) { falhar_envio(); return; }
+  static evento_t certo;
+  memset(&certo, 0, sizeof(certo));
+  certo.tipo = C6_MSG_ESTADO;
+  certo.n = 7;
+  memset(certo.dados, 0xFF, 6);
+  certo.dados[6] = 1;
+  tratar(&certo);
+}
+
+// Da para visitar outro canal agora? So com o C6 v4, conectado ao roteador e
+// sem canal fixo (solto do roteador o canal ja e livre - vale o caminho antigo).
+static bool pode_visitar(void)
+{
+  return s_pronto && s_proto >= 4 && s_canal_fixo == 0 && s_visita_fim
+         && tab5_wifi_estado() == TAB5_WIFI_CONECTADO;
+}
+
+// Pede UMA visita ao C6 e espera ela acabar. So a tarefa do servico chama
+// (eh_host_peer_data_send bloqueia). texto nulo = so escutar. true = algum
+// quadro saiu (ou a escuta aconteceu).
+static bool visitar_e_esperar(uint8_t canal, uint16_t espera_ms, const uint8_t mac[6], const char* texto)
+{
+  static uint8_t buf[10 + C6_TEXTO_MAX];
+  const size_t t = texto ? strnlen(texto, C6_TEXTO_MAX) : 0;
+  tab5_c6_sono_uso();   // visitar conta como uso do enlace: adia o sono automatico do C6
+  buf[0] = C6_AJ_VISITA;
+  buf[1] = canal;
+  buf[2] = (uint8_t)(espera_ms & 0xFF);
+  buf[3] = (uint8_t)(espera_ms >> 8);
+  memcpy(buf + 4, mac, 6);
+  if (t) { memcpy(buf + 10, texto, t); }
+  xSemaphoreTake(s_visita_fim, 0);   // aviso velho de uma visita que passou do prazo
+  if (eh_host_peer_data_send(C6_MSG_HOST_AJUSTE, buf, 10 + t) != ESP_OK) { return false; }
+  // Ate dois quadros (dois dialetos), cada um com a espera e a folga do C6.
+  const uint32_t prazo = 2u * (espera_ms + 300u) + 1000u;
+  if (xSemaphoreTake(s_visita_fim, pdMS_TO_TICKS(prazo)) != pdTRUE) {
+    ESP_LOGW(TAG, "visita ao canal %u: o C6 nao avisou o fim", (unsigned)canal);
+    return false;
+  }
+  return s_visita_ok;
+}
+
+// RONDA: escuta cada canal (menos o de casa) por um instante. Acha quem esta
+// falando NAQUELA hora - um aparelho calado nao aparece.
+static void ronda(void)
+{
+  static const uint8_t TODOS[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+  int feitas = 0;
+  for (uint8_t c = 1; c <= 13 && pode_visitar(); ++c) {
+    if (c == s_canal) { continue; }
+    if (visitar_e_esperar(c, RONDA_ESCUTA_MS, TODOS, nullptr)) { ++feitas; }
+  }
+  ESP_LOGD(TAG, "ronda: %d canal(is) escutado(s)", feitas);
 }
 
 // Guarda no historico a mensagem que vai sair (destino em ev->mac, texto em
@@ -354,6 +464,7 @@ static void tratar(const evento_t* ev)
       if (ev->n < 7) { return; }
       memcpy(s_mac, ev->dados, 6);
       s_canal = ev->dados[6];
+      s_proto = ev->n >= 8 ? ev->dados[7] : 1;   // PRONTO sem o byte 7 = contrato v1
       // O PRONTO v2 traz versao do contrato e capacidades; o farejo precisa
       // saber se este C6 sabe farejar/CSI/FTM/802.15.4.
       tab5_farejo_anotar_pronto(ev->dados, ev->n);
@@ -378,7 +489,12 @@ static void tratar(const evento_t* ev)
     }
 
     case C6_MSG_RECEBIDO: {
-      if (ev->n < 8) { return; }
+      // Sem PRONTO ainda nao se sabe o formato (s_proto): o C6 manda o PRONTO
+      // antes de ligar a recepcao, entao so sobra mensagem de uma rodada velha.
+      if (!s_pronto) { return; }
+      // v4 traz canal e RSSI depois da marca; antes disso o texto vinha logo.
+      const size_t cab = s_proto >= 4 ? C6_RECEBIDO_CAB_V4 : 7;
+      if (ev->n < cab + 1) { return; }
       static espnow_msg_t m;   // estatico: so esta tarefa; a stack fica para o cartao
       memset(&m, 0, sizeof(m));
       memcpy(m.mac, ev->dados, 6);
@@ -387,14 +503,16 @@ static void tratar(const evento_t* ev)
       m.minha   = false;
       m.envio   = ESPNOW_ENVIO_NADA;
       m.quando  = agora_epoch();
-      size_t t = ev->n - 7;
+      m.canal   = s_proto >= 4 ? ev->dados[7] : 0;
+      m.rssi    = s_proto >= 4 ? (int8_t)ev->dados[8] : 0;
+      size_t t = ev->n - cab;
       if (t > C6_TEXTO_MAX) { t = C6_TEXTO_MAX; }
-      memcpy(m.texto, ev->dados + 7, t);
+      memcpy(m.texto, ev->dados + cab, t);
       m.texto[t] = 0;
       // Os bytes como chegaram, ANTES do tratamento abaixo (que apaga controles
       // e corta no '\0'): e o que o 'espnow msgs' mostra em hexa.
       m.n = (uint16_t)t;
-      memcpy(m.bruto, ev->dados + 7, t);
+      memcpy(m.bruto, ev->dados + cab, t);
       // Texto de outro aparelho pode vir com lixo no fim (um '\0' do C, uma
       // quebra de linha do teclado dele): o que nao e imprimivel no final sai.
       size_t n = strlen(m.texto);
@@ -410,7 +528,7 @@ static void tratar(const evento_t* ev)
       travar();
       guardar(&m);
       ++s_nao_lidas;
-      contar_visto(m.mac);
+      contar_visto(m.mac, m.canal, m.rssi);
       s_ultimo_rx_us = esp_timer_get_time();
       publicar_notif();
       destravar();
@@ -448,6 +566,16 @@ static void tratar(const evento_t* ev)
       static espnow_msg_t m;
       guardar_envio(ev, &m);
       if (!s_pronto) { gravar_no_cartao(&m); break; }
+      // DIRETO PARA QUEM MORA EM OUTRO CANAL: visita, sem soltar o roteador.
+      // A espera no canal dele e para a resposta chegar.
+      {
+        static const uint8_t TODOS[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        const uint8_t c = memcmp(ev->mac, TODOS, 6) ? canal_do_par(ev->mac) : 0;
+        if (c && c != s_canal && pode_visitar()) {
+          resolver_envio(visitar_e_esperar(c, VISITA_RESPOSTA_MS, ev->mac, m.texto));
+          break;
+        }
+      }
       if (!mandar_ao_c6(ev->mac, m.texto)) {
         falhar_envio();   // o C6 nem recebeu o pedido: nao vai haver ESTADO
         return;
@@ -459,6 +587,18 @@ static void tratar(const evento_t* ev)
       static espnow_msg_t m;
       guardar_envio(ev, &m);   // UMA mensagem no historico, nao 13
       if (!s_pronto) { gravar_no_cartao(&m); break; }
+      // CONECTADO AO ROTEADOR: 13 visitas, e o Wi-Fi nao cai (~2 s no total).
+      if (pode_visitar()) {
+        int enviados = 0;
+        for (uint8_t c = 1; c <= 13 && pode_visitar(); ++c) {
+          if (visitar_e_esperar(c, RONDA_ESCUTA_MS, ev->mac, m.texto)) { ++enviados; }
+        }
+        ESP_LOGI(TAG, "todos os canais por visita: %d de 13", enviados);
+        resolver_envio(enviados > 0);
+        sistema_avisar(AVISO_ESPNOW);
+        break;
+      }
+      // Solto do roteador (ou C6 antigo): troca de canal de verdade.
       // O canal de antes: 0 = o do roteador. NAO grava o ajuste - a varredura e
       // de passagem, o que o usuario escolheu continua valendo.
       const uint8_t antes = s_canal_fixo;
@@ -476,6 +616,27 @@ static void tratar(const evento_t* ev)
       sistema_avisar(AVISO_ESPNOW);
       break;
     }
+
+    // "espnow visita" do console: uma visita avulsa, para medir. Nao passa
+    // pelo historico.
+    case EV_VISITA: {
+      if (!pode_visitar() || ev->n < 3) { ESP_LOGW(TAG, "visita: so conectado ao roteador, sem canal fixo, com o C6 v4"); break; }
+      char texto[C6_TEXTO_MAX + 1];
+      const size_t t = ev->n - 3;
+      memcpy(texto, ev->dados + 3, t);
+      texto[t] = 0;
+      const uint16_t ms = (uint16_t)(ev->dados[1] | (ev->dados[2] << 8));
+      const int64_t t0 = esp_timer_get_time();
+      const bool ok = visitar_e_esperar(ev->dados[0], ms, ev->mac, t ? texto : nullptr);
+      ESP_LOGI(TAG, "visita ao canal %u (%u ms, %s): %s em %lu ms; Wi-Fi %s", (unsigned)ev->dados[0], (unsigned)ms,
+               t ? "envio" : "escuta", ok ? "ok" : "FALHOU", (unsigned long)((esp_timer_get_time() - t0) / 1000),
+               tab5_wifi_estado() == TAB5_WIFI_CONECTADO ? "conectado" : "NAO conectado");
+      break;
+    }
+
+    case EV_RONDA:
+      if (pode_visitar()) { ronda(); }
+      break;
 
     case EV_CANAL: {
       const uint8_t c = ev->dados[0];
@@ -535,6 +696,7 @@ static void vTaskEspnow(void*)
       eh_host_peer_data_register(C6_MSG_PRONTO,   ao_peer_data, nullptr);
       eh_host_peer_data_register(C6_MSG_RECEBIDO, ao_peer_data, nullptr);
       eh_host_peer_data_register(C6_MSG_ESTADO,   ao_peer_data, nullptr);
+      eh_host_peer_data_register(C6_MSG_VISITA,   ao_peer_data, nullptr);
       registrado = true;
     }
     if (enlace && !carregado) { carregar_do_cartao(); carregado = true; sistema_avisar(AVISO_ESPNOW); }
@@ -544,6 +706,7 @@ static void vTaskEspnow(void*)
     // PRONTO novo - e com ele o canal fixo, se houver.
     if (!no_ar && s_pronto) {
       s_pronto = false;
+      s_proto = 0;   // o proximo PRONTO diz a versao de novo
       falhar_pendentes();
       ESP_LOGI(TAG, "radio parado - ESP-NOW fora do ar");
       sistema_avisar(AVISO_ESPNOW);
@@ -555,7 +718,11 @@ static void vTaskEspnow(void*)
     const int64_t agora = esp_timer_get_time();
     if (no_ar && !s_pronto && (agora - pedido_us) >= (int64_t)REPEDIR_MS * 1000) {
       pedido_us = agora;
-      eh_host_peer_data_send(C6_MSG_HOST_ESPNOW, nullptr, 0);
+      s_proto = 0;   // so vale o que o PRONTO desta rodada disser
+      // Corpo: a versao do contrato que este lado entende. Sem ele, o C6 manda
+      // o RECEBIDO antigo (7 bytes), que um P4 velho sabe ler.
+      const uint8_t versao = C6_PROTO_VERSAO;
+      eh_host_peer_data_send(C6_MSG_HOST_ESPNOW, &versao, sizeof(versao));
     }
 
     // O canal segue o roteador (reconexao pode trocar): confere de tempos em
@@ -568,6 +735,17 @@ static void vTaskEspnow(void*)
         ESP_LOGI(TAG, "canal %u -> %u", (unsigned)s_canal, (unsigned)c);
         s_canal = c;
         sistema_avisar(AVISO_ESPNOW);
+      }
+    }
+
+    // RONDA PERIODICA: so com o app aberto e a tela acesa (quem esta olhando
+    // quer ver quem esta em volta); com o app fechado o radio fica em casa.
+    {
+      static int64_t ronda_us = 0;
+      if (s_janela && !tab5_power_em_repouso() && pode_visitar()
+          && (agora - ronda_us) >= (int64_t)RONDA_MS * 1000) {
+        ronda_us = agora;
+        ronda();
       }
     }
 
@@ -626,11 +804,15 @@ static void espnow_cutucar(void)
   xQueueSend(s_fila, &ev, 0);
 }
 
+// Aviso do gerente de energia: o repouso mudou, o laco reavalia o enlace ja.
+void tab5_espnow_cutucar(void) { espnow_cutucar(); }
+
 void tab5_espnow_iniciar(void)
 {
   if (s_fila) { return; }
   s_trava = xSemaphoreCreateMutex();
   s_fila  = xQueueCreateWithCaps(12, sizeof(evento_t), MALLOC_CAP_SPIRAM);
+  s_visita_fim = xSemaphoreCreateBinary();
   s_notif = notif_registrar("ESP-NOW");
   s_notif_canal = notif_registrar("ESP-NOW canal");
   notif_associar_app(s_notif_canal, "ESP-NOW");
@@ -683,6 +865,38 @@ bool tab5_espnow_msg(int i, espnow_msg_t* out)
 uint32_t tab5_espnow_total(void)   { return s_total; }
 int      tab5_espnow_vistos(void)  { return s_n_vistos; }
 
+bool tab5_espnow_par(int i, espnow_par_t* out)
+{
+  if (!out) { return false; }
+  travar();
+  const bool ok = i >= 0 && i < s_n_vistos;
+  if (ok) {
+    memcpy(out->mac, s_pares[i].mac, 6);
+    out->canal = s_pares[i].canal;
+    out->rssi = s_pares[i].rssi;
+    out->ms_desde = (uint32_t)((esp_timer_get_time() - s_pares[i].visto_us) / 1000);
+  }
+  destravar();
+  return ok;
+}
+
+bool tab5_espnow_visita_possivel(void) { return pode_visitar(); }
+
+void tab5_espnow_visitas(uint32_t* ok, uint32_t* falhas)
+{
+  if (ok) { *ok = s_visitas_ok; }
+  if (falhas) { *falhas = s_visitas_falha; }
+}
+
+bool tab5_espnow_ronda(void)
+{
+  if (!s_fila) { return false; }
+  evento_t ev;   // local: ver tab5_espnow_definir_canal
+  memset(&ev, 0, sizeof(ev));
+  ev.tipo = EV_RONDA;
+  return xQueueSend(s_fila, &ev, 0) == pdTRUE;
+}
+
 uint32_t tab5_espnow_ms_desde_rx(void)
 {
   if (!s_ultimo_rx_us) { return UINT32_MAX; }
@@ -727,6 +941,24 @@ bool tab5_espnow_enviar_para(const uint8_t mac[6], const char* texto)
 }
 
 bool tab5_espnow_enviar(const char* texto) { return enfileirar(EV_ENVIAR, nullptr, texto); }
+
+bool tab5_espnow_visitar(uint8_t canal, uint16_t espera_ms, const uint8_t* mac_ou_null, const char* texto_ou_null)
+{
+  if (!s_fila || canal < 1 || canal > 13) { return false; }
+  evento_t ev;   // local: ver tab5_espnow_definir_canal
+  memset(&ev, 0, sizeof(ev));
+  ev.tipo = EV_VISITA;
+  if (mac_ou_null) { memcpy(ev.mac, mac_ou_null, 6); }
+  else             { memset(ev.mac, 0xFF, 6); }   // difusao
+  ev.dados[0] = canal;
+  ev.dados[1] = (uint8_t)(espera_ms & 0xFF);
+  ev.dados[2] = (uint8_t)(espera_ms >> 8);
+  size_t n = texto_ou_null ? strlen(texto_ou_null) : 0;
+  if (n > C6_TEXTO_MAX) { n = C6_TEXTO_MAX; }
+  if (n) { memcpy(ev.dados + 3, texto_ou_null, n); }
+  ev.n = (uint16_t)(3 + n);
+  return xQueueSend(s_fila, &ev, 0) == pdTRUE;
+}
 
 bool tab5_espnow_enviar_todos_canais(const uint8_t* mac_ou_null, const char* texto)
 {

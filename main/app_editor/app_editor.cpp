@@ -21,6 +21,7 @@
 #include "editor.hpp"
 #include "idioma.h"
 #include "tab5_ui.hpp"
+#include "kit.hpp"
 #include "tab5_tema.hpp"
 #include "tab5_tela.hpp"
 #include "tab5_teclado.hpp"
@@ -299,8 +300,10 @@ static void tocar_lista(int x, int y)
 // ---------------------------------------------------------------------------
 // EDITOR
 // ---------------------------------------------------------------------------
-// Os botoes do alto: < Scripts a esquerda; Salvar, Rodar e Verificar a direita.
-static const int BT_VOLTAR_L = 180, BT_L = 160;
+// O alto: a seta de voltar (a lista de scripts) e o nome do arquivo a esquerda;
+// Salvar, Rodar e Verificar a direita.
+static const int BT_L = 160;
+static const int CAB_Y = (TOPO_A - KIT_CABECALHO_A) / 2;   // topo da faixa da seta (desenho e toque)
 static int bt_x(const area_t& a, int k) { return a.largura - 16 - (k + 1) * BT_L - k * 12; }   // 0 = o mais a direita
 
 static void desenhar_editor(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
@@ -308,19 +311,17 @@ static void desenhar_editor(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   if (tudo) {
     tab5_tela_limpar(a.x, a.y, a.largura, TOPO_A + MSG_A, TEMA_FUNDO);
     const int by = a.y + (TOPO_A - BT_A) / 2;
-    tab5_botao(d, a.x + 16, by, BT_VOLTAR_L, BT_A, tr("< Scripts"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
     tab5_botao(d, a.x + bt_x(a, 0), by, BT_L, BT_A, tr("Salvar"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
     tab5_botao(d, a.x + bt_x(a, 1), by, BT_L, BT_A, tr("Rodar"), TEMA_SUCESSO);
     tab5_botao(d, a.x + bt_x(a, 2), by, BT_L, BT_A, tr("Verificar"), TEMA_DESTAQUE);
-    // O nome do arquivo (e um ponto se ha mudanca sem salvar) e a mensagem.
+    // A seta com o nome do arquivo (e um ponto se ha mudanca sem salvar), cortado
+    // antes do botao Verificar; depois a mensagem.
+    char t[TAB5_ARQ_NOME_MAX + 8];
+    snprintf(t, sizeof(t), "%s%s", s_arq, s_ed.mudou ? "  *" : "");
+    kit_cabecalho(d, a.x, a.y + CAB_Y, bt_x(a, 2) - 16, t, true);
     tab5_fonte_corpo(d);
     tab5_texto(d, 2.4f);
     d.setTextDatum(middle_left);
-    char t[TAB5_ARQ_NOME_MAX + 8];
-    snprintf(t, sizeof(t), "%s%s", s_arq, s_ed.mudou ? "  *" : "");
-    d.setTextColor(TEMA_TEXTO_2, TEMA_FUNDO);
-    const int tx = a.x + 16 + BT_VOLTAR_L + 16, tl = a.x + bt_x(a, 2) - 16 - tx;
-    if (tl > 40) { tab5_cortar_com_reticencias(d, t, sizeof(t), tl); d.drawString(t, tx, a.y + TOPO_A / 2); }
     char m[sizeof(s_msg)];
     snprintf(m, sizeof(m), "%s", s_ocupado ? tr("trabalhando...") : s_msg);
     d.setTextColor(s_msg_erro ? (uint16_t)TEMA_ALERTA : (uint16_t)TEMA_SUCESSO, TEMA_FUNDO);
@@ -345,7 +346,7 @@ static void tocar_editor(int x, int y)
   const area_t a = sistema_area();
   if (y < TOPO_A && !tecvirt_contem(&s_ed.kb, a.x + x, a.y + y)) {
     if (s_ocupado) { return; }
-    if (x < 16 + BT_VOLTAR_L)                          { voltar_a_lista(); }
+    if (tab5_dentro(x, y, 0, CAB_Y, KIT_VOLTAR_L, KIT_VOLTAR_A)) { voltar_a_lista(); }
     else if (x >= bt_x(a, 0))                          { pedir(trab_salvar); }
     else if (x >= bt_x(a, 1) && x < bt_x(a, 1) + BT_L) { pedir(trab_rodar); }
     else if (x >= bt_x(a, 2) && x < bt_x(a, 2) + BT_L) { pedir(trab_verificar); }

@@ -127,6 +127,19 @@ typedef struct {
 
 void comp_estat(comp_estat_t* out);
 
+// QUEM SUJOU A TELA (diagnostico do 'tela'): cada area anotada conta para a
+// ETAPA do loop da interface em que foi desenhada - o core passa o endereco
+// da variavel com o nome da etapa. Acumula desde o boot; o console subtrai a
+// foto do inicio da janela de medida.
+typedef struct {
+  const char* etapa;
+  uint32_t    vezes;   // areas anotadas
+  uint64_t    px;      // pixels dessas areas (antes de fundir)
+} comp_origem_t;
+#define COMP_ORIGENS 16
+void comp_origem_vigiar(volatile const char* const* etapa);
+int  comp_origens(comp_origem_t* out, int max);
+
 // O core mede a passada de desenho entre comp_marcar_desenho() e
 // comp_contar_desenho(us); o tempo que o proprio compositor gastou nesse meio
 // (abrir, sincronizar, copiar) e descontado - "desenho" e so a CPU pintando.

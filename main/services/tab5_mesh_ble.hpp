@@ -43,8 +43,8 @@ bool        mesh_ble_conectado(void);
 const char* mesh_ble_descricao(void);
 
 // PIN NA HORA: o no pediu o PIN e o enlace esta esperando alguem digitar (o
-// no com PIN aleatorio mostra um novo a cada pareamento). Ajustes > Meshtastic
-// abre o teclado sozinho; mesh_ble_digitar_pin entrega (tem ~30 s).
+// no com PIN aleatorio mostra um novo a cada pareamento). O app Mesh (Configurar >
+// Via) abre o teclado sozinho; mesh_ble_digitar_pin entrega (tem ~30 s).
 bool mesh_ble_esperando_pin(void);
 bool mesh_ble_digitar_pin(uint32_t pin);
 // Depois de um PIN recusado o enlace para e espera: isto recomeca ja (o

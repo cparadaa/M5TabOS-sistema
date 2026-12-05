@@ -72,6 +72,21 @@
 // nunca entrava em jogo. Um numero so impede que isso volte.
 #define ROLAGEM_ARRASTE_MIN 24
 
+// FILTRO DO TREMOR (rolagem lenta "indo para cima e para baixo", 18/11/2026).
+// O GT911 reporta a posicao do dedo com um tremor de 1 a 3 px mesmo com o dedo
+// andando devagar. Seguindo cada amostra ao pe da letra, num arraste lento o
+// tremor pesa mais que o movimento: o conteudo ia e voltava sem parar. Duas
+// regras, as mesmas de celular:
+//   1. FOLGA DE PARTIDA: so comeca a rolar depois que o dedo se afasta mais de
+//      ROLAGEM_ARRASTE_MIN da descida (o mesmo limite que separa clique de
+//      arrasto - um toque parado nunca mexe o conteudo). Ao passar da folga a
+//      ancora vai para ali: o conteudo comeca a seguir sem dar salto.
+//   2. INVERSAO COM FOLGA: andando num sentido, um recuo menor que
+//      ROLAGEM_INVERSAO_MIN e tremor e e ignorado (a ancora nao se mexe).
+//      Para voltar de verdade basta o dedo recuar um pouco mais que isso.
+//      No mesmo sentido, qualquer passo vale - a rolagem lenta continua lisa.
+#define ROLAGEM_INVERSAO_MIN 8
+
 typedef struct {
   int atual;         // offset corrente, em pixels; 0 = na origem da ancoragem
   int no_visor;      // quanto a PAGINA VISIVEL ja reflete de 'atual'
@@ -80,6 +95,8 @@ typedef struct {
   int ancora;        // coordenada do dedo no ciclo anterior; -1 = sem dedo
   int descida;        // coordenada ONDE o dedo desceu - a referencia do arrasto
   int afastamento;    // maior afastamento da descida ate agora (arrasto vs. clique)
+  bool rolando;       // o dedo ja passou da folga de partida (ROLAGEM_ARRASTE_MIN)
+  int8_t sentido;     // ultimo sentido aceito: +1, -1, ou 0 (ainda nenhum)
   uint8_t eixo;        // ROLAGEM_VERTICAL/HORIZONTAL
   uint8_t ancoragem;   // ROLAGEM_INICIO/FIM
   int passo_encaixe;   // 0 = rolagem livre. Reservado para paginacao futura

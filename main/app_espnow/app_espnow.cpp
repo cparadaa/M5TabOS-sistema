@@ -83,7 +83,10 @@ static bool ler(int i, conversa_msg_t* out, void*)
   // na mesa, diz quem fala o formato do componente esp-now e quem manda texto puro.
   out->meta[0] = 0;
   if (!m.minha) {
-    snprintf(out->meta, sizeof(out->meta), "%s", m.espressif ? tr("esp-now Espressif") : tr("texto puro"));
+    // Com o canal, o nome do dialeto encurta: o meta tem 24 bytes.
+    const char* dialeto = m.espressif ? (m.canal ? tr("Espressif") : tr("esp-now Espressif")) : tr("texto puro");
+    if (m.canal) { snprintf(out->meta, sizeof(out->meta), tr("%s, canal %u"), dialeto, (unsigned)m.canal); }
+    else         { snprintf(out->meta, sizeof(out->meta), "%s", dialeto); }
     out->cor_meta = m.espressif ? TEMA_DESTAQUE : TEMA_TEXTO_3;
   }
   return true;

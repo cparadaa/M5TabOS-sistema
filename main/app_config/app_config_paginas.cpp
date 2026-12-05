@@ -30,6 +30,9 @@ static const int PASSO_TELA_S = 5;
 extern "C" const char* const m5tabos_compilado;
 
 // ---- Data e hora (fuso) -------------------------------------------------------
+// Os alvos de toque desta pagina (kit_tocado devolve um destes).
+enum { HORA_FUSO };
+
 void pag_hora(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
   char agora[48], fuso[16], assin[80];
@@ -45,36 +48,41 @@ void pag_hora(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
   int y = CONTEUDO_Y;
-  y = info(d, a, y, tr("Agora (hora local)"), agora);
-  y = info(d, a, y, tr("Acertado por"), tab5_hora_fonte());
-  tab5_escrever(d, tr("Fuso horário (passos de 30 min)"), a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y += 34;
-  menos_mais(d, a, y, fuso);
-  y += BTN_A + 24;
-  paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-            tr("O fuso só muda a hora mostrada. Sem horário de verão: onde há verão, ajuste "
-            "aqui na troca. O relógio interno, os registros e a malha continuam em UTC."));
+  y = kit_grupo(d, a, y, tr("HORA"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Agora (hora local)"), agora);
+  y = kit_info(d, a, y, tr("Acertado por"), tab5_hora_fonte());
+  y = kit_cartao_fechar(d, a, y);
+
+  y = kit_grupo(d, a, y, tr("FUSO HORÁRIO"));
+  kit_cartao_abrir(y);
+  y = kit_passo(d, a, y, tr("Fuso horário"), tr("Passos de 30 min"), fuso, HORA_FUSO);
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, tr("O fuso só muda a hora mostrada. Sem horário de verão: onde há verão, ajuste "
+                       "aqui na troca. O relógio interno, os registros e a malha continuam em UTC."));
 }
 
 void toque_hora(int tx, int ty)
 {
-  const int y = CONTEUDO_Y + 84 + 84 + 34;
-  const int s = menos_mais_toque(tx, ty, y);
-  if (s) {
-    ajustes_definir_fuso_min((int16_t)(ajustes_fuso_min() + s * 30));
-    sistema_pedir_redesenho();
+  int s = 0;
+  switch (kit_tocado(tx, ty, &s)) {
+    case HORA_FUSO:
+      if (s) {
+        ajustes_definir_fuso_min((int16_t)(ajustes_fuso_min() + s * 30));
+        sistema_pedir_redesenho();
+      }
+      break;
+    default: break;
   }
 }
 
 // ---- Acesso pelo PC --------------------------------------------------------
 // O SERVIDOR WEB DO SISTEMA num lugar so (services/tab5_web): o endereco e a
-// senha, cada app que tem pagina no PC (o catalogo, app_t.no_pc) com o botao
-// de abrir ou fechar a parte dele, e DESLIGAR TUDO - sem passar app por app.
+// senha, cada app que tem pagina no PC (o catalogo, app_t.no_pc) com a chave
+// de abrir ou fechar a parte dele, e Desligar tudo - sem passar app por app.
 // Os paineis "No PC" de cada app continuam: este e o mesmo servidor visto de cima.
-static const int PC_PASSO = BTN_A + 16;
-
-// Onde comeca a lista dos apps (o desenho e o toque usam a mesma conta).
-static int pc_y_apps(bool ligado) { return CONTEUDO_Y + (ligado ? 2 * 84 : 0) + 40; }
+// Os alvos de toque: Desligar tudo e, a partir de PC_APP, um por app do catalogo.
+enum { PC_DESLIGAR, PC_APP };
 
 void pag_pc(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
@@ -91,45 +99,44 @@ void pag_pc(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   conteudo_limpo(d, a);
   int y = CONTEUDO_Y;
   if (ligado) {
-    y = info(d, a, y, tr("No navegador do PC (mesma rede Wi-Fi)"), url, TEMA_DESTAQUE);
-    y = info(d, a, y, tr("Senha (qualquer usuário)"), senha, TEMA_SUCESSO);
+    y = kit_grupo(d, a, y, tr("NO NAVEGADOR DO PC"));
+    kit_cartao_abrir(y);
+    y = kit_info(d, a, y, tr("Endereço (mesma rede Wi-Fi)"), url, TEMA_DESTAQUE);
+    y = kit_info(d, a, y, tr("Senha (qualquer usuário)"), senha, TEMA_SUCESSO);
+    y = kit_cartao_fechar(d, a, y);
   }
-  tab5_escrever(d, wifi ? tr("Apps no PC - toque para abrir ou fechar") : tr("Conecte o Wi-Fi para usar pelo PC"),
-                a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y = pc_y_apps(ligado);
-  for (int i = 0; i < nc; ++i, y += PC_PASSO) {
+  y = kit_grupo(d, a, y, wifi ? tr("APPS NO PC") : tr("CONECTE O WI-FI PARA USAR PELO PC"));
+  kit_cartao_abrir(y);
+  for (int i = 0; i < nc; ++i) {
     const bool aberto = tab5_web_aberto(cat[i]);
-    char t[64];
-    snprintf(t, sizeof(t), "%s  -  %s", tr(cat[i]), aberto ? tr("aberto no PC") : tr("fechado"));
-    tab5_botao(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM, BTN_A, t,
-               aberto ? TEMA_SUCESSO : TEMA_SUPERFICIE_ALTA, aberto ? TEMA_FUNDO : TEMA_TEXTO_2);
-    fim(a.y + y + BTN_A);
+    y = kit_chave(d, a, y, tr(cat[i]), aberto ? tr("Aberto no PC") : tr("Fechado"), aberto, PC_APP + i);
   }
-  if (ligado) { y = botao_largo(d, a, y + 8, tr("Desligar tudo"), TEMA_ALERTA); }
+  y = kit_cartao_fechar(d, a, y);
+  if (ligado) {
+    kit_cartao_abrir(y);
+    y = kit_acao(d, a, y, tr("Desligar tudo"), TEMA_ALERTA, PC_DESLIGAR);
+    y = kit_cartao_fechar(d, a, y);
+  }
   char nota[160];
   if (ligado && quem[0]) { snprintf(nota, sizeof(nota), tr("Último acesso de %s. Cada app fecha sozinho após 10 min sem uso."), quem); }
   else { snprintf(nota, sizeof(nota), "%s", tr("Só liga quando você pede, só na rede local e com senha. Cada app fecha sozinho após 10 min sem uso.")); }
-  paragrafo(d, a.x + MARGEM, a.y + y + 8, a.largura - 2 * MARGEM, nota);
+  kit_nota(d, a, y, nota);
 }
 
 void toque_pc(int tx, int ty)
 {
   const char* cat[SISTEMA_APPS_MAX];
   const int nc = tab5_web_catalogo(cat, SISTEMA_APPS_MAX);
-  const bool ligado = tab5_web_ligado();
-  const int l = area_pagina().largura - 2 * MARGEM;
-  int y = pc_y_apps(ligado);
-  for (int i = 0; i < nc; ++i, y += PC_PASSO) {
-    if (!tab5_dentro(tx, ty, MARGEM, y, l, BTN_A)) { continue; }
-    if (tab5_web_aberto(cat[i])) { tab5_web_fechar(cat[i]); }
-    else if (tab5_wifi_estado() != TAB5_WIFI_CONECTADO) { sistema_recado(tr("Conecte o Wi-Fi primeiro")); }
-    else if (!tab5_web_abrir_app(cat[i])) { sistema_recado(tr("O servidor não ligou")); }
-    sistema_pedir_redesenho();
-    return;
-  }
-  if (ligado && tab5_dentro(tx, ty, MARGEM, y + 8, l, BTN_A)) {
+  const int id = kit_tocado(tx, ty, nullptr);
+  if (id == PC_DESLIGAR) {
     tab5_web_desligar();
     sistema_recado(tr("Acesso pelo PC desligado"));
+    sistema_pedir_redesenho();
+  } else if (id >= PC_APP && id - PC_APP < nc) {
+    const char* app = cat[id - PC_APP];
+    if (tab5_web_aberto(app)) { tab5_web_fechar(app); }
+    else if (tab5_wifi_estado() != TAB5_WIFI_CONECTADO) { sistema_recado(tr("Conecte o Wi-Fi primeiro")); }
+    else if (!tab5_web_abrir_app(app)) { sistema_recado(tr("O servidor não ligou")); }
     sistema_pedir_redesenho();
   }
 }
@@ -137,7 +144,8 @@ void toque_pc(int tx, int ty)
 // ---- Idioma ----------------------------------------------------------------
 // Uma linha por idioma, cada um com o nome NELE MESMO. Vale na hora: a pagina
 // (e a barra de status) repintam inteiras no idioma novo.
-static const int IDIOMA_PASSO = BTN_A + 16;
+// Os alvos de toque: um por idioma, a partir de IDIOMA_0.
+enum { IDIOMA_0 };
 
 void pag_idioma(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
@@ -146,29 +154,29 @@ void pag_idioma(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
   int y = CONTEUDO_Y;
-  for (int i = 0; i < idioma_n(); ++i, y += IDIOMA_PASSO) {
-    const bool sel = (idioma_atual() == i);
-    tab5_botao(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM, BTN_A, idioma_nome(i),
-               sel ? TEMA_SUCESSO : TEMA_SUPERFICIE_ALTA, sel ? TEMA_FUNDO : TEMA_TEXTO_2);
+  y = kit_grupo(d, a, y, tr("IDIOMA"));
+  kit_cartao_abrir(y);
+  for (int i = 0; i < idioma_n(); ++i) {
+    y = kit_escolha(d, a, y, idioma_nome(i), "", idioma_atual() == i, IDIOMA_0 + i);
   }
-  paragrafo(d, a.x + MARGEM, a.y + y + 8, a.largura - 2 * MARGEM,
-            tr("A tradução chega aos apps aos poucos: o que ainda não foi traduzido "
-               "continua em português."));
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, tr("A tradução chega aos apps aos poucos: o que ainda não foi traduzido "
+                       "continua em português."));
 }
 
 void toque_idioma(int tx, int ty)
 {
-  for (int i = 0; i < idioma_n(); ++i) {
-    if (!tab5_dentro(tx, ty, MARGEM, CONTEUDO_Y + i * IDIOMA_PASSO, area_pagina().largura - 2 * MARGEM, BTN_A)) {
-      continue;
-    }
-    idioma_definir(i);
+  const int id = kit_tocado(tx, ty, nullptr);
+  if (id >= IDIOMA_0 && id - IDIOMA_0 < idioma_n()) {
+    idioma_definir(id - IDIOMA_0);
     sistema_pedir_redesenho_completo();   // o titulo e o VOLTAR tambem mudam
-    return;
   }
 }
 
 // ---- Tela ------------------------------------------------------------------
+// Os alvos de toque desta pagina (kit_tocado devolve um destes).
+enum { TELA_TEMPO, TELA_BLOQUEIO, TELA_PAREDE, TELA_RELOGIO };
+
 void pag_tela(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
   char assin[64], v1[16], v2[16];
@@ -179,62 +187,61 @@ void pag_tela(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   snprintf(assin, sizeof(assin), "%s|%s|%d|%d", v1, v2, (int)ajustes_bloqueio(), (int)ajustes_parede());
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
-  int y = CONTEUDO_Y;
-  tab5_escrever(d, tr("Apagar a tela depois de, sem toque"), a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y += 34; menos_mais(d, a, y, v1); y += BTN_A + 12;
   char ajuda[64];
-  snprintf(ajuda, sizeof(ajuda), tr("De %d a %d segundos."), AJUSTES_TELA_MIN_S, AJUSTES_TELA_MAX_S);
-  y = paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM, ajuda) - a.y + 24;
-  // Bloqueio: alturas fixas, o toque (toque_tela) repete esta conta.
-  const bool bq = ajustes_bloqueio();
-  tab5_escrever(d, tr("Tela de bloqueio ao ligar e ao acordar"), a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y += 34;
-  tab5_escrever(d, bq ? tr("Ligada") : tr("Desligada"), a.x + MARGEM, a.y + y + BTN_A / 2, 32, true, bq ? TEMA_SUCESSO : TEMA_TEXTO, TEMA_FUNDO, middle_left);
-  tab5_botao(d, a.x + a.largura - MARGEM - 260, a.y + y, 260, BTN_A, bq ? tr("DESLIGAR") : tr("LIGAR"),
-             bq ? TEMA_ALERTA : TEMA_DESTAQUE);
-  y += BTN_A + 24;
-  // Papel de parede do inicio: TROCAR passa pelas opcoes em roda.
+  snprintf(ajuda, sizeof(ajuda), tr("De %d a %d segundos"), AJUSTES_TELA_MIN_S, AJUSTES_TELA_MAX_S);
+  // Papel de parede do inicio: tocar a linha passa pelas opcoes em roda.
   static const char* const PAREDE[] = { N_("Sorteio"), N_("Fios"), N_("Ondas"), N_("Teia"), N_("Raios"), N_("Círculos"), N_("Nenhum") };
   const uint8_t pp = ajustes_parede();
-  tab5_escrever(d, tr("Papel de parede do início"), a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y += 34;
-  tab5_escrever(d, tr(PAREDE[pp]), a.x + MARGEM, a.y + y + BTN_A / 2, 32, true, pp == AJUSTES_PAREDE_NENHUM ? TEMA_TEXTO : TEMA_SUCESSO, TEMA_FUNDO, middle_left);
-  tab5_botao(d, a.x + a.largura - MARGEM - 260, a.y + y, 260, BTN_A, tr("TROCAR"), TEMA_DESTAQUE);
-  y += BTN_A + 24;
-  tab5_escrever(d, tr("Relógio do painel"), a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO);
-  y += 34; menos_mais(d, a, y, v2); y += BTN_A + 12;
-  paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-            tr("Menor economiza bateria (menos leitura da memória pelo painel), mas reduz "
-            "os quadros por segundo. 60 MHz é o padrão."));
+
+  int y = CONTEUDO_Y;
+  y = kit_grupo(d, a, y, tr("TELA LIGADA"));
+  kit_cartao_abrir(y);
+  y = kit_passo(d, a, y, tr("Apagar sem toque"), ajuda, v1, TELA_TEMPO);
+  y = kit_chave(d, a, y, tr("Tela de bloqueio"), tr("Ao ligar e ao acordar"), ajustes_bloqueio(), TELA_BLOQUEIO);
+  y = kit_cartao_fechar(d, a, y);
+
+  y = kit_grupo(d, a, y, tr("APARÊNCIA"));
+  kit_cartao_abrir(y);
+  y = kit_ir(d, a, y, tr("Papel de parede do início"), tr(PAREDE[pp]),
+             pp == AJUSTES_PAREDE_NENHUM ? TEMA_TEXTO_2 : TEMA_SUCESSO, TELA_PAREDE);
+  y = kit_cartao_fechar(d, a, y);
+
+  y = kit_grupo(d, a, y, tr("AVANÇADO"));
+  kit_cartao_abrir(y);
+  y = kit_passo(d, a, y, tr("Relógio do painel"), tr("60 MHz é o padrão"), v2, TELA_RELOGIO);
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, tr("Menor economiza bateria (menos leitura da memória pelo painel), mas reduz "
+                       "os quadros por segundo."));
 }
+
 void toque_tela(int tx, int ty)
 {
-  int y = CONTEUDO_Y + 34;
-  int s = menos_mais_toque(tx, ty, y);
-  if (s) { ajustes_definir_tela_s((uint8_t)(ajustes_tela_s() + s * PASSO_TELA_S)); sistema_pedir_redesenho(); return; }
-  y += BTN_A + 12 + 32 + 24 + 34;   // linha do botao do bloqueio
-  if (tab5_dentro(tx, ty, area_pagina().largura - MARGEM - 260, y, 260, BTN_A)) {
-    ajustes_definir_bloqueio(!ajustes_bloqueio());
-    sistema_pedir_redesenho();
-    return;
-  }
-  y += BTN_A + 24 + 34;   // linha do papel de parede
-  if (tab5_dentro(tx, ty, area_pagina().largura - MARGEM - 260, y, 260, BTN_A)) {
-    ajustes_definir_parede((uint8_t)((ajustes_parede() + 1) % (AJUSTES_PAREDE_NENHUM + 1)));
-    sistema_pedir_redesenho();
-    return;
-  }
-  y += BTN_A + 24 + 34;
-  s = menos_mais_toque(tx, ty, y);
-  if (s) {
-    // Anda pela tabela de relogios reais do painel (80, 60, 48, 40, 30, 24).
-    const int v = tab5_power_relogio_vizinho(tab5_power_relogio_dpi(), s);
-    // Aplica primeiro, grava so se deu certo: um valor que o painel recusou
-    // nao pode virar o do proximo boot.
-    if (tab5_power_relogio_dpi(v)) {
-      ajustes_definir_relogio_painel((uint8_t)v);
-      sistema_pedir_redesenho_completo();
-    }
+  int s = 0;
+  switch (kit_tocado(tx, ty, &s)) {
+    case TELA_TEMPO:
+      if (s) { ajustes_definir_tela_s((uint8_t)(ajustes_tela_s() + s * PASSO_TELA_S)); sistema_pedir_redesenho(); }
+      break;
+    case TELA_BLOQUEIO:
+      ajustes_definir_bloqueio(!ajustes_bloqueio());
+      sistema_pedir_redesenho();
+      break;
+    case TELA_PAREDE:
+      ajustes_definir_parede((uint8_t)((ajustes_parede() + 1) % (AJUSTES_PAREDE_NENHUM + 1)));
+      sistema_pedir_redesenho();
+      break;
+    case TELA_RELOGIO:
+      if (s) {
+        // Anda pela tabela de relogios reais do painel (80, 60, 48, 40, 30, 24).
+        const int v = tab5_power_relogio_vizinho(tab5_power_relogio_dpi(), s);
+        // Aplica primeiro, grava so se deu certo: um valor que o painel recusou
+        // nao pode virar o do proximo boot.
+        if (tab5_power_relogio_dpi(v)) {
+          ajustes_definir_relogio_painel((uint8_t)v);
+          sistema_pedir_redesenho_completo();
+        }
+      }
+      break;
+    default: break;
   }
 }
 
@@ -249,13 +256,18 @@ void pag_teclado(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   snprintf(assin, sizeof(assin), "%s", sub);
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
-  const int y = info(d, a, CONTEUDO_Y, tr("Estado"), sub, tab5_teclado_presente() ? TEMA_SUCESSO : TEMA_TEXTO);
-  paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-            tr("O teclado encaixa no ExtPort1 e é reconhecido sozinho: encaixado, "
-            "ele vale nas conversas; sem ele, o teclado da tela."));
+  int y = kit_grupo(d, a, CONTEUDO_Y, tr("ESTADO"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Estado"), sub, tab5_teclado_presente() ? TEMA_SUCESSO : TEMA_TEXTO);
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, tr("O teclado encaixa no ExtPort1 e é reconhecido sozinho: encaixado, "
+                       "ele vale nas conversas; sem ele, o teclado da tela."));
 }
 
 // ---- Grove -----------------------------------------------------------------
+// Os alvos de toque desta pagina.
+enum { GROVE_5V };
+
 void pag_grove(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
   char sub[48], assin[64];
@@ -263,45 +275,97 @@ void pag_grove(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   snprintf(assin, sizeof(assin), "%s|%d", sub, (int)ajustes_grove());
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
-  int y = info(d, a, CONTEUDO_Y, tr("Estado"), sub);
-  y = botao_largo(d, a, y, ajustes_grove() ? tr("DESLIGAR O 5V") : tr("LIGAR O 5V"),
-                  ajustes_grove() ? TEMA_ALERTA : TEMA_SUCESSO);
-  paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-            tr("Ligado, o módulo do cabo (C6L, GPS) fica sempre alimentado e não reinicia "
-            "a cada uso. Desligado economiza bateria sem nada plugado."));
+  int y = kit_grupo(d, a, CONTEUDO_Y, tr("ESTADO"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Estado"), sub);
+  y = kit_cartao_fechar(d, a, y);
+
+  y = kit_grupo(d, a, y, tr("OPÇÕES"));
+  kit_cartao_abrir(y);
+  y = kit_chave(d, a, y, tr("Alimentar o Grove (5V)"),
+                ajustes_grove() ? tr("Sempre alimentado") : tr("Desligado: economiza bateria"),
+                ajustes_grove(), GROVE_5V);
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, tr("Ligado, o módulo do cabo (C6L, GPS) fica sempre alimentado e não reinicia "
+                       "a cada uso. Desligado economiza bateria sem nada plugado."));
 }
+
 void toque_grove(int tx, int ty)
 {
-  if (tab5_dentro(tx, ty, MARGEM, CONTEUDO_Y + 84, area_pagina().largura - 2 * MARGEM, BTN_A)) {
-    sistema_grove(!ajustes_grove());
-    sistema_pedir_redesenho();
+  switch (kit_tocado(tx, ty, nullptr)) {
+    case GROVE_5V:
+      sistema_grove(!ajustes_grove());
+      sistema_pedir_redesenho();
+      break;
+    default: break;
   }
 }
 
 // ---- Sobre -----------------------------------------------------------------
 void pag_sobre(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
-  char assin[96], mem[48], ps[48], ativo[32];
+  char assin[128], mem[48], ps[48], ativo[32];
   const size_t li = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   const size_t lp = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   snprintf(mem, sizeof(mem), tr("%u KB livres"), (unsigned)(li / 1024));
   snprintf(ps, sizeof(ps), tr("%u KB livres"), (unsigned)(lp / 1024));
   const uint32_t s = (uint32_t)(esp_timer_get_time() / 1000000);
   tab5_duracao(s, ativo, sizeof(ativo));
-  snprintf(assin, sizeof(assin), "%s|%s|%s", mem, ps, ativo);
+  // O C6 (versao lida quando o Wi-Fi sobe): entra na assinatura para a pagina repintar.
+  uint8_t c6[3] = {0, 0, 0}, hv[3];
+  const bool c6_sabe = tab5_wifi_c6_versao(&c6[0], &c6[1], &c6[2]);
+  const bool c6_nosso = tab5_wifi_c6_nosso();
+  tab5_wifi_host_versao(&hv[0], &hv[1], &hv[2]);
+  snprintf(assin, sizeof(assin), "%s|%s|%s|%d.%u.%u.%u|%d", mem, ps, ativo,
+           c6_sabe, c6[0], c6[1], c6[2], c6_nosso);
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
-  int y = CONTEUDO_Y;
   char sistema[48];
   snprintf(sistema, sizeof(sistema), "M5tabOS %s", esp_app_get_description()->version);
-  y = info(d, a, y, tr("Sistema"), sistema);
-  y = info(d, a, y, tr("Compilado em"), m5tabos_compilado);
-  y = info(d, a, y, "ESP-IDF", esp_get_idf_version());
-  y = info(d, a, y, tr("Memória interna"), mem);
-  y = info(d, a, y, "PSRAM", ps);
-  y = info(d, a, y, tr("Ligado há"), ativo);
-  paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-            tr("M5Stack Tab5: ESP32-P4 (sistema) e ESP32-C6 (Wi-Fi, Bluetooth e ESP-NOW)."));
+  int y = kit_grupo(d, a, CONTEUDO_Y, tr("SISTEMA"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Sistema"), sistema);
+  y = kit_info(d, a, y, tr("Compilado em"), m5tabos_compilado);
+  y = kit_info(d, a, y, "ESP-IDF", esp_get_idf_version());
+  y = kit_info(d, a, y, tr("Ligado há"), ativo);
+  y = kit_cartao_fechar(d, a, y);
+
+  y = kit_grupo(d, a, y, tr("MEMÓRIA"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Memória interna"), mem);
+  y = kit_info(d, a, y, "PSRAM", ps);
+  y = kit_cartao_fechar(d, a, y);
+
+  // COPROCESSADOR: so informa. O sistema nao atualiza o C6 sozinho nem oferece gravar.
+  char fw[48], host[32];
+  if (!c6_sabe)      { snprintf(fw, sizeof(fw), "%s", tr("ainda não lido (Wi-Fi desligado)")); }
+  else if (c6_nosso) { snprintf(fw, sizeof(fw), tr("%u.%u.%u (M5tabOS)"), c6[0], c6[1], c6[2]); }
+  else               { snprintf(fw, sizeof(fw), tr("%u.%u.%u (de fábrica)"), c6[0], c6[1], c6[2]); }
+  snprintf(host, sizeof(host), tr("esp_hosted %u.%u.%u"), hv[0], hv[1], hv[2]);
+  const char* extras = !c6_sabe ? tr("dependem do firmware do C6")
+                     : c6_nosso ? tr("ESP-NOW, economia do C6, farejo e CSI")
+                                : tr("desligadas - só o Wi-Fi comum");
+  const char* aviso;
+  if (!c6_sabe) {
+    aviso = tr("Ligue o Wi-Fi para ver a versão do C6.");
+  } else if (!c6_nosso) {
+    aviso = tr("O firmware do C6 pode ser atualizado para liberar ESP-NOW e a economia de energia. "
+               "A atualização é por conta e risco do dono do aparelho: uma gravação interrompida "
+               "pode deixar o Wi-Fi sem funcionar até ser regravada pelo conector. "
+               "O M5tabOS funciona com o firmware de fábrica.");
+  } else if (c6[0] != hv[0] || c6[1] != hv[1]) {
+    aviso = tr("Há diferença de versão entre o C6 e o sistema. "
+               "Atualizar o C6 é por conta e risco do dono do aparelho.");
+  } else {
+    aviso = tr("C6 com o firmware do M5tabOS, na mesma versão do sistema.");
+  }
+  y = kit_grupo(d, a, y, tr("COPROCESSADOR (C6)"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Firmware do C6"), fw);
+  y = kit_info(d, a, y, tr("Sistema (P4)"), host);
+  y = kit_info(d, a, y, tr("Funções extras"), extras);
+  y = kit_cartao_fechar(d, a, y);
+  kit_nota(d, a, y, aviso);
 }
 
 // ---- USB (pendrive) --------------------------------------------------------
@@ -310,17 +374,10 @@ void pag_sobre(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 // trabalho mora no servico (services/tab5_pendrive) - esta pagina so pede e
 // mostra, e a pessoa pode sair dela a vontade: o pendrive segue em segundo
 // plano. A CONFIRMACAO de devolver sem o computador ter ejetado e daqui.
-typedef struct { int x, y, l, a; } usb_ret_t;
-static usb_ret_t s_usb_bt[4];          // os botoes como desenhados (coordenadas da area)
-static bool      s_usb_confirmar = false;
-
-static int usb_botao(lgfx::LovyanGFX& d, const area_t& a, int i, int y, const char* txt, uint16_t cor)
-{
-  s_usb_bt[i] = { MARGEM, y, a.largura - 2 * MARGEM, BTN_A };
-  tab5_botao(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM, BTN_A, txt, cor);
-  fim(a.y + y + BTN_A);
-  return y + BTN_A + 20;
-}
+// Os alvos de toque desta pagina: a acao principal (usar, devolver ou voltar,
+// conforme a fase), devolver mesmo assim, ligar sozinho e a lixeira.
+enum { USB_PRINCIPAL, USB_FORCAR, USB_SOZINHO, USB_LIXEIRA };
+static bool s_usb_confirmar = false;
 
 void pag_usb(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
@@ -422,91 +479,99 @@ void pag_usb(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
     }
   }
 
+
   char assin[sizeof(s_assin)];
-  snprintf(assin, sizeof(assin), "%d|%d|%d|%s|%s|%s|%s|%d|%u|%u|%s", (int)e.fase, (int)e.motivo, (int)s_usb_confirmar,
-           estado, l2, l3, fim, (int)ajustes_pendrive(), (unsigned)r.conflitos, (unsigned)r.perdidas, diag);
+  snprintf(assin, sizeof(assin), "%d|%d|%d|%s|%s|%s|%s|%d|%u|%u|%s|%u|%s", (int)e.fase, (int)e.motivo, (int)s_usb_confirmar,
+           estado, l2, l3, fim, (int)ajustes_pendrive(), (unsigned)r.conflitos, (unsigned)r.perdidas, diag,
+           (unsigned)ajustes_lixeira_dias(), perdas);
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
-  memset(s_usb_bt, 0, sizeof(s_usb_bt));
 
-  int y = info(d, a, CONTEUDO_Y, tr("Cartão SD como pendrive (USB-C)"), estado, cor);
-  if (l2[0])  { tab5_escrever(d, l2, a.x + MARGEM, a.y + y, 26, false, TEMA_TEXTO, TEMA_FUNDO); y += 44; }
-  if (l3[0])  { tab5_escrever(d, l3, a.x + MARGEM, a.y + y, 24, false, cor_sub(d), TEMA_FUNDO); y += 44; }
-  if (diag[0])   { tab5_escrever(d, diag, a.x + MARGEM, a.y + y, 22, false, cor_sub(d), TEMA_FUNDO); y += 40; }
-  if (perdas[0]) { tab5_escrever(d, perdas, a.x + MARGEM, a.y + y, 24, false, TEMA_PERIGO, TEMA_FUNDO); y += 44; }
-  if (fim[0]) { tab5_escrever(d, fim, a.x + MARGEM, a.y + y, 24, false, TEMA_ALERTA, TEMA_FUNDO); y += 44; }
-  y += 8;
+  // ESTADO: o que o cartao esta fazendo e o que ja passou por ele.
+  int y = kit_grupo(d, a, CONTEUDO_Y, tr("ESTADO"));
+  kit_cartao_abrir(y);
+  y = kit_info(d, a, y, tr("Cartão SD como pendrive (USB-C)"), estado, cor);
+  if (l2[0])     { y = kit_info(d, a, y, tr("Transferência"), l2); }
+  if (l3[0])     { y = kit_info(d, a, y, tr("Diário"), l3, TEMA_TEXTO_2); }
+  if (perdas[0]) { y = kit_info(d, a, y, tr("Perdas"), perdas, TEMA_PERIGO); }
+  y = kit_cartao_fechar(d, a, y);
+  // Frases longas (diagnostico e resultado): em nota, que quebra em linhas.
+  if (diag[0]) { y = kit_nota(d, a, y, diag); }
+  if (fim[0])  { y = kit_nota(d, a, y, fim); }
 
+  // PENDRIVE: a acao que a fase pede.
+  y = kit_grupo(d, a, y, tr("PENDRIVE"));
+  if (e.fase == PENDRIVE_ATIVO && s_usb_confirmar) {
+    y = kit_nota(d, a, y, tr("O computador não avisou que ejetou. Se ele tiver algo em cache, arquivos "
+                                 "podem ficar incompletos. Ejete no computador e o cartão volta sozinho. Já "
+                                 "usou \"Remover com segurança\" no Windows? Pode devolver."));
+  }
+  kit_cartao_abrir(y);
   switch (e.fase) {
     case PENDRIVE_PARADO:
-      y = usb_botao(d, a, 0, y, tr("USAR COMO PENDRIVE"), TEMA_DESTAQUE);
+      y = kit_acao(d, a, y, tr("Usar como pendrive"), TEMA_DESTAQUE, USB_PRINCIPAL);
       break;
     case PENDRIVE_ATIVO:
       if (s_usb_confirmar) {
-        y = paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-                      tr("O computador não avisou que ejetou. Se ele tiver algo em cache, arquivos "
-                      "podem ficar incompletos. Ejete no computador e o cartão volta sozinho. Já "
-                      "usou \"Remover com segurança\" no Windows? Pode devolver.")) - a.y + 16;
-        y = usb_botao(d, a, 0, y, tr("VOLTAR"), TEMA_DESTAQUE);
-        y = usb_botao(d, a, 1, y, tr("DEVOLVER MESMO ASSIM"), TEMA_PERIGO);
+        y = kit_acao(d, a, y, tr("Voltar"), TEMA_DESTAQUE, USB_PRINCIPAL);
+        y = kit_acao(d, a, y, tr("Devolver mesmo assim"), TEMA_PERIGO, USB_FORCAR);
       } else {
-        y = usb_botao(d, a, 0, y, tr("DEVOLVER O CARTÃO AO TAB5"), TEMA_ALERTA);
+        y = kit_acao(d, a, y, tr("Devolver o cartão ao Tab5"), TEMA_ALERTA, USB_PRINCIPAL);
       }
       break;
     default:
-      y = usb_botao(d, a, 0, y, tr("AGUARDE..."), TEMA_TEXTO_3);
-      s_usb_bt[0] = { };   // nao responde
+      y = kit_acao(d, a, y, tr("Aguarde..."), TEMA_TEXTO_3, -1);   // nao responde
       break;
   }
-  y = usb_botao(d, a, 2, y, ajustes_pendrive() ? tr("LIGAR SOZINHO NO COMPUTADOR: SIM") : tr("LIGAR SOZINHO NO COMPUTADOR: NÃO"),
-                ajustes_pendrive() ? TEMA_SUCESSO : TEMA_TEXTO_2);
-  y = paragrafo(d, a.x + MARGEM, a.y + y, a.largura - 2 * MARGEM,
-                tr("O Tab5 segue usável enquanto isso. O que ele gravar fica na memória interna e "
-                "vai para o cartão na volta. Arquivos e Câmera esperam o cartão. Para terminar, "
-                "ejete o disco no computador.")) - a.y + 20;
-  // LIXEIRA dos discos (app Arquivos): apagar sozinho o que passou de 30 dias.
-  tab5_escrever(d, tr("Lixeira: apagar itens com mais de 30 dias"), a.x + MARGEM, a.y + y, 24, false, TEMA_TEXTO, TEMA_FUNDO);
-  y += 40;
-  usb_botao(d, a, 3, y, ajustes_lixeira_dias() ? tr("30 dias") : tr("Desligado"),
-            ajustes_lixeira_dias() ? TEMA_SUCESSO : TEMA_TEXTO_2);
-}
+  y = kit_cartao_fechar(d, a, y);
+  y = kit_nota(d, a, y, tr("O Tab5 segue usável enquanto isso. O que ele gravar fica na memória interna e "
+                           "vai para o cartão na volta. Arquivos e Câmera esperam o cartão. Para terminar, "
+                           "ejete o disco no computador."));
 
-static bool usb_em(int i, int tx, int ty)
-{
-  const usb_ret_t& b = s_usb_bt[i];
-  return b.l > 0 && tab5_dentro(tx, ty, b.x, b.y, b.l, b.a);
+  y = kit_grupo(d, a, y, tr("OPÇÕES"));
+  kit_cartao_abrir(y);
+  y = kit_chave(d, a, y, tr("Ligar sozinho no computador"), tr("Oferece o cartão ao conectar o cabo"),
+                ajustes_pendrive(), USB_SOZINHO);
+  // LIXEIRA dos discos (app Arquivos): apagar sozinho o que passou de 30 dias.
+  y = kit_chave(d, a, y, tr("Esvaziar a lixeira sozinho"), tr("Apaga itens com mais de 30 dias"),
+                ajustes_lixeira_dias() != 0, USB_LIXEIRA);
+  kit_cartao_fechar(d, a, y);
 }
 
 void toque_usb(int tx, int ty)
 {
   tab5_pendrive_estado_t e;
   tab5_pendrive_estado(&e);
-  if (usb_em(2, tx, ty)) {
-    ajustes_definir_pendrive(!ajustes_pendrive());
-    sistema_pedir_redesenho();
-    return;
-  }
-  if (usb_em(3, tx, ty)) {
-    ajustes_definir_lixeira_dias(ajustes_lixeira_dias() ? 0 : 30);   // Desligado <-> 30 dias
-    sistema_pedir_redesenho();
-    return;
-  }
-  if (e.fase == PENDRIVE_PARADO && usb_em(0, tx, ty)) {
-    tab5_pendrive_iniciar();
-    sistema_pedir_redesenho();
-    return;
-  }
-  if (e.fase == PENDRIVE_ATIVO) {
-    const bool montado = e.usb.montado && !e.usb.ejetado;
-    if (!s_usb_confirmar && usb_em(0, tx, ty)) {
-      if (montado) { s_usb_confirmar = true; } else { tab5_pendrive_devolver(); }
-    } else if (s_usb_confirmar && usb_em(0, tx, ty)) {
-      s_usb_confirmar = false;
-    } else if (s_usb_confirmar && usb_em(1, tx, ty)) {
-      ESP_LOGW("ajustes", "cartao devolvido sem ejecao do computador");
-      s_usb_confirmar = false;
-      tab5_pendrive_devolver();
-    }
-    sistema_pedir_redesenho();
+  switch (kit_tocado(tx, ty, nullptr)) {
+    case USB_SOZINHO:
+      ajustes_definir_pendrive(!ajustes_pendrive());
+      sistema_pedir_redesenho();
+      break;
+    case USB_LIXEIRA:
+      ajustes_definir_lixeira_dias(ajustes_lixeira_dias() ? 0 : 30);   // Desligado <-> 30 dias
+      sistema_pedir_redesenho();
+      break;
+    case USB_PRINCIPAL:
+      if (e.fase == PENDRIVE_PARADO) {
+        tab5_pendrive_iniciar();
+      } else if (e.fase == PENDRIVE_ATIVO) {
+        const bool montado = e.usb.montado && !e.usb.ejetado;
+        if (!s_usb_confirmar) {
+          if (montado) { s_usb_confirmar = true; } else { tab5_pendrive_devolver(); }
+        } else {
+          s_usb_confirmar = false;   // Voltar
+        }
+      }
+      sistema_pedir_redesenho();
+      break;
+    case USB_FORCAR:
+      if (e.fase == PENDRIVE_ATIVO && s_usb_confirmar) {
+        ESP_LOGW("ajustes", "cartao devolvido sem ejecao do computador");
+        s_usb_confirmar = false;
+        tab5_pendrive_devolver();
+        sistema_pedir_redesenho();
+      }
+      break;
+    default: break;
   }
 }

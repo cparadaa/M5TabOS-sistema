@@ -1,8 +1,9 @@
 #include "tab5_ble.hpp"
-#include "idioma.h"
+#include "tab5_traduzivel.h"
 #include "tab5_ouvinte.hpp"
 #include "tab5_sinal.hpp"
 #include "tab5_wifi.hpp"
+#include "tab5_c6_enlace.hpp"   // referencia do enlace enquanto a pilha existe
 #include "tab5_donos.hpp"
 #include "pool_tarefas.h"   // ligar/desligar numa vaga, sem tarefa propria
 
@@ -19,8 +20,8 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
-#include "tab5_hora.hpp"   // tab5_agora_ms
-#include "tab5_monitor.hpp"   // tab5_mem_marco
+#include "tab5_tempo.hpp"   // tab5_agora_ms
+#include "tab5_mem_marco.hpp"   // tab5_mem_marco
 #include <cstdio>
 #include <cstring>
 #include <atomic>
@@ -34,11 +35,12 @@ extern "C" void ble_store_config_init(void);
 // controlador dele.
 #define PRAZO_PILHA_MS  20000
 #define PRAZO_SYNC_MS    8000
+#define PRAZO_ENLACE_MS 20000   // acordar o C6 se ele dorme (religar no pior caso)
 
 
 // LIGAR/DESLIGAR SEM TAREFA PROPRIA. Havia uma tarefa de 4 KB (RAM interna)
 // dormindo para sempre so para atender estes dois pedidos raros. Agora o
-// pedido vai para uma vaga do pool de tarefas (kernel/pool_tarefas.h), que
+// pedido vai para uma vaga do pool de tarefas (hal/pool_tarefas.h), que
 // existe so enquanto a subida/descida dura. A ORDEM continua garantida: so
 // uma execucao por vez (s_rodando), e cada pedido ganha um numero - a
 // execucao so termina quando atendeu o ultimo numero pedido, e quem chega
@@ -59,6 +61,7 @@ static volatile tab5_ble_estado_t s_estado = TAB5_BLE_DESLIGADO;
 static volatile bool          s_varrendo = false;
 static std::atomic<uint32_t>      s_versao = 1;
 static bool                   s_pilha_nimble = false;  // nimble_port_init feito
+static bool                   s_ref_enlace = false;    // seguro uma referencia do enlace (so a execucao do pool mexe, uma por vez)
 static ble_uuid_any_t         s_uuid_mesh;
 
 static tab5_ble_visto_t s_vistos[TAB5_BLE_VISTOS];
@@ -103,6 +106,10 @@ static void tarefa_pilha(void*)
   nimble_port_freertos_deinit();
 }
 
+// O BLE segura uma referencia do enlace enquanto a pilha NimBLE existe: o HCI nao passa pela
+// porta do RPC, e o gerente nao pode descer com ele no ar.
+static void soltar_enlace(void) { if (s_ref_enlace) { tab5_c6_enlace_soltar(); s_ref_enlace = false; } }
+
 static bool subir(void)
 {
   // O C6 precisa estar no ar. Se o WiFi esta desligado a stack do esp_hosted
@@ -115,6 +122,15 @@ static bool subir(void)
   if (!tab5_wifi_pilha_de_pe()) {
     ESP_LOGE(TAG, "o C6 nao subiu em %d s - sem Bluetooth", PRAZO_PILHA_MS / 1000);
     return false;
+  }
+
+  if (!s_ref_enlace) {
+    const tab5_c6_enlace_resposta_t r = tab5_c6_enlace_usar(PRAZO_ENLACE_MS);   // acorda o C6 se dorme
+    if (r != TAB5_C6_ENLACE_OK) {
+      ESP_LOGE(TAG, "enlace com o C6 indisponivel (%s) - sem Bluetooth", tab5_c6_enlace_resposta_texto(r));
+      return false;
+    }
+    s_ref_enlace = true;
   }
 
   if (!s_pilha_nimble) {
@@ -164,7 +180,7 @@ static bool subir(void)
 
 static bool descer(void)
 {
-  if (!s_pilha_nimble) { return true; }
+  if (!s_pilha_nimble) { soltar_enlace(); return true; }
   xSemaphoreTake(s_pilha, portMAX_DELAY);
   if (s_varrendo) { ble_gap_disc_cancel(); s_varrendo = false; }
   bool ok = false;
@@ -174,6 +190,7 @@ static bool descer(void)
     nimble_port_deinit();
     esp_hosted_bt_host_stack_teardown();
     s_pilha_nimble = false;
+    soltar_enlace();   // a pilha se foi: o gerente pode descer
     ok = true;
   } else {
     ESP_LOGW(TAG, "a pilha nao parou - fica de pe");
@@ -189,6 +206,7 @@ static void aplicar(bool ligar)
     if (s_estado == TAB5_BLE_PRONTO) { return; }
     s_estado = TAB5_BLE_SUBINDO; mudou();
     const bool ok = subir();
+    if (!ok && !s_pilha_nimble) { soltar_enlace(); }   // se a NimBLE ficou de pe, a referencia fica
     s_estado = ok ? TAB5_BLE_PRONTO : TAB5_BLE_FALHOU; mudou();
     if (ok) { ESP_LOGI(TAG, "Bluetooth no ar (pilha NimBLE no P4, radio do C6)"); }
   } else {
@@ -392,6 +410,13 @@ static int ao_evento_gap(struct ble_gap_event* ev, void*)
 // ---------------------------------------------------------------------------
 // API
 // ---------------------------------------------------------------------------
+// O ENLACE COM O C6 MORREU (aviso do gerente; roda NA TAREFA DELE). O HCI ia por ele: desliga.
+// tab5_ble_desligar nao espera ninguem (atomicos + vaga do pool), por isso serve aqui.
+static void ao_aviso_do_enlace(tab5_c6_enlace_aviso_t a, const tab5_c6_enlace_aviso_dados_t*)
+{
+  if (a == TAB5_C6_ENLACE_AVISO_PERDIDO && s_estado != TAB5_BLE_DESLIGADO) { tab5_ble_desligar(); }
+}
+
 void tab5_ble_iniciar(void)
 {
   if (s_iniciado) { return; }
@@ -401,6 +426,7 @@ void tab5_ble_iniciar(void)
   s_pilha = xSemaphoreCreateMutex();
   ble_uuid_from_str(&s_uuid_mesh, TAB5_BLE_UUID_MESHTASTIC);
   // Sem tarefa: ligar/desligar vao para uma vaga do pool (ver disparar).
+  tab5_c6_enlace_ouvir(ao_aviso_do_enlace);
 }
 
 void tab5_ble_ligar(void)

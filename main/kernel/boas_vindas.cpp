@@ -8,7 +8,7 @@
 // Quatro passos rapidos, cada um ajustavel depois em Ajustes:
 //   1. idioma           (Ajustes > Idioma; vale na hora, ja para os passos seguintes)
 //   2. fuso horario     (Ajustes > Data e hora)
-//   3. malha pela internet: o servidor MQTT da regiao (Ajustes > Malha pela internet)
+//   3. malha pela internet: o servidor MQTT da regiao (Mesh > Configurar > Servidores MQTT)
 //   4. Wi-Fi            (manda para Ajustes > Wi-Fi, ou conclui)
 //
 // NAO ESTA NA TELA INICIAL: nao mora numa pasta app_* (a lista de apps e
@@ -98,7 +98,7 @@ static void desenhar_fuso(lgfx::LovyanGFX& d, const area_t& a)
 static const int LISTA_Y = 200, PASSO = BTN_A + 14;
 static const int IDIOMA_Y = 220;
 // Os da lista que cabem acima dos botoes do rodape (a de fabrica tem 3; os
-// outros se adicionam depois, em Ajustes > Meshtastic).
+// outros se adicionam depois, em Mesh > Configurar > Servidores MQTT).
 static const int MALHA_MAX = 6;
 static int malha_itens(void)
 {

@@ -33,6 +33,7 @@
 #include "esp_attr.h"   // EXT_RAM_BSS_ATTR - buffers grandes na PSRAM
 #include "tab5_tela.hpp"
 #include "tab5_ui.hpp"
+#include "kit.hpp"
 #include "tab5_tema.hpp"
 #include "tab5_teclado.hpp"
 #include "pintura.hpp"
@@ -100,6 +101,12 @@ typedef struct {
 } disco_t;
 static disco_t s_discos[TAB5_VOL_N];
 static int     s_n_discos = 0;
+// Ja houve uma listagem de discos bem-sucedida: ao reabrir o app, ela aparece na
+// hora e a nova so troca os numeros em silencio (nada de "lendo...").
+static bool    s_discos_conhecidos = false;
+
+// A ordem das pastas (Nome / Data / Tamanho). Fica na RAM entre aberturas; nao e gravada.
+static tab5_arq_ordem_t s_ordem = TAB5_ARQ_ORDEM_NOME;
 
 // A LIXEIRA aberta (nivel LIXEIRA): a raiz do disco e s_pasta. As duas tabelas
 // (a da tela e a do worker) nascem ao entrar na lixeira, na PSRAM, e saem ao fechar.
@@ -159,16 +166,16 @@ static pintura_t s_p;   // pintura por diferenca desta tela
 
 // ---- geometria -------------------------------------------------------------
 static const int MARGEM_X = 16;
-static const int TOPO_Y = 16, TOPO_A = 64;           // VOLTAR + titulo
-static const int VOLTAR_L = 200;
+static const int TOPO_Y = 16, TOPO_A = 72;           // voltar + titulo + botoes (72 = TEMA_TOQUE_MIN)
+static const int VOLTAR_L = KIT_VOLTAR_L;
 static const int AA_L = 96;                            // "Aa" (so no conteudo)
-static const int DESC_Y = 92;                          // a linha de descricao (24 px)
+static const int DESC_Y = 96;                          // a linha de descricao (24 px)
 static const int DIVISA_Y = 128;
 static const int LISTA_Y = 140;                        // onde a lista comeca
-static const int NAV_Y = 140, NAV_A = 64, NAV_G = 10;
-static const int BARRA_Y = 220, BARRA_A = 14;
-static const int BARRA_TOQUE_Y = 204, BARRA_TOQUE_A = 48;
-static const int TEXTO_Y = 252;
+static const int NAV_Y = 140, NAV_A = 72, NAV_G = 10;
+static const int BARRA_Y = 232, BARRA_A = 14;
+static const int BARRA_TOQUE_Y = 216, BARRA_TOQUE_A = 48;
+static const int TEXTO_Y = 276;
 static const int ARRASTE_PAGINA = 90;
 static const char* NAV_NOME[4] = { N_("INÍCIO"), N_("ANTES"), N_("DEPOIS"), N_("FIM") };
 static int nav_l(int largura) { return (largura - 2 * MARGEM_X - 3 * NAV_G) / 4; }
@@ -189,7 +196,7 @@ static const uint16_t CINZA_BT = TEMA_SUPERFICIE_ALTA;   // botao apagado (sem a
 // mesma conta, nunca duas.
 typedef enum {
   BT_NADA = 0, BT_VOLTAR, BT_AA, BT_NOVA_PASTA, BT_PARA_MUSICA, BT_TODOS, BT_INSTALAR,
-  BT_COPIAR, BT_RECORTAR, BT_APAGAR, BT_RENOMEAR, BT_SAIR_SEL,
+  BT_ORDEM, BT_COPIAR, BT_RECORTAR, BT_APAGAR, BT_RENOMEAR, BT_SAIR_SEL,
   BT_COLAR, BT_LIMPAR_AREA, BT_CANCELAR_JOB, BT_OK_JOB,
   BT_DLG_SIM, BT_DLG_NAO,
   BT_ESVAZIAR, BT_LIXO_RESTAURAR, BT_LIXO_EXCLUIR, BT_DLG_RESTAURAR, BT_DLG_EXCLUIR,
@@ -198,13 +205,19 @@ typedef struct { int16_t x, y, l, a; uint8_t id; } bt_t;
 static bt_t s_bts[16];
 static int  s_n_bts = 0;
 
+// So registra a area de toque (sem desenhar): o chevron de voltar nao e caixa.
+static void registrar_toque(int x, int y, int l, int h, bt_id_t id)
+{
+  if (id != BT_NADA && s_n_bts < (int)(sizeof(s_bts) / sizeof(s_bts[0]))) {
+    s_bts[s_n_bts++] = { (int16_t)x, (int16_t)y, (int16_t)l, (int16_t)h, (uint8_t)id };
+  }
+}
+
 static void botao(lgfx::LovyanGFX& d, const area_t& a, int x, int y, int l, int h, const char* txt,
                   uint16_t fundo, uint16_t tinta, bt_id_t id)
 {
   tab5_botao(d, a.x + x, a.y + y, l, h, txt, fundo, tinta);
-  if (id != BT_NADA && s_n_bts < (int)(sizeof(s_bts) / sizeof(s_bts[0]))) {
-    s_bts[s_n_bts++] = { (int16_t)x, (int16_t)y, (int16_t)l, (int16_t)h, (uint8_t)id };
-  }
+  registrar_toque(x, y, l, h, id);
 }
 
 static bt_id_t botao_tocado(int x, int y)
@@ -265,6 +278,7 @@ static volatile bool    s_listando = false;
 static volatile bool    s_l_pronto = false;
 static bool             s_l_manter = false, s_l_de_novo = false, s_l_de_novo_manter = false;
 static bool             s_l_discos = false, s_l_lixo = false;
+static tab5_arq_ordem_t s_l_ordem = TAB5_ARQ_ORDEM_NOME;   // copia de s_ordem para o worker
 static uint64_t         s_l_bytes = 0;
 static char             s_l_pasta[TAB5_ARQ_CAMINHO_MAX];
 static int              s_l_n = 0, s_l_achados = 0;
@@ -304,7 +318,7 @@ static void trabalho_listar(void*)
     s_l_achados = s_l_n;
   } else {
     int total = 0;
-    const int n = tab5_arq_listar(s_l_pasta, s_carga, MAX_ITENS, &total, TAB5_ARQ_ORDEM_NOME, nullptr);
+    const int n = tab5_arq_listar(s_l_pasta, s_carga, MAX_ITENS, &total, s_l_ordem, nullptr);
     s_l_n = n < 0 ? -1 : n;
     s_l_achados = total;
   }
@@ -313,14 +327,17 @@ static void trabalho_listar(void*)
 
 static void pedir_listagem(bool manter_posicao)
 {
+  // Lista nova (outra pasta): a tela se esvazia ja, mesmo que a listagem
+  // tenha de esperar a anterior - senao mostraria os itens da pasta velha.
+  if (!manter_posicao) { s_n_itens = s_n_achados = 0; lista_itens_mudaram(&s_lista, 0); }
   if (s_listando) {   // uma por vez: a ultima vontade vale
     s_l_de_novo = true; s_l_de_novo_manter = manter_posicao;
     return;
   }
-  if (!manter_posicao) { s_n_itens = s_n_achados = 0; lista_itens_mudaram(&s_lista, 0); }
   s_l_manter = manter_posicao;
   s_l_discos = (s_nivel == NIVEL_DISCOS);
   s_l_lixo = (s_nivel == NIVEL_LIXEIRA);
+  s_l_ordem = s_ordem;
   snprintf(s_l_pasta, sizeof(s_l_pasta), "%s", s_pasta);
   s_l_pronto = false;
   s_listando = sistema_trabalho(trabalho_listar, nullptr);
@@ -346,7 +363,16 @@ static void navegar(const char* c)
     snprintf(s_pasta, sizeof(s_pasta), "%s", c);
   }
   s_gravavel = s_nivel == NIVEL_PASTA && tab5_arq_gravavel(s_pasta);
-  pedir_listagem(false);
+  if (s_nivel == NIVEL_DISCOS && s_discos_conhecidos) {
+    // Os discos da ultima vez aparecem na hora (ao abrir o app e ao voltar de
+    // uma pasta); a listagem nova troca os numeros em silencio, sem "lendo...".
+    s_n_itens = s_n_achados = s_n_discos;
+    lista_itens_mudaram(&s_lista, s_n_itens);
+    lista_ao_inicio(&s_lista);
+    pedir_listagem(true);
+  } else {
+    pedir_listagem(false);
+  }
   sistema_pedir_redesenho_completo();
 }
 
@@ -374,6 +400,14 @@ static void listagem_chegou(void)
   if (s_l_discos) {
     memcpy(s_discos, s_l_discos_v, sizeof(s_discos));
     s_n_discos = s_l_n_discos;
+    s_discos_conhecidos = s_n_discos > 0;
+    // A atualizacao silenciosa deixa tocar num disco enquanto ela roda: se a
+    // pessoa ja entrou numa pasta, os numeros dos discos ficam guardados, mas
+    // a lista da tela (a da pasta) nao e trocada.
+    if (s_nivel != NIVEL_DISCOS) {
+      if (s_l_de_novo) { s_l_de_novo = false; pedir_listagem(s_l_de_novo_manter); }
+      return;
+    }
     s_n_itens = s_n_discos;
     s_n_achados = s_n_discos;
   } else if (s_l_lixo) {
@@ -384,14 +418,19 @@ static void listagem_chegou(void)
       s_lixo_bytes = s_l_bytes;
       if (s_selecionando) { sair_da_selecao(); }   // os indices mudaram
     }
+  } else if (s_nivel != NIVEL_PASTA || strcmp(s_l_pasta, s_pasta) != 0) {
+    // A LISTA DE UMA PASTA QUE A PESSOA JA DEIXOU (tocou em Voltar antes de a
+    // listagem chegar): descartada. Antes ela era aplicada mesmo assim, e o
+    // numero de itens dela virava o numero de linhas da tela dos discos - a
+    // tela lia alem do fim de s_discos e o aparelho travava (panico 03/12/2026).
+    if (s_l_de_novo) { s_l_de_novo = false; pedir_listagem(s_l_de_novo_manter); }
+    return;
   } else if (s_l_n < 0) {
     // A pasta sumiu (pendrive saiu, cartao foi para o computador): os discos.
     s_n_itens = s_n_achados = 0;
-    if (s_nivel == NIVEL_PASTA && !strcmp(s_l_pasta, s_pasta)) {
-      navegar("");
-      mensagem(tr("A pasta não está mais disponível."), true);
-      return;
-    }
+    navegar("");
+    mensagem(tr("A pasta não está mais disponível."), true);
+    return;
   } else {
     tab5_arq_item_t* t = s_itens; s_itens = s_carga; s_carga = t;
     s_n_itens = s_l_n;
@@ -817,7 +856,7 @@ static bool ao_abrir(void)
   tab5_arq_trabalho(&t);
   s_job_fase = t.fase;
   lista_definir(&s_lista, ROLAGEM_INICIO, 0, item_altura, item_desenhar, nullptr);
-  navegar("");
+  navegar("");   // com os discos ja conhecidos, aparecem na hora (ver navegar)
   return true;
 }
 
@@ -903,6 +942,8 @@ static const int DISCO_BT_L = 190, DISCO_BT_A = 56;
 
 static void disco_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int largura)
 {
+  // O limite do vetor: uma contagem errada nunca vira leitura fora de s_discos.
+  if (i < 0 || i >= s_n_discos) { return; }
   const disco_t& dk = s_discos[i];
   const bool pendrive = dk.v.id == TAB5_VOL_PENDRIVE;
   const int x = x0 + MARGEM_X;
@@ -945,7 +986,7 @@ static void disco_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int largura
   if (dk.v.disponivel) {
     int by = y + 12;
     if (pendrive) {
-      tab5_botao(d, bt_x, by, DISCO_BT_L, DISCO_BT_A, tr("Ejetar"), TEMA_ALERTA, TEMA_FUNDO);
+      tab5_botao(d, bt_x, by, DISCO_BT_L, DISCO_BT_A, tr("Ejetar"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
       by += DISCO_BT_A + 10;
     }
     // Abre a lixeira (la se restaura, exclui ou esvazia). Discreto de proposito.
@@ -1042,16 +1083,30 @@ static void item_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int largura,
   }
   const int util = x0 + largura - x;
   const int tamanho_x = x + (int)(util * 0.74f);
+  // Ordenando por data, a data (dd/mm/aaaa) ocupa o lugar do tamanho, alinhada a direita.
+  char data_txt[16] = "";
+  if (s_ordem == TAB5_ARQ_ORDEM_DATA && it.data > 0) {
+    struct tm tm_it;
+    tab5_hora_local((uint32_t)it.data, &tm_it);
+    strftime(data_txt, sizeof(data_txt), "%d/%m/%Y", &tm_it);
+  }
+  const int data_l = data_txt[0] ? (int)d.textWidth(data_txt) : 0;
   const int icone_l = 40;
   if (it.tipo == TAB5_ARQ_PASTA) { icone_pasta_pequena(d, x, y, icone_l, icone_a); }
   else                           { icone_arquivo_pequeno(d, x, y, icone_l, icone_a, it.tipo); }
   const int nome_x = x + icone_l + 14;
   char nome[TAB5_ARQ_NOME_MAX + 4];
   snprintf(nome, sizeof(nome), "%s", it.nome);
-  tab5_cortar_com_reticencias(d, nome, sizeof(nome), (it.tipo == TAB5_ARQ_PASTA ? x0 + largura - 16 : tamanho_x - 12) - nome_x);
+  tab5_cortar_com_reticencias(d, nome, sizeof(nome), (data_l ? x0 + largura - 16 - data_l - 12
+                                                              : it.tipo == TAB5_ARQ_PASTA ? x0 + largura - 16 : tamanho_x - 12) - nome_x);
   d.setTextColor(TEMA_TEXTO, TEMA_FUNDO);
   d.drawString(nome, nome_x, y);
-  if (it.tipo != TAB5_ARQ_PASTA) {
+  if (s_ordem == TAB5_ARQ_ORDEM_DATA) {
+    if (data_l) {
+      d.setTextColor(TEMA_TEXTO_2, TEMA_FUNDO);
+      d.drawString(data_txt, x0 + largura - 16 - data_l, y);
+    }
+  } else if (it.tipo != TAB5_ARQ_PASTA) {
     char buf[24];
     tab5_bytes_txt(buf, sizeof(buf), it.bytes);
     d.setTextColor(TEMA_TEXTO_2, TEMA_FUNDO);
@@ -1231,7 +1286,7 @@ static void desenhar_dialogo(lgfx::LovyanGFX& d, const area_t& a)
     d.setFont(tab5_fonte_suave(false, 24));
     d.setTextColor(TEMA_TEXTO_2, caixa);
     texto_cabendo(d, det, a.x + bx + 30, a.y + by + 76, bl - 60);
-    botao(d, a, bx + 30, by + 124, bl - 60, 72, tr("Restaurar"), TEMA_SUCESSO, TEMA_FUNDO, BT_DLG_RESTAURAR);
+    botao(d, a, bx + 30, by + 124, bl - 60, 72, tr("Restaurar"), TEMA_DESTAQUE, TEMA_SOBRE_DESTAQUE, BT_DLG_RESTAURAR);
     botao(d, a, bx + 30, by + 206, bl - 60, 72, tr("Excluir de vez"), TEMA_PERIGO, TEMA_SOBRE_DESTAQUE, BT_DLG_EXCLUIR);
     botao(d, a, bx + 30, by + 288, bl - 60, 72, tr("Cancelar"), CINZA_BT, TEMA_TEXTO, BT_DLG_NAO);
     return;
@@ -1265,7 +1320,7 @@ static void desenhar_dialogo(lgfx::LovyanGFX& d, const area_t& a)
   const int bw = (bl - 90) / 2;
   botao(d, a, bx + 30, by + bh - 110, bw, 80, tr("Cancelar"), CINZA_BT, TEMA_TEXTO, BT_DLG_NAO);
   botao(d, a, bx + 60 + bw, by + bh - 110, bw, 80, s_dlg == DLG_APAGAR ? tr("Apagar") : s_dlg == DLG_LIXO_EXCLUIR ? tr("Excluir") : tr("Esvaziar"),
-        TEMA_PERIGO, TEMA_SOBRE_DESTAQUE, BT_DLG_SIM);
+        s_dlg == DLG_APAGAR ? TEMA_DESTAQUE : TEMA_PERIGO, TEMA_SOBRE_DESTAQUE, BT_DLG_SIM);   // lixeira recupera; o resto apaga de vez
 }
 
 // Uma fileira de botoes no rodape, de larguras iguais.
@@ -1294,22 +1349,22 @@ static int desenhar_rodape(lgfx::LovyanGFX& d, const area_t& a)
   const int na = tab5_arq_area(&recortar);
   if (s_nivel == NIVEL_PASTA && s_selecionando) {
     const bool mexe = s_gravavel;
-    b[n++] = bt_def(tr("Copiar"), s_n_sel ? BT_COPIAR : BT_NADA, s_n_sel ? TEMA_DESTAQUE : CINZA_BT, s_n_sel ? TEMA_FUNDO : TEMA_TEXTO_3);
-    b[n++] = bt_def(tr("Recortar"), (mexe && s_n_sel) ? BT_RECORTAR : BT_NADA, (mexe && s_n_sel) ? TEMA_DESTAQUE : CINZA_BT, (mexe && s_n_sel) ? TEMA_FUNDO : TEMA_TEXTO_3);
-    b[n++] = bt_def(tr("Apagar"), (mexe && s_n_sel) ? BT_APAGAR : BT_NADA, (mexe && s_n_sel) ? TEMA_PERIGO : CINZA_BT, TEMA_SOBRE_DESTAQUE);
-    b[n++] = bt_def(tr("Renomear"), (mexe && s_n_sel == 1) ? BT_RENOMEAR : BT_NADA, (mexe && s_n_sel == 1) ? TEMA_DESTAQUE : CINZA_BT, (mexe && s_n_sel == 1) ? TEMA_FUNDO : TEMA_TEXTO_3);
+    b[n++] = bt_def(tr("Copiar"), s_n_sel ? BT_COPIAR : BT_NADA, s_n_sel ? TEMA_DESTAQUE : CINZA_BT, s_n_sel ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
+    b[n++] = bt_def(tr("Recortar"), (mexe && s_n_sel) ? BT_RECORTAR : BT_NADA, (mexe && s_n_sel) ? TEMA_DESTAQUE : CINZA_BT, (mexe && s_n_sel) ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
+    b[n++] = bt_def(tr("Apagar"), (mexe && s_n_sel) ? BT_APAGAR : BT_NADA, (mexe && s_n_sel) ? TEMA_PERIGO : CINZA_BT, (mexe && s_n_sel) ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
+    b[n++] = bt_def(tr("Renomear"), (mexe && s_n_sel == 1) ? BT_RENOMEAR : BT_NADA, (mexe && s_n_sel == 1) ? TEMA_DESTAQUE : CINZA_BT, (mexe && s_n_sel == 1) ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
     b[n++] = bt_def(tr("Pronto"), BT_SAIR_SEL, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
   } else if (s_nivel == NIVEL_LIXEIRA && s_selecionando) {
     static char restaurar[32], excluir[32];
     snprintf(restaurar, sizeof(restaurar), tr("Restaurar (%d)"), s_n_sel);
     snprintf(excluir, sizeof(excluir), tr("Excluir (%d)"), s_n_sel);
-    b[n++] = bt_def(restaurar, s_n_sel ? BT_LIXO_RESTAURAR : BT_NADA, s_n_sel ? TEMA_SUCESSO : CINZA_BT, s_n_sel ? TEMA_FUNDO : TEMA_TEXTO_3);
-    b[n++] = bt_def(excluir, s_n_sel ? BT_LIXO_EXCLUIR : BT_NADA, s_n_sel ? TEMA_PERIGO : CINZA_BT, TEMA_SOBRE_DESTAQUE);
+    b[n++] = bt_def(restaurar, s_n_sel ? BT_LIXO_RESTAURAR : BT_NADA, s_n_sel ? TEMA_DESTAQUE : CINZA_BT, s_n_sel ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
+    b[n++] = bt_def(excluir, s_n_sel ? BT_LIXO_EXCLUIR : BT_NADA, s_n_sel ? TEMA_PERIGO : CINZA_BT, s_n_sel ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
     b[n++] = bt_def(tr("Cancelar"), BT_SAIR_SEL, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
   } else if (s_nivel == NIVEL_PASTA && na > 0) {
     static char colar[40];
     snprintf(colar, sizeof(colar), tr("%s aqui (%d)"), recortar ? tr("Mover") : tr("Colar"), na);
-    b[n++] = bt_def(colar, s_gravavel ? BT_COLAR : BT_NADA, s_gravavel ? TEMA_SUCESSO : CINZA_BT, s_gravavel ? TEMA_FUNDO : TEMA_TEXTO_3);
+    b[n++] = bt_def(colar, s_gravavel ? BT_COLAR : BT_NADA, s_gravavel ? TEMA_DESTAQUE : CINZA_BT, s_gravavel ? TEMA_SOBRE_DESTAQUE : TEMA_TEXTO_3);
     b[n++] = bt_def(tr("Esquecer"), BT_LIMPAR_AREA, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
   }
   if (n) {
@@ -1352,7 +1407,7 @@ static int desenhar_rodape(lgfx::LovyanGFX& d, const area_t& a)
     const int feito = roda ? l * (pct > 100 ? 100 : pct) / 100 : (t.fase == TAB5_ARQ_FEITO ? l : 0);
     if (feito > 0) { d.fillRoundRect(x, a.y + y + 42, feito < 12 ? 12 : feito, 12, 6, TEMA_DESTAQUE); }
     botao(d, a, MARGEM_X + l + 16, y + 6, bt_l, PROG_A - 14, roda ? tr("Cancelar") : tr("OK"),
-          roda ? TEMA_TEXTO_3 : TEMA_DESTAQUE, roda ? TEMA_TEXTO : TEMA_FUNDO, roda ? BT_CANCELAR_JOB : BT_OK_JOB);
+          roda ? TEMA_SUPERFICIE_ALTA : TEMA_DESTAQUE, roda ? TEMA_TEXTO : TEMA_SOBRE_DESTAQUE, roda ? BT_CANCELAR_JOB : BT_OK_JOB);
     ocupado += PROG_A;
   }
   return ocupado;
@@ -1374,12 +1429,17 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   const bool conteudo = s_nivel == NIVEL_CONTEUDO;
   const bool texto = conteudo && s_ver == VER_TEXTO;
 
-  // ---- cabecalho: [< VOLTAR] titulo [botoes da direita] -----------------
+  // ---- cabecalho: [<] titulo [botoes da direita] ------------------------
+  // O "<" azul e o titulo ao lado, sem caixa (o mesmo ar do Ajustes). O toque de
+  // voltar cobre o "<" e o comeco do titulo; os botoes da direita, registrados
+  // depois, tem prioridade se chegarem a se sobrepor.
+  const int topo_cy = a.y + TOPO_Y + TOPO_A / 2;
   int titulo_x = x;
   int titulo_fim = a.x + a.largura - MARGEM_X;
   if (s_nivel != NIVEL_DISCOS) {
-    botao(d, a, MARGEM_X, TOPO_Y, VOLTAR_L, TOPO_A, tr("< VOLTAR"), TEMA_DESTAQUE, TEMA_FUNDO, BT_VOLTAR);
-    titulo_x = x + VOLTAR_L + 20;
+    kit_chevron_voltar(d, x + 10, topo_cy, TEMA_DESTAQUE);
+    registrar_toque(0, TOPO_Y, VOLTAR_L, TOPO_A, BT_VOLTAR);
+    titulo_x = x + 44;
   }
   auto direita = [&](const char* txt, int l, uint16_t cor, uint16_t tinta, bt_id_t id) {
     titulo_fim -= l;
@@ -1389,25 +1449,27 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   if (texto) { direita("Aa", AA_L, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO, BT_AA); }
 #if M5_COM_BERRY
   if (texto && tab5_arq_tipo(s_arquivo) == TAB5_ARQ_BERRY && strcmp(s_pasta, TAB5_SD_APPS "/Berry")) {
-    direita(tr("Instalar"), 190, TEMA_APP_VERDE, TEMA_FUNDO, BT_INSTALAR);
+    direita(tr("Instalar"), 190, TEMA_DESTAQUE, TEMA_SOBRE_DESTAQUE, BT_INSTALAR);
   }
 #endif
+  if (s_nivel == NIVEL_PASTA) {
+    // A ordem vem primeiro (fica na ponta): tem prioridade sobre "Todos" e os outros.
+    direita(tr(s_ordem == TAB5_ARQ_ORDEM_DATA ? N_("Data") : s_ordem == TAB5_ARQ_ORDEM_TAMANHO ? N_("Tamanho") : N_("Nome")),
+            150, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO, BT_ORDEM);
+  }
   if (s_nivel == NIVEL_PASTA && s_selecionando) {
     direita(tr("Todos"), 150, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO, BT_TODOS);
   } else if (s_nivel == NIVEL_PASTA) {
-    if (s_gravavel) { direita(tr("+ Pasta"), 160, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO, BT_NOVA_PASTA); }
+    if (s_gravavel) { direita(tr("+ Pasta"), 140, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO, BT_NOVA_PASTA); }
     // COPIAR PARA MUSICA: ha musica aqui, ha pasta de musica, e nao estamos nela.
     if (s_tem_musica && s_musica_raiz[0] && strncmp(s_pasta, s_musica_raiz, strlen(s_musica_raiz))) {
-      direita(tr("Para Música"), 230, TEMA_APP_ROXO, TEMA_TEXTO, BT_PARA_MUSICA);
+      direita(tr("Para Música"), 200, TEMA_DESTAQUE, TEMA_SOBRE_DESTAQUE, BT_PARA_MUSICA);
     }
   }
   if (s_nivel == NIVEL_LIXEIRA && !s_selecionando && s_n_itens > 0) {
     // Discreto de proposito: esvaziar apaga de vez (o vermelho fica so na confirmacao).
     direita(tr("Esvaziar"), 190, TEMA_SUPERFICIE_ALTA, TEMA_TEXTO_2, BT_ESVAZIAR);
   }
-  tab5_titulo(d, 36);
-  d.setTextDatum(middle_left);
-  d.setTextColor(TEMA_TEXTO, TEMA_FUNDO);
   char titulo_lixo[64];
   if (s_nivel == NIVEL_LIXEIRA) { snprintf(titulo_lixo, sizeof(titulo_lixo), tr("Lixeira - %s"), tr(tab5_volume_tipo(s_pasta))); }
   const char* titulo = s_nivel == NIVEL_DISCOS ? tr("Arquivos")
@@ -1416,7 +1478,13 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
                      : eh_raiz_de_disco(s_pasta) ? tr(tab5_volume_tipo(s_pasta))
                      : strrchr(s_pasta, '/') + 1;
   if (titulo_fim > titulo_x + 40) {
-    texto_cabendo(d, titulo, titulo_x, a.y + TOPO_Y + TOPO_A / 2, titulo_fim - titulo_x);
+    char tit[TAB5_ARQ_NOME_MAX + 4];
+    snprintf(tit, sizeof(tit), "%s", titulo);
+    tab5_titulo(d, TEMA_LETRA_TITULO);
+    tab5_cortar_ao_caber(d, tit, titulo_fim - titulo_x);
+    d.setTextDatum(middle_left);
+    d.setTextColor(TEMA_TEXTO, TEMA_FUNDO);
+    d.drawString(tit, titulo_x, topo_cy);
   }
   d.setTextDatum(top_left);
 
@@ -1461,8 +1529,7 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
     for (int i = 0; i < 4; ++i) {
       const bool ativo = (i < 2) ? s_linha > 0 : s_linha + s_cabem < s_total_linhas;
       tab5_botao(d, a.x + nav_x(L, i), a.y + NAV_Y, nav_l(L), NAV_A, tr(NAV_NOME[i]),
-                 ativo ? ((i == 0 || i == 3) ? TEMA_APP_CIANO : TEMA_DESTAQUE) : TEMA_SUPERFICIE_ALTA,
-                 ativo ? TEMA_FUNDO : TEMA_TEXTO_3);
+                 TEMA_SUPERFICIE_ALTA, ativo ? TEMA_TEXTO : TEMA_TEXTO_3);
     }
     desenhar_barra(d, a);
     milhar(t1, sizeof(t1), s_linha + 1);
@@ -1704,6 +1771,13 @@ static void tocar_botao(bt_id_t b)
       s_tam_leitura = (s_tam_leitura + 1) % (int)(sizeof(TAM_LEITURA) / sizeof(TAM_LEITURA[0]));
       sistema_pedir_redesenho_completo();
       break;
+    case BT_ORDEM:
+      // Nome -> Data -> Tamanho -> Nome; a pasta e listada de novo na ordem nova.
+      s_ordem = s_ordem == TAB5_ARQ_ORDEM_NOME ? TAB5_ARQ_ORDEM_DATA
+              : s_ordem == TAB5_ARQ_ORDEM_DATA ? TAB5_ARQ_ORDEM_TAMANHO : TAB5_ARQ_ORDEM_NOME;
+      pedir_listagem(true);
+      sistema_pedir_redesenho_completo();
+      break;
     case BT_NOVA_PASTA: abrir_dialogo_nome(true, ""); break;
     case BT_INSTALAR:
       if (!op_livre()) { break; }
@@ -1906,7 +1980,8 @@ static void ao_tocar(int x, int y)
     return;
   }
 
-  if (s_listando) { return; }   // a lista na tela esta para ser trocada
+  // A lista na tela esta para ser trocada (a dos discos nao: la so os numeros mudam).
+  if (s_listando && s_nivel != NIVEL_DISCOS) { return; }
   int dy = 0;
   const int i = lista_item_tocado(&s_lista, x, y, &dy);
   if (i < 0 || i >= s_n_itens) { return; }
@@ -1947,15 +2022,15 @@ static void ao_teclar(const char* txt, uint8_t codigo, uint8_t)
 // ---------------------------------------------------------------------------
 static void icone_arquivos(lgfx::LovyanGFX& d, int x, int y, int lado)
 {
-  const uint16_t fundo = d.color565(30, 48, 70);
-  const uint16_t pasta = d.color565(240, 190, 90);
-  const uint16_t aba   = d.color565(205, 155, 60);
+  const uint16_t fundo = TEMA_APP_AZUL;
+  const uint16_t pasta = TEMA_APP_AMARELO;
+  const uint16_t aba   = TEMA_APP_LARANJA;
   d.fillRoundRect(x, y, lado, lado, lado / 6, fundo);
   #define IX(f) (x + (int)((f) * lado))
   #define IY(f) (y + (int)((f) * lado))
   // ORDEM IMPORTA: aba, folha, corpo - cada camada cobre a junta da anterior.
   d.fillRoundRect(IX(0.16f), IY(0.26f), (int)(0.34f * lado), (int)(0.14f * lado), lado / 22, aba);
-  d.fillRoundRect(IX(0.26f), IY(0.30f), (int)(0.48f * lado), (int)(0.10f * lado), lado / 30, d.color565(245, 245, 245));
+  d.fillRoundRect(IX(0.26f), IY(0.30f), (int)(0.48f * lado), (int)(0.10f * lado), lado / 30, TEMA_TEXTO);
   d.fillRoundRect(IX(0.16f), IY(0.36f), (int)(0.68f * lado), (int)(0.40f * lado), lado / 16, pasta);
   #undef IX
   #undef IY
@@ -1965,7 +2040,7 @@ static void icone_arquivos(lgfx::LovyanGFX& d, int x, int y, int lado)
 // interna, e o apps.cpp nao enxergaria este simbolo.
 extern const app_t APP_ARQUIVOS = {
   .nome  = "Arquivos",
-  .cor   = TFT_SKYBLUE,
+  .cor   = TEMA_APP_AZUL,
   .perfil = { },
   // O cartao fica montado com o app aberto (ele e o disco principal). Sem
   // cartao o app abre assim mesmo: o pendrive pode estar ai.

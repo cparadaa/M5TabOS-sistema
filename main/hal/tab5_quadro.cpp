@@ -279,7 +279,8 @@ static bool IRAM_ATTR dma2d_terminou(esp_async_fbcpy_handle_t, esp_async_fbcpy_e
 }
 
 // O CACHE, que o DMA nao enxerga. Linhas inteiras do retangulo:
-//  - ORIGEM: devolver a memoria o que a CPU escreveu e ainda esta so no cache;
+//  - ORIGEM: devolver a memoria o que a CPU escreveu e ainda esta so no cache
+//    (dispensado quando 'origem_limpa': ver copiar_dma2d);
 //  - DESTINO: devolver E invalidar, para a CPU nao ler depois uma copia velha
 //    que tenha ficado no cache. "So invalidar" (M2C) exige bordas na linha de
 //    cache de 128 B, e um retangulo qualquer nao cai nelas - o IDF recusa
@@ -291,7 +292,11 @@ static void cache_das_linhas(const void* base, const tab5_ret_t& r, int flags)
   esp_cache_msync(p, (size_t)r.a * FB_L * 2, flags | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
 }
 
-static bool copiar_dma2d(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy)
+// origem_limpa = true quando a origem e a pagina da FRENTE: tab5_tela_pedir_troca
+// ja devolveu ao cache-para-memoria todas as linhas que a CPU escreveu nela, e
+// a CPU nao escreve na frente depois. Sincronizar de novo so gastaria tempo a
+// cada copia. Qualquer outra origem (imagem da CPU, sprite) passa false.
+static bool copiar_dma2d(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy, bool origem_limpa)
 {
   esp_async_fbcpy_trans_desc_t t = { };
   t.src_buffer = origem;
@@ -304,7 +309,7 @@ static bool copiar_dma2d(void* destino, const tab5_ret_t& r, const void* origem,
   t.pixel_format_unique_id.color_type_id = COLOR_TYPE_ID(COLOR_SPACE_RGB, COLOR_PIXEL_RGB565);
 
   const tab5_ret_t ro = { (int16_t)ox, (int16_t)oy, r.l, r.a };
-  cache_das_linhas(origem,  ro, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+  if (!origem_limpa) { cache_das_linhas(origem, ro, ESP_CACHE_MSYNC_FLAG_DIR_C2M); }
   cache_das_linhas(destino, r, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE);
   xSemaphoreTake(s_dma2d_fim, 0);   // nenhum aviso velho conta como este
   if (esp_async_fbcpy(s_dma2d, &t, dma2d_terminou, s_dma2d_fim) != ESP_OK) {
@@ -319,12 +324,12 @@ static bool copiar_dma2d(void* destino, const tab5_ret_t& r, const void* origem,
   return true;
 }
 
-bool tab5_quadro_copiar_de(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy)
+bool tab5_quadro_copiar_de(void* destino, const tab5_ret_t& r, const void* origem, int ox, int oy, bool origem_limpa)
 {
   if (destino == nullptr || origem == nullptr || destino == origem) { return false; }
   if (r.l <= 0 || r.a <= 0) { return true; }
   if (ox < 0 || oy < 0 || ox + r.l > (int)FB_L || oy + r.a > (int)FB_A) { return false; }
-  if (s_dma2d) { return copiar_dma2d(destino, r, origem, ox, oy); }
+  if (s_dma2d) { return copiar_dma2d(destino, r, origem, ox, oy, origem_limpa); }
   // O PPA de reserva so faz o caso sem deslocamento.
   if (ox != r.x || oy != r.y) { return false; }
   return tab5_quadro_copiar(destino, origem, r);
@@ -334,7 +339,7 @@ bool tab5_quadro_copiar(void* destino, const void* origem, const tab5_ret_t& r)
 {
   if (destino == nullptr || origem == nullptr) { return false; }
   if (r.l <= 0 || r.a <= 0) { return true; }
-  if (s_dma2d) { return copiar_dma2d(destino, r, origem, r.x, r.y); }
+  if (s_dma2d) { return copiar_dma2d(destino, r, origem, r.x, r.y, false); }
   if (s_ppa == nullptr) { return false; }
 
   ppa_srm_oper_config_t op = { };

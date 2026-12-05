@@ -7,6 +7,44 @@ lançar uma versão (`ferramentas/lancar.sh`), estão em `docs/VERSIONAMENTO.md`
 
 ## [Não lançado]
 
+## [0.9.2] - 2026-12-04
+
+### Adicionado
+- **Sobre > Coprocessador (C6)**: mostra a versão do firmware do C6 e a do
+  sistema, e se as funções extras (ESP-NOW, Bluetooth, sono do C6) estão
+  disponíveis. Quando o C6 é o de fábrica, um aviso explica que atualizar é
+  possível, mas por conta e risco do dono do aparelho; o sistema nunca grava
+  o C6 sozinho.
+- **Web no visual do Tab5**: área de trabalho com janelas e doca por app,
+  Terminal com até 3 consoles, Tela ao vivo com zoom e toque remoto, Rádio
+  tocando no navegador e Berry rodando no navegador.
+- **Log por dia**: um arquivo por dia em partes de 1 MB, guardado por 14 dias.
+- **Caixa-preta** (memória que sobrevive ao reinício): diz o que o sistema
+  fazia quando um watchdog reiniciou o aparelho.
+
+### Mudado
+- **esp_hosted 3.0.10 → 3.1.0** (enlace com o C6), com as correções do
+  M5tabOS refeitas em cima (ver `components/espressif__esp_hosted/M5TABOS_MUDANCAS.md`).
+  Funciona também com o C6 de fábrica: as funções extras só aparecem quando
+  o firmware do C6 as tem.
+- **Gerentes no lugar de "cada um mexe"**: o enlace com o C6, o controlador
+  do cartão (SDMMC), o I2C interno (expansores e trilhos de energia) e a
+  energia (modos, sono leve, pedidos de tela acesa) passaram a ter um dono
+  só cada, e os apps só pedem.
+
+### Corrigido
+- O Wi-Fi e o MQTT voltam sozinhos depois que o C6 dorme e acorda, sem
+  quedas; a memória interna não some mais a cada acordada do C6.
+- Uma falha ao acordar o C6 pausa o sono dele por 30 min, em vez de
+  desligá-lo até o próximo boot.
+- Travamentos e reinícios no enlace com o C6 (desmontagem, deinit sem fim,
+  vazamento de 512 B por tentativa, tela azul ao sair do Mesh).
+- Cartão SD: controlador preso se recupera sozinho; cartão parado no meio de
+  uma transferência recebe o STOP.
+- USB: o repouso não corta os 5 V no meio do reconhecimento do pendrive.
+- Arquivos: pânico ao voltar à lista de discos.
+- Console: `wifi` com palavra desconhecida não grava uma rede por engano.
+
 ## [0.9.1] - 2026-11-15
 
 ### Adicionado

@@ -41,3 +41,6 @@ M5tabOS-*.bin
 
 # Tabelas geradas pelo coc do Berry (components/berry/CMakeLists.txt)
 components/berry/berry/generate/
+
+# Cache do ccache do CI (.gitlab-ci.yml, job compilar)
+.ccache/

@@ -30,6 +30,7 @@
 #include "tab5_tela.hpp"
 #include "pintura.hpp"
 #include "tab5_ui.hpp"
+#include "kit.hpp"
 #include "tab5_tema.hpp"
 #include "tab5_hora.hpp"
 #include "trabalho.hpp"
@@ -78,19 +79,10 @@ static pintura_t s_p;
 // ultima sendo a hora corrente (parcial). Alinhar na hora do relogio e o que
 // deixa as barras do grafico 2 com rotulos "14h", "15h" em vez de fatias de
 // 60 min que comecam num minuto qualquer.
-#define MIN_DIA REGISTRO_MIN_DIA
 typedef registro_dia_t dia_t;   // o dia em minutos, como o registro entrega
 
-// Uma fonte de pontos: n pontos, x de 0..1, os valores, e o instante 't'
-// (24 H: o slot, minuto desde t0; 30 MIN: segundos antes de agora).
-typedef struct {
-  int     n;
-  float   x[MIN_DIA], v[MIN_DIA], ma[MIN_DIA], temp[MIN_DIA];
-  int8_t  pct[MIN_DIA];
-  uint8_t rep[MIN_DIA];        // 2 = em repouso; outro = tela acesa (ou nao se sabe)
-  bool    quebra[MIN_DIA];     // buraco antes deste ponto: aparelho desligado
-  int32_t t[MIN_DIA];
-} pontos_t;
+// Uma fonte de pontos (24 H: do registro; 30 MIN: montada aqui do anel da RAM).
+typedef registro_pontos_t pontos_t;
 
 // Um vertice por coluna de pixel do grafico 1 (ver montar_vertices).
 #define VERT_MAX 1280   // a largura deitada (teclado fisico); em pe usa 720
@@ -102,16 +94,14 @@ typedef struct {
   int32_t t[VERT_MAX];
 } vertices_t;
 
-typedef struct { float tela, repouso, carga; int min_tela; bool tem; } hora_t;
+typedef registro_hora_t hora_t;
 
 // Tudo o que so a interface usa, num bloco na PSRAM alocado ao abrir.
 typedef struct {
   pontos_t     p24, p30;
   vertices_t   vt;
   tab5_ponto_t ram[TAB5_HIST_N];
-  hora_t       horas[24];
-  float        tot_gasto, tot_carga, tot_wh;
-  int          tot_min_tela;
+  registro_horas_t res;   // resumo por hora e totais das 24 h (do registro)
 } memoria_t;
 static memoria_t* s_m = nullptr;
 
@@ -190,8 +180,8 @@ static const int M = 16;                               // margem lateral
 // O CABECALHO DO AJUSTES: o Energia mora dentro dele (a linha Energia abre
 // este app), entao < VOLTAR e o titulo como nas paginas de la - e o VOLTAR
 // devolve ao Ajustes, nao a tela inicial.
-static const int VOLTAR_L = 200, VOLTAR_A = 64;
-static const int BARRA_A = 16 + VOLTAR_A + 12;
+static const int VOLTAR_Y = 16;                       // topo do cabecalho (desenho e toque)
+static const int BARRA_A = VOLTAR_Y + KIT_CABECALHO_A + 12;
 static const int HERO_Y = BARRA_A + 8, HERO_A = 76;    // % grande + estado
 static const int CART_Y = HERO_Y + HERO_A + 8;         // indice: 3 x 2 cartoes
 static const int CART_A = 92, CART_V = 12;             // altura e vao entre cartoes
@@ -316,66 +306,6 @@ static void montar_30(pontos_t* p)
   p->n = n;
 }
 
-static void montar_24h(pontos_t* p)
-{
-  p->n = 0;
-  if (!s_dia || !s_dia->t0) { return; }
-  int ultimo = -1000;
-  for (int m = 0; m < MIN_DIA; ++m) {
-    if (!s_dia->tem[m]) { continue; }
-    const int k = p->n++;
-    p->x[k] = (float)m / MIN_DIA;
-    p->v[k] = s_dia->v[m]; p->ma[k] = s_dia->ma[m]; p->temp[k] = s_dia->temp[m]; p->pct[k] = s_dia->pct[m];
-    p->rep[k] = s_dia->tem[m];
-    p->quebra[k] = (m - ultimo) > 3;   // buraco de mais de 3 min: aparelho desligado
-    p->t[k] = m;
-    ultimo = m;
-  }
-  // O QUE O CARTAO AINDA NAO TEM: o registro grava em lotes de 5 min, entao
-  // completa com o anel da RAM, do minuto seguinte ao ultimo gravado ate
-  // agora. O anel nao guarda o repouso; esses poucos minutos contam como
-  // tela acesa (o app esta aberto, afinal).
-  const uint32_t agora = tab5_hora_epoch();
-  if (!agora) { return; }
-  const int n = tab5_power_historico(s_m->ram);
-  for (int i = 0; i < n; ++i) {
-    const uint32_t ep = (uint32_t)agora - (uint32_t)((n - 1 - i) * TAB5_HIST_SEG);
-    if (ep < s_dia->t0) { continue; }
-    const int m = (int)((ep - s_dia->t0) / 60);
-    if (m <= ultimo || m >= MIN_DIA || p->n >= MIN_DIA) { continue; }
-    const int k = p->n++;
-    p->x[k] = (float)m / MIN_DIA;
-    p->v[k] = s_m->ram[i].volts; p->ma[k] = s_m->ram[i].mA; p->temp[k] = s_m->ram[i].temp; p->pct[k] = (int8_t)s_m->ram[i].pct;
-    p->rep[k] = 0;
-    p->quebra[k] = (m - ultimo) > 3;
-    p->t[k] = m;
-    ultimo = m;
-  }
-}
-
-// Cada ponto das 24 h vale um minuto: mAh = mA / 60.
-static void montar_horas(const pontos_t* p)
-{
-  memset(s_m->horas, 0, sizeof(s_m->horas));
-  s_m->tot_gasto = s_m->tot_carga = s_m->tot_wh = 0;
-  s_m->tot_min_tela = 0;
-  for (int i = 0; i < p->n; ++i) {
-    hora_t* h = &s_m->horas[p->t[i] / 60];
-    h->tem = true;
-    const bool tela = (p->rep[i] != 2);
-    if (tela) { ++h->min_tela; ++s_m->tot_min_tela; }
-    if (p->ma[i] < 0) {
-      const float mah = -p->ma[i] / 60.0f;
-      if (tela) { h->tela += mah; } else { h->repouso += mah; }
-      s_m->tot_gasto += mah;
-      s_m->tot_wh += p->v[i] * mah / 1000.0f;
-    } else {
-      h->carga += p->ma[i] / 60.0f;
-      s_m->tot_carga += p->ma[i] / 60.0f;
-    }
-  }
-}
-
 // UM VERTICE POR COLUNA DE PIXEL. Nas 24 h sao 1440 minutos em ~600 px:
 // varios pontos caem na mesma coluna, e a media deles vira o vertice. Isso
 // suaviza o ruido minuto a minuto da corrente (que virava um borrao de
@@ -440,11 +370,7 @@ static void desenhar_topo(lgfx::LovyanGFX& d, const area_t& a)
   if (n >= 4) { media = 0; for (int i = 0; i < n; ++i) { media += s_m->ram[i].mA; } media /= n; }
   const bool carregando = m.mA > 20.0f, na_bateria = m.mA < -20.0f;
 
-  tab5_botao(d, a.x + 16, a.y + 16, VOLTAR_L, VOLTAR_A, tr("< VOLTAR"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
-  tab5_titulo(d, 40);
-  d.setTextDatum(middle_left);
-  d.setTextColor(TEMA_TEXTO, TEMA_FUNDO);
-  d.drawString(tr("Energia"), a.x + 16 + VOLTAR_L + 28, a.y + 16 + VOLTAR_A / 2);
+  kit_cabecalho(d, a.x, a.y + VOLTAR_Y, a.largura, tr("Energia"), true);
 
   const int y = a.y + HERO_Y;
   fn(d, 56); d.setTextDatum(top_left);
@@ -499,7 +425,7 @@ static void desenhar_topo(lgfx::LovyanGFX& d, const area_t& a)
       case SERIE_POTENCIA: snprintf(buf, sizeof(buf), "%.2f W", (double)(m.mW / 1000.0f)); break;
       case SERIE_TENSAO:   snprintf(buf, sizeof(buf), "%.2f V", (double)m.volts); break;
       case SERIE_TEMP:     if (tem_temp) { snprintf(buf, sizeof(buf), "%.1f °C", (double)temp); } else { snprintf(buf, sizeof(buf), "--"); } break;
-      default:             if (s_dia && s_dia->t0) { snprintf(buf, sizeof(buf), tr("%.0f mAh"), (double)s_m->tot_gasto); } else { snprintf(buf, sizeof(buf), "--"); } break;
+      default:             if (s_dia && s_dia->t0) { snprintf(buf, sizeof(buf), tr("%.0f mAh"), (double)s_m->res.tot_gasto); } else { snprintf(buf, sizeof(buf), "--"); } break;
     }
     fc(d, 21); d.setTextDatum(top_left);
     d.setTextColor(sel ? TEMA_TEXTO : TEMA_TEXTO_2, fundo);
@@ -726,7 +652,7 @@ static void desenhar_grafico2(lgfx::LovyanGFX& d, const area_t& a)
   }
 
   float mx = 0;
-  for (int h = 0; h < 24; ++h) { const float g = s_m->horas[h].tela + s_m->horas[h].repouso; if (g > mx) { mx = g; } }
+  for (int h = 0; h < 24; ++h) { const float g = s_m->res.horas[h].tela + s_m->res.horas[h].repouso; if (g > mx) { mx = g; } }
   float lo, hi, passo;
   escala(0, mx < 20.0f ? 20.0f : mx, 20.0f, &lo, &hi, &passo);
   lo = 0;
@@ -736,7 +662,7 @@ static void desenhar_grafico2(lgfx::LovyanGFX& d, const area_t& a)
   for (int h = 0; h < 24; ++h) {
     const int c0 = gx + (gl * h) / 24, c1 = gx + (gl * (h + 1)) / 24;
     const int bx = c0 + 3, bl = c1 - c0 - 6;
-    const hora_t* hr = &s_m->horas[h];
+    const hora_t* hr = &s_m->res.horas[h];
     if (h == s_hora_sel) { d.fillRect(c0 + 1, gy, c1 - c0 - 2, ga - 1, COR_CARTAO_SEL); }
     const int a_rep  = (int)(hr->repouso * (ga - 2) / hi + 0.5f);
     const int a_tela = (int)(hr->tela    * (ga - 2) / hi + 0.5f);
@@ -751,7 +677,7 @@ static void desenhar_grafico2(lgfx::LovyanGFX& d, const area_t& a)
   const int y1 = a.y + G2_DET_Y, y2 = y1 + 32;
   d.setTextDatum(top_left);
   if (s_hora_sel >= 0) {
-    const hora_t* hr = &s_m->horas[s_hora_sel];
+    const hora_t* hr = &s_m->res.horas[s_hora_sel];
     struct tm lt; tab5_hora_local(s_dia->t0 + (uint32_t)s_hora_sel * 3600u, &lt);
     snprintf(buf, sizeof(buf), tr("%dh - %dh: gastou %.0f mAh · carregou %.0f mAh"),
              lt.tm_hour, (lt.tm_hour + 1) % 24, (double)(hr->tela + hr->repouso), (double)hr->carga);
@@ -765,9 +691,9 @@ static void desenhar_grafico2(lgfx::LovyanGFX& d, const area_t& a)
     fc(d, 24); d.setTextColor(TEMA_TEXTO_2, TEMA_FUNDO); d.drawString(buf, a.x + M, y2);
   } else {
     snprintf(buf, sizeof(buf), tr("24 h: gastou %.0f mAh (%.2f Wh) · carregou %.0f mAh"),
-             (double)s_m->tot_gasto, (double)s_m->tot_wh, (double)s_m->tot_carga);
+             (double)s_m->res.tot_gasto, (double)s_m->res.tot_wh, (double)s_m->res.tot_carga);
     fn(d, 24); d.setTextColor(TEMA_TEXTO, TEMA_FUNDO); d.drawString(buf, a.x + M, y1);
-    tab5_duracao((uint32_t)((s_m->tot_min_tela / 60.0f) * 3600.0f + 30.0f), dur, sizeof(dur));
+    tab5_duracao((uint32_t)((s_m->res.tot_min_tela / 60.0f) * 3600.0f + 30.0f), dur, sizeof(dur));
     uint32_t falhas; registro_estado(nullptr, nullptr, &falhas);
     if (falhas) { snprintf(buf, sizeof(buf), tr("tela acesa %s   registro: %lu falhas no cartão"), dur, (unsigned long)falhas); }
     else        { snprintf(buf, sizeof(buf), tr("tela acesa %s   toque numa barra para ver a hora"), dur); }
@@ -797,13 +723,13 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   if (tudo || s_graf_sujo || assin != s_assin) {
     s_assin = assin;
     s_graf_sujo = false;
-    montar_24h(&s_m->p24);
-    montar_horas(&s_m->p24);
+    registro_resumo_24h(s_dia, s_m->ram, n, tab5_hora_epoch(), &s_m->p24);
+    registro_resumo_horas(&s_m->p24, &s_m->res);
     montar_30(&s_m->p30);
     desenhar_grafico1(d, a);
     desenhar_grafico2(d, a);
   }
-  desenhar_topo(d, a);   // depois: o cartao "Gasto 24 h" le o total que montar_horas acabou de fazer
+  desenhar_topo(d, a);   // depois: o cartao "Gasto 24 h" le o total que registro_resumo_horas acabou de fazer
 
   d.setFont(fonte);
   d.setTextStyle(estilo);
@@ -814,7 +740,7 @@ static void ao_tocar(int x, int y)
   const area_t a = sistema_area();
   const int cl = cart_l(a.largura);
   const int gx = plot_x(), gl = plot_l(a.largura);
-  if (tab5_dentro(x, y, 16, 16, VOLTAR_L, VOLTAR_A)) { sistema_abrir_app("Ajustes"); return; }
+  if (tab5_dentro(x, y, 0, VOLTAR_Y, KIT_VOLTAR_L, KIT_VOLTAR_A)) { sistema_abrir_app("Ajustes"); return; }
   if (y >= HERO_Y && y < HERO_Y + HERO_A) {
     s_serie = SERIE_BATERIA; s_cursor = -1;
   }

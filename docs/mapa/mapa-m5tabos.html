@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mapa do M5tabOS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+<style>
+/* Tela cheia: cabeçalho fino em cima, grafo ocupando o resto, painel lateral por cima */
+:root{
+  --bg:#ffffff; --fg:#1a1f24; --muted:#5b6670; --line:#d6dce2; --card:#f5f7f9;
+  --ok:#00a05a; --warn:#ffb400; --bad:#e6261f; --neutro:#8a949e;
+  --usa:#0a5cff; --energia:#ffb400; --bus:#3a4048; --pula:#e6261f;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161a; --fg:#e6ebef; --muted:#9aa5ae; --line:#2b333a; --card:#1b2127;
+  --bus:#aab4bd; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161a; --fg:#e6ebef; --muted:#9aa5ae; --line:#2b333a; --card:#1b2127;
+  --bus:#aab4bd; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:Figtree,system-ui,sans-serif;font-size:14px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:15px;margin:0;flex:1 1 280px;line-height:1.25}
+h1 small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.ctl{display:flex;gap:6px;align-items:center}
+input[type=search]{font:inherit;padding:5px 8px;width:170px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+button{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--usa)}
+main{position:relative;flex:1;min-height:0}
+#cy{position:absolute;inset:0}
+#aviso{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
+#leg{position:absolute;left:10px;top:10px;max-width:250px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);opacity:.96;font-size:12px;z-index:2}
+#leg summary{cursor:pointer;font-weight:600}
+#leg label{display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer}
+#leg h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:8px 0 2px}
+.sw{display:inline-block;width:22px;height:0;border-top:3px solid;flex:none}
+.sq{display:inline-block;width:14px;height:14px;border:3px solid;border-radius:4px;flex:none;margin-right:4px}
+#painel{position:absolute;right:0;top:0;bottom:0;width:330px;max-width:100%;overflow:auto;padding:14px 16px;background:var(--bg);border-left:1px solid var(--line);box-shadow:-4px 0 14px rgba(0,0,0,.12);transform:translateX(105%);transition:transform .25s;z-index:3}
+#painel.aberto{transform:none}
+#painel h2{font-size:18px;margin:0 0 2px}
+#painel .camada{color:var(--muted);font-size:12px;margin-bottom:8px}
+#painel .estado{font-weight:700;margin:6px 0}
+#painel code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+#painel h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 0 4px}
+#painel ul{list-style:none;margin:0;padding:0}
+#painel li button{width:100%;text-align:left;margin:2px 0;font-size:13px}
+#painel li small{color:var(--muted)}
+#fechar{float:right}
+@media (max-width:700px){
+  #painel{top:auto;left:0;width:auto;height:48%;border-left:0;border-top:1px solid var(--line);transform:translateY(105%)}
+  input[type=search]{width:130px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mapa do M5tabOS — quem conversa com quem e quem manda<small>atualizado em 04/12/2026</small></h1>
+  <div class="ctl">
+    <input id="busca" type="search" placeholder="Buscar bloco..." aria-label="Buscar bloco pelo nome">
+    <button id="mais" title="Aproximar" aria-label="Aproximar">+</button>
+    <button id="menos" title="Afastar" aria-label="Afastar">&minus;</button>
+    <button id="encaixar" title="Ver o mapa inteiro">Encaixar</button>
+  </div>
+</header>
+<main>
+  <div id="cy"></div>
+  <div id="aviso">Não foi possível carregar a biblioteca do mapa (Cytoscape.js). Verifique a conexão ou o bloqueio do cdnjs.cloudflare.com e recarregue a página.</div>
+  <details id="leg" open>
+    <summary>Legenda e filtros</summary>
+    <h3>Gerência do bloco</h3>
+    <div><span class="sq" style="color:var(--ok)"></span>gerente único</div>
+    <div><span class="sq" style="color:var(--warn)"></span>gerente parcial</div>
+    <div><span class="sq" style="color:var(--bad)"></span>sem gerente</div>
+    <div><span class="sq" style="color:var(--neutro)"></span>neutro / hardware</div>
+    <h3>Linhas (marque para mostrar)</h3>
+    <label><input type="checkbox" data-tipo="usa" checked><span class="sw" style="color:var(--usa)"></span>chama (usa)</label>
+    <label><input type="checkbox" data-tipo="energia" checked><span class="sw" style="color:var(--energia)"></span>energia (pedido/aviso)</label>
+    <label><input type="checkbox" data-tipo="bus" checked><span class="sw" style="color:var(--bus);border-top-width:5px"></span>barramento físico</label>
+    <label><input type="checkbox" data-tipo="pula" checked><span class="sw" style="color:var(--pula);border-top-style:dashed"></span>pula a regra (app → HAL)</label>
+  </details>
+  <aside id="painel" aria-live="polite"></aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script>
+{
+/* ===================== DADOS (fáceis de editar) =====================
+   CAMADAS: ordem da esquerda para a direita; "cols" = colunas de blocos dentro da camada.
+   NÓS:     [id, nome, camada, estado, arquivos, descrição]
+            estado: 'g' gerente único | 'y' gerente parcial | 'r' sem gerente | 'n' neutro
+   ARESTAS: [origem, destino, tipo, rótulo opcional]
+            tipo: 'usa' chama | 'energia' pedido/aviso | 'bus' barramento físico | 'pula' app que pula a regra */
+const CAMADAS = {
+  ui:     { nome: 'Interface', cols: 1 },
+  kernel: { nome: 'Kernel',    cols: 1 },
+  serv:   { nome: 'Serviços (o motor)', cols: 2 },
+  hal:    { nome: 'HAL (o hardware)',   cols: 3 },
+  hw:     { nome: 'Hardware',  cols: 1 },
+};
+const NOS = [
+  // Interface
+  ['apps_c', 'Apps em C (19)', 'ui', 'y', 'main/app_*', 'Os apps do sistema. A regra é app, depois serviço, depois HAL, mas 11 apps falam direto com o HAL (ver linhas vermelhas tracejadas).'],
+  ['berry', 'Apps Berry + berry_mod_*', 'ui', 'n', 'cartão SD + módulos berry_mod_*', 'Apps em Berry, carregados do cartão; cada serviço tem seu módulo Berry. A câmera é chamada direto pelo HAL (tab5_power_camera).'],
+  ['console', 'Console serial', 'ui', 'n', 'main/console/*', 'Linha de comando pela serial. Pede "não durma" com dono fixo "console".'],
+  ['web', 'Navegador (tab5_web)', 'ui', 'n', 'tab5_web + páginas *_web', 'Servidor web do aparelho e suas páginas. A câmera pelo navegador mexe nos trilhos de fora da tarefa ui.'],
+  // Kernel
+  ['core', 'core.cpp (tarefa ui)', 'kernel', 'g', 'main/kernel/core.cpp', "Tarefa 'ui' (prio 4, núcleo 1): laço, toque, teclado e repouso. Só ela desenha. Fontes de despertar: INT do toque (G23) e do teclado (G50)."],
+  ['energia', 'GERENTE kernel/energia', 'kernel', 'g', 'main/kernel/energia*', 'ADR-004 fase 2. Modo de 4 estados (ACORDADO, ENTRANDO, REPOUSO, SAINDO), pedidos com dono e prazo (TELA_ACESA, SEM_SONO, RECEPTOR, REDE, CPU_MAX) e avisos VAI_DORMIR, DORMIU, VAI_ACORDAR, ACORDOU.'],
+  ['ouv', 'energia_ouvintes', 'kernel', 'g', 'main/kernel/energia_ouvintes.cpp', 'Quem recebe os avisos do gerente, na ordem da tabela: usb, camera, app, c6_sono, wifi, cochilo, espnow. O tempo de cada um é medido (comando "energia quem").'],
+  ['recursos', 'recursos.cpp (sistema_recurso)', 'kernel', 'g', 'main/kernel/recursos.cpp', 'Casca por onde serviços declaram "preciso de X" (CARTAO, REDE, SOM, USB_HOST...). Vira pedido com dono no gerente de energia. Apps usam sistema_manter_acordado (dono app:<nome>).'],
+  ['core_apps', 'core_apps', 'kernel', 'y', 'main/kernel/core_apps.cpp', 'Abre e fecha apps e monta o cartão do app (o app Editor também monta direto: por isso parcial).'],
+  ['radios', 'core_radios / grove.cpp', 'kernel', 'y', 'main/kernel/core_radios.cpp, grove.cpp', 'Liga Wi-Fi, BLE, Mesh e Grove. A tarefa grove_sonda mexe nos expansores de fora da ui.'],
+  // Serviços
+  ['musica', 'Música', 'serv', 'y', 'services/tab5_musica*', 'Toca do cartão. Pede o recurso SOM. Disputa o alto-falante com webrádio, vídeo e bip.'],
+  ['webradio', 'Webrádio', 'serv', 'y', 'services/tab5_webradio*', 'Rádio pela rede. Pede SOM e REDE.'],
+  ['video', 'Vídeo / h264', 'serv', 'y', 'services/tab5_video*, h264', 'Decodifica MP4 e h264. Pede TELA_ACESA. Tarefas h264_pos (núcleo 1) e video (núcleo 0).'],
+  ['mesh', 'Mesh', 'serv', 'g', 'services/tab5_mesh*', 'Fala com o C6L Meshtastic pela UART do Grove. Prioridade do projeto: sem rede, o C6L assume.'],
+  ['espnow', 'ESP-NOW', 'serv', 'y', 'services/tab5_espnow*', 'ESP-NOW, farejo, CSI e rádio do C6: quatro serviços registram mensagens do C6 sem coordenador. Pede RADIO_ESCUTA.'],
+  ['usb', 'USB-A (tab5_usb)', 'serv', 'g', 'services/tab5_usb*', 'Pendrive no USB-A host. Tarefa "usb" corta os 5V (F5). Pilha usb_lib e usb_msc, prio 5.'],
+  ['pendrive', 'Pendrive (USB-C para PC)', 'serv', 'y', 'tab5_pendrive*', 'O aparelho aparece como pendrive no PC. Troca o PHY do USB-C junto com o serviço de bateria. Pede TELA_ACESA.'],
+  ['log', 'Log do sistema', 'serv', 'g', 'services/tab5_log (tarefa cartao)', 'Um arquivo por dia, em partes de 1 MB, guarda 14 dias (desde 03/12). Grava só pelo cartão.'],
+  ['monitor', 'Monitor', 'serv', 'n', 'services/tab5_monitor*', 'Acompanha tarefas e memória. As tarefas do ciclo do C6 são só contadas.'],
+  ['hora', 'Hora', 'serv', 'g', 'services/tab5_hora', 'Dono da data e hora; lê e acerta o RTC.'],
+  ['bateria', 'Bateria', 'serv', 'y', 'services/tab5_bateria*', 'Percentual, consumo e guarda de 0%. Pede ENERGIA_EXTERNA ("cabo"). Também troca o PHY do USB.'],
+  ['cochilo', 'Cochilo do Wi-Fi', 'serv', 'y', 'services/tab5_wifi_cochilo', 'Decide quando o Wi-Fi do C6 dorme. Divide o mesmo rádio com a política do c6_sono: duas políticas.'],
+  ['rede', 'Rede (web, ssh, lan)', 'serv', 'y', 'services/tab5_rede*, web, ssh, lan', 'Rede, servidor web, SSH e LAN. Pedem REDE (e PROCESSAMENTO no download).'],
+  ['arquivos', 'Arquivos', 'serv', 'y', 'services/tab5_arquivos*', 'Gerência de arquivos e volumes. Pede CARTAO. Usa o cartão pelas portas do tab5_sd.'],
+  ['ajustes', 'Ajustes', 'serv', 'g', 'services/tab5_ajustes*', 'Guarda as configurações. Grava pelo caminho adiado (NVS com pilha na PSRAM trava).'],
+  // HAL
+  ['power', 'tab5_power (mecanismo do PM)', 'hal', 'g', 'hal/tab5_power*', 'Mecanismo: esp_pm_configure e esp_pm_lock_*, só aqui e em kernel/energia (guarda no pipeline). Também lê o INA226 e os trilhos.'],
+  ['modo', 'tab5_modo', 'hal', 'g', 'hal/tab5_modo.hpp', 'Tipo do modo de 4 estados e da transição guardada (de, para, quando, motivo).'],
+  ['caixa', 'tab5_caixa_preta', 'hal', 'g', 'hal/tab5_caixa_preta*', 'RTC_NOINIT: guarda o diagnóstico do último reinício.'],
+  ['sd', 'tab5_sd (cartão)', 'hal', 'y', 'hal/tab5_sd*', 'Dono do cartão (tarefa "cartao"). Portas novas: tamanho_de e listar. Parcial: o Editor monta e desmonta direto.'],
+  ['sdmmc', 'tab5_sdmmc', 'hal', 'g', 'hal/tab5_sdmmc*', 'Gerente do controlador SDMMC: slot 0 cartão, slot 1 C6. ADR-002.'],
+  ['fat', 'tab5_fat', 'hal', 'g', 'hal/tab5_fat*', 'Tabela de drives do FatFs. ADR-002 fase 2.'],
+  ['c6enlace', 'tab5_c6_enlace', 'hal', 'g', 'hal/tab5_c6_enlace* (tarefa c6enlace)', 'Enlace P4 para C6 (esp_hosted, SDIO). ADR-001.'],
+  ['c6sono', 'tab5_c6_sono', 'hal', 'y', 'hal/tab5_c6_sono*', 'Sono automático do C6. Divide a decisão com o cochilo do Wi-Fi. Sono leve exige ficar ligado.'],
+  ['wifi', 'tab5_wifi', 'hal', 'y', 'hal/tab5_wifi* (tarefa wifi)', 'Wi-Fi pelo C6. Radar e Ajustes ligam e desligam direto.'],
+  ['ble', 'tab5_ble', 'hal', 'y', 'hal/tab5_ble*', 'Bluetooth pelo C6. Radar, Ajustes e Mesh varrem direto.'],
+  ['tela', 'tela / quadro / dma', 'hal', 'g', 'hal/tab5_tela, tab5_quadro, tab5_dma', 'Painel MIPI-DSI, quadro e DMA2D. Só a tarefa ui desenha. Desmonta e monta no repouso via tab5_power.'],
+  ['toque', 'toque (GT911)', 'hal', 'g', 'hal/tab5_toque_gt911*', 'Toque; roda na tarefa ui. O INT acorda o P4.'],
+  ['teclado', 'teclado', 'hal', 'g', 'hal/tab5_teclado*', 'Único no I2C externo (I2C_NUM_0). O INT (G50) acorda o P4.'],
+  ['codec', 'codec (som)', 'hal', 'y', 'hal/tab5_codec*', 'ES8388 e alto-falante (M5.Speaker). Música, webrádio, vídeo e bip disputam; pinos 26/27 dividem o pad com o PHY USB.'],
+  ['imu', 'imu', 'hal', 'r', 'hal/tab5_imu*, imu_fifo', 'BMI270. Sem serviço: apps IMU e Radar leem direto.'],
+  ['rtc', 'rtc', 'hal', 'g', 'hal/tab5_rtc*', 'RX8130, o relógio.'],
+  ['camera', 'câmera', 'hal', 'r', 'hal/tab5_camera*, tab5_sccb', 'Sem serviço: app Câmera e Berry chamam o HAL. SCCB faz uma transação por vez, de fora da ui.'],
+  ['gps', 'gps', 'hal', 'g', 'hal/tab5_gps*', 'GPS pela UART do Grove. Azimutal, Trilha e Mesh leem a posição direto.'],
+  ['grove', 'grove (UART)', 'hal', 'g', 'hal/tab5_grove*', 'UART_NUM_1 (53/54). Posse com tomar e soltar.'],
+  ['usbphy', 'usb_phy', 'hal', 'y', 'hal/tab5_usb_phy*', 'Troca o PHY do USB-C; dois serviços mexem (pendrive e bateria). Vigia os pinos 26/27.'],
+  ['i2c', 'i2c_interno + trilho/expansor', 'hal', 'g', 'hal/tab5_i2c_interno, tab5_trilho', 'ADR-003 fase 1: trava única nos expansores 0x43/0x44 (tortura: 0 perdas, antes 17%). I2C_NUM_1, G32/G31.'],
+  // Hardware
+  ['p4', 'ESP32-P4', 'hw', 'n', 'processador principal', 'Roda tudo; dois núcleos.'],
+  ['c6', 'ESP32-C6 (via SDIO)', 'hw', 'n', 'rádio Wi-Fi/BLE', 'Coprocessador de rádio no slot 1 do SDMMC.'],
+  ['sdcard', 'Cartão SD', 'hw', 'n', 'slot 0 do SDMMC', 'Armazenamento.'],
+  ['painel', 'Painel MIPI-DSI', 'hw', 'n', 'tela', 'Tela do aparelho.'],
+  ['ina', 'INA226 + expansores 0x43/0x44', 'hw', 'n', 'I2C interno', 'Medição de energia e trilhos: Wi-Fi, USB-A, Grove, câmera, alto-falante.'],
+  ['gt911', 'GT911', 'hw', 'n', 'I2C interno', 'Controlador do toque.'],
+  ['es8388', 'ES8388', 'hw', 'n', 'I2C interno', 'Codec de áudio.'],
+  ['bmi270', 'BMI270', 'hw', 'n', 'I2C interno', 'Acelerômetro e giroscópio.'],
+  ['rx8130', 'RX8130', 'hw', 'n', 'I2C interno', 'Relógio de tempo real.'],
+  ['camhw', 'Câmera', 'hw', 'n', 'SCCB + CSI', 'Sensor de imagem.'],
+  ['c6l', 'C6L Meshtastic', 'hw', 'n', 'Grove UART', 'Módulo externo da malha Meshtastic (e GPS).'],
+  ['pen', 'Pendrive USB-A', 'hw', 'n', 'USB-A host (OTG HS)', 'Armazenamento externo.'],
+  ['pc', 'PC pelo USB-C', 'hw', 'n', 'USB-C (OTG FS)', 'O computador onde o aparelho aparece como pendrive.'],
+  ['alto', 'Alto-falante', 'hw', 'n', 'I2S, pinos 26/27', 'Os pinos 26/27 dividem o pad com o PHY USB.'],
+];
+const ARESTAS = [
+  // Interface -> kernel/serviços
+  ['apps_c', 'core_apps', 'usa'], ['apps_c', 'recursos', 'usa', 'sistema_manter_acordado'],
+  ['apps_c', 'musica', 'usa'], ['apps_c', 'arquivos', 'usa'], ['apps_c', 'rede', 'usa'],
+  ['apps_c', 'hora', 'usa'], ['apps_c', 'ajustes', 'usa'], ['apps_c', 'bateria', 'usa'],
+  ['berry', 'musica', 'usa'], ['berry', 'arquivos', 'usa'], ['berry', 'rede', 'usa'],
+  ['berry', 'camera', 'pula', 'tab5_power_camera'],
+  ['console', 'rede', 'usa'], ['console', 'log', 'usa'], ['console', 'monitor', 'usa'],
+  ['console', 'recursos', 'energia', 'pede com dono "console"'], ['console', 'power', 'pula'],
+  ['web', 'rede', 'usa'], ['web', 'camera', 'pula', 'câmera pelo navegador'],
+  // Apps que pulam os serviços (seção 6 do MD)
+  ['apps_c', 'imu', 'pula', 'Radar, IMU, Exemplo'], ['apps_c', 'ble', 'pula', 'Radar, Ajustes, Mesh'],
+  ['apps_c', 'wifi', 'pula', 'Radar, Ajustes, Exemplo, ESP-NOW'], ['apps_c', 'camera', 'pula', 'Câmera'],
+  ['apps_c', 'sd', 'pula', 'Ajustes, Editor, Exemplo'], ['apps_c', 'power', 'pula', 'Ajustes, Energia, Exemplo'],
+  ['apps_c', 'gps', 'pula', 'Exemplo, Azimutal, Trilha, Mesh'], ['apps_c', 'grove', 'pula', 'Ajustes, Azimutal, Trilha'],
+  // Kernel
+  ['core', 'energia', 'usa'], ['core', 'core_apps', 'usa'], ['core', 'tela', 'usa'], ['core', 'toque', 'usa'],
+  ['core', 'teclado', 'usa'], ['core', 'caixa', 'usa'], ['core', 'radios', 'usa'],
+  ['core_apps', 'sd', 'usa', 'monta o cartão do app'], ['radios', 'wifi', 'usa'], ['radios', 'ble', 'usa'],
+  ['radios', 'grove', 'usa'], ['radios', 'mesh', 'usa'],
+  // Energia
+  ['recursos', 'energia', 'energia', 'pedido com dono e prazo'], ['energia', 'power', 'energia', 'mecanismo do PM'],
+  ['energia', 'modo', 'usa'], ['energia', 'ouv', 'energia', 'avisos'],
+  ['ouv', 'usb', 'energia', 'aviso'], ['ouv', 'cochilo', 'energia', 'aviso'], ['ouv', 'espnow', 'energia', 'aviso'],
+  ['ouv', 'c6sono', 'energia', 'aviso'], ['ouv', 'wifi', 'energia', 'aviso'], ['ouv', 'camera', 'energia', 'aviso'],
+  ['ouv', 'apps_c', 'energia', 'aviso'],
+  ['musica', 'recursos', 'energia', 'SOM'], ['webradio', 'recursos', 'energia', 'SOM, REDE'],
+  ['video', 'recursos', 'energia', 'TELA_ACESA'], ['pendrive', 'recursos', 'energia', 'TELA_ACESA'],
+  ['usb', 'recursos', 'energia', 'USB_HOST'], ['rede', 'recursos', 'energia', 'REDE'],
+  ['arquivos', 'recursos', 'energia', 'CARTAO'], ['bateria', 'recursos', 'energia', 'ENERGIA_EXTERNA'],
+  ['espnow', 'recursos', 'energia', 'RADIO_ESCUTA'], ['cochilo', 'recursos', 'energia', 'dono "cochilo Wi-Fi"'],
+  // Serviços -> HAL
+  ['musica', 'codec', 'usa'], ['webradio', 'codec', 'usa'], ['webradio', 'rede', 'usa'], ['video', 'tela', 'usa'],
+  ['video', 'codec', 'usa'], ['video', 'arquivos', 'usa'], ['mesh', 'grove', 'usa'], ['mesh', 'gps', 'usa'],
+  ['espnow', 'wifi', 'usa'], ['usb', 'power', 'usa', 'corta os 5V'], ['usb', 'fat', 'usa'],
+  ['pendrive', 'usbphy', 'usa'], ['pendrive', 'sd', 'usa'], ['bateria', 'usbphy', 'usa'], ['bateria', 'power', 'usa'],
+  ['log', 'sd', 'usa', 'tarefa cartao'], ['arquivos', 'sd', 'usa', 'portas do tab5_sd'], ['hora', 'rtc', 'usa'],
+  ['cochilo', 'c6sono', 'usa', 'política dividida'], ['rede', 'wifi', 'usa'], ['monitor', 'caixa', 'usa'],
+  ['ajustes', 'sd', 'usa'],
+  // Dentro do HAL
+  ['sd', 'sdmmc', 'usa'], ['sd', 'fat', 'usa'], ['c6enlace', 'sdmmc', 'usa'], ['wifi', 'c6enlace', 'usa'],
+  ['ble', 'c6enlace', 'usa'], ['c6sono', 'c6enlace', 'usa'], ['power', 'i2c', 'usa'], ['toque', 'i2c', 'usa'],
+  ['codec', 'i2c', 'usa'], ['imu', 'i2c', 'usa'], ['rtc', 'i2c', 'usa'], ['camera', 'i2c', 'usa', 'SCCB'],
+  ['gps', 'grove', 'usa'], ['tela', 'power', 'usa', 'desmonta/monta no repouso'],
+  // Barramentos físicos
+  ['i2c', 'ina', 'bus'], ['i2c', 'gt911', 'bus'], ['i2c', 'es8388', 'bus'], ['i2c', 'bmi270', 'bus'],
+  ['i2c', 'rx8130', 'bus'], ['i2c', 'camhw', 'bus'], ['sdmmc', 'sdcard', 'bus', 'slot 0'], ['sdmmc', 'c6', 'bus', 'slot 1'],
+  ['grove', 'c6l', 'bus', 'UART 53/54'], ['usb', 'pen', 'bus', 'USB-A'], ['usbphy', 'pc', 'bus', 'USB-C'],
+  ['codec', 'alto', 'bus', 'I2S 26/27'], ['tela', 'painel', 'bus', 'MIPI-DSI'], ['camera', 'camhw', 'bus', 'CSI'],
+  ['sdmmc', 'p4', 'bus'], ['teclado', 'p4', 'bus', 'I2C externo'],
+];
+const TIPOS = { usa: 'chama (usa)', energia: 'energia (pedido/aviso)', bus: 'barramento físico', pula: 'pula a regra (app → HAL)' };
+const ESTADOS = { g: ['🟢 gerente único', '--ok'], y: ['🟡 gerente parcial', '--warn'], r: ['🔴 sem gerente', '--bad'], n: ['Neutro (sem gerência própria)', '--neutro'] };
+
+/* ===================== PROGRAMA ===================== */
+if (!window.cytoscape) {
+  document.getElementById('cy').style.display = 'none';
+  document.getElementById('leg').style.display = 'none';
+  document.getElementById('aviso').style.display = 'flex';
+} else {
+  const raiz = document.documentElement;
+  const $ = (id) => document.getElementById(id);
+  const cor = (v) => getComputedStyle(raiz).getPropertyValue(v).trim();
+  const porId = Object.fromEntries(NOS.map((n) => [n[0], n]));
+
+  // Posições por camada: colunas da camada lado a lado, blocos empilhados e centralizados na vertical
+  const DX = 190, DY = 76, FOLGA = 150;
+  const elementos = [];
+  let x0 = 0;
+  for (const [cid, c] of Object.entries(CAMADAS)) {
+    const lista = NOS.filter((n) => n[2] === cid);
+    const linhas = Math.ceil(lista.length / c.cols);
+    elementos.push({ data: { id: 'camada_' + cid, rotulo: c.nome, pai: true } });
+    lista.forEach((n, i) => {
+      const col = Math.floor(i / linhas), lin = i % linhas;
+      elementos.push({
+        data: { id: n[0], rotulo: n[1], parent: 'camada_' + cid, estado: n[3] },
+        position: { x: x0 + col * DX, y: (lin - (linhas - 1) / 2) * DY },
+      });
+    });
+    x0 += (c.cols - 1) * DX + FOLGA + 170;
+  }
+  ARESTAS.forEach((a, i) => {
+    if (!porId[a[0]] || !porId[a[1]]) console.warn('aresta com id inexistente', a);
+    elementos.push({ data: { id: 'e' + i, source: a[0], target: a[1], tipo: a[2], rot: a[3] || '' }, classes: a[2] });
+  });
+
+  // Estilo lido das variáveis de cor da página (refeito ao trocar o tema)
+  const estilo = () => [
+    { selector: 'node', style: {
+      shape: 'round-rectangle', width: 160, height: 50, label: 'data(rotulo)', 'text-wrap': 'wrap', 'text-max-width': 140,
+      'text-valign': 'center', 'text-halign': 'center', 'font-family': 'Figtree, sans-serif', 'font-size': 12.5,
+      color: cor('--fg'), 'background-color': cor('--card'), 'border-width': 3, 'border-color': cor('--neutro'),
+      'transition-property': 'opacity, width, height, border-width, border-color, background-color', 'transition-duration': '200ms' } },
+    { selector: 'node[estado="g"]', style: { 'border-color': cor('--ok') } },
+    { selector: 'node[estado="y"]', style: { 'border-color': cor('--warn') } },
+    { selector: 'node[estado="r"]', style: { 'border-color': cor('--bad') } },
+    { selector: 'node[?pai]', style: {
+      'background-color': cor('--fg'), 'background-opacity': 0.05, 'border-width': 1, 'border-style': 'dashed',
+      'border-color': cor('--muted'), shape: 'round-rectangle', padding: 28, 'font-size': 20, 'font-weight': 700,
+      'text-valign': 'top', 'text-margin-y': -6, color: cor('--muted'), events: 'yes' } },
+    { selector: 'edge', style: {
+      'curve-style': 'bezier', width: 1.6, opacity: 0.45, 'target-arrow-shape': 'triangle', 'arrow-scale': 0.9,
+      'font-family': 'Figtree, sans-serif', 'font-size': 11, color: cor('--fg'), 'text-background-color': cor('--bg'),
+      'text-background-opacity': 0.9, 'text-background-padding': 2,
+      'transition-property': 'opacity, width, line-color, target-arrow-color', 'transition-duration': '200ms' } },
+    { selector: 'edge.usa', style: { 'line-color': cor('--usa'), 'target-arrow-color': cor('--usa') } },
+    { selector: 'edge.energia', style: { 'line-color': cor('--energia'), 'target-arrow-color': cor('--energia') } },
+    { selector: 'edge.bus', style: { 'line-color': cor('--bus'), 'target-arrow-color': cor('--bus'), width: 3.5, 'target-arrow-shape': 'none' } },
+    { selector: 'edge.pula', style: { 'line-color': cor('--pula'), 'target-arrow-color': cor('--pula'), 'line-style': 'dashed', 'line-dash-pattern': [8, 5] } },
+    { selector: '.oculta', style: { display: 'none' } },
+    { selector: '.semBusca', style: { opacity: 0.2 } },
+    { selector: 'node.achado', style: { 'border-width': 6, width: 172, height: 56 } },
+    { selector: '.esmaece', style: { opacity: 0.15 } },
+    { selector: 'node.realce', style: { 'border-width': 6, width: 172, height: 56, opacity: 1, 'z-index': 20 } },
+    { selector: 'edge.realce', style: { width: 4.5, opacity: 1, label: 'data(rot)', 'z-index': 20 } },
+    { selector: 'edge.bus.realce', style: { width: 6 } },
+    { selector: 'node:selected', style: { 'background-color': cor('--usa'), color: '#fff' } },
+  ];
+
+  const cy = cytoscape({
+    container: $('cy'), elements: elementos, layout: { name: 'preset' }, style: estilo(),
+    wheelSensitivity: 0.25, minZoom: 0.15, maxZoom: 3, autoungrabify: true, boxSelectionEnabled: false,
+  });
+  const encaixar = () => cy.animate({ fit: { eles: cy.elements(':visible'), padding: 30 } }, { duration: 600, easing: 'ease-in-out' });
+  encaixar();
+
+  // Tema: refaz o estilo quando o sistema ou o visualizador troca claro/escuro
+  const refazTema = () => cy.style(estilo());
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refazTema);
+  new MutationObserver(refazTema).observe(raiz, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // Destaque ao passar o mouse: o nó, os vizinhos e as linhas entre eles; o resto esmaece
+  const destacar = (grupo) => {
+    const ativos = grupo.filter(':visible');
+    cy.elements().not(ativos).not(':parent').addClass('esmaece');
+    ativos.addClass('realce');
+  };
+  const limpar = () => cy.elements().removeClass('esmaece realce');
+  cy.on('mouseover', 'node[!pai]', (ev) => destacar(ev.target.closedNeighborhood()));
+  cy.on('mouseover', 'edge', (ev) => destacar(ev.target.union(ev.target.connectedNodes())));
+  cy.on('mouseout', 'node, edge', limpar);
+
+  // Painel lateral
+  const painel = $('painel');
+  const el = (tag, texto, filho) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (filho) e.append(...filho); return e; };
+  const ir = (id) => {
+    const n = cy.getElementById(id);
+    cy.animate({ center: { eles: n }, zoom: 1.2 }, { duration: 450, easing: 'ease-in-out' });
+    mostrar(id);
+  };
+  const listaLigacoes = (titulo, arestas, lado) => {
+    painel.append(el('h3', titulo + ' (' + arestas.length + ')'));
+    const ul = el('ul');
+    arestas.forEach((a) => {
+      const outro = a.data(lado);
+      const b = el('button', porId[outro][1]);
+      b.append(el('small', '  ' + TIPOS[a.data('tipo')] + (a.data('rot') ? ': ' + a.data('rot') : '')));
+      b.onclick = () => ir(outro);
+      ul.append(el('li', '', [b]));
+    });
+    painel.append(ul);
+  };
+  function mostrar(id) {
+    const n = porId[id], [txt, v] = ESTADOS[n[3]];
+    cy.elements().unselect(); cy.getElementById(id).select();
+    painel.replaceChildren();
+    const x = el('button', 'Fechar'); x.id = 'fechar'; x.onclick = fechar;
+    painel.append(x, el('h2', n[1]), el('div', 'Camada: ' + CAMADAS[n[2]].nome));
+    painel.lastChild.className = 'camada';
+    const est = el('div', txt); est.className = 'estado'; est.style.color = cor(v);
+    painel.append(est, el('h3', 'Arquivo(s) no código'), el('code', n[4]), el('h3', 'O que é'), el('p', n[5]));
+    const no = cy.getElementById(id);
+    listaLigacoes('Recebe de (entrada)', no.incomers('edge').toArray(), 'source');
+    listaLigacoes('Chama / envia para (saída)', no.outgoers('edge').toArray(), 'target');
+    painel.classList.add('aberto');
+  }
+  function fechar() { painel.classList.remove('aberto'); cy.elements().unselect(); }
+  cy.on('tap', 'node[!pai]', (ev) => mostrar(ev.target.id()));
+  cy.on('tap', (ev) => { if (ev.target === cy || ev.target.data('pai')) fechar(); });
+
+  // Busca pelo nome (sem acento, sem diferenciar maiúsculas)
+  const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  $('busca').addEventListener('input', (ev) => {
+    const q = norm(ev.target.value.trim());
+    cy.elements().removeClass('achado semBusca');
+    if (!q) return;
+    const achados = cy.nodes('[!pai]').filter((n) => norm(n.data('rotulo')).includes(q));
+    cy.elements().not(':parent').not(achados).addClass('semBusca');
+    achados.addClass('achado');
+    if (achados.length) cy.animate({ center: { eles: achados[0] }, zoom: 1.1 }, { duration: 400 });
+  });
+
+  // Botões de zoom e filtros por tipo de linha
+  const zoomPor = (f) => cy.animate({ zoom: { level: cy.zoom() * f, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } } }, { duration: 200 });
+  $('mais').onclick = () => zoomPor(1.4);
+  $('menos').onclick = () => zoomPor(1 / 1.4);
+  $('encaixar').onclick = encaixar;
+  document.querySelectorAll('[data-tipo]').forEach((c) => c.addEventListener('change', () => {
+    cy.edges('.' + c.dataset.tipo).toggleClass('oculta', !c.checked);
+  }));
+  if (innerWidth < 700) $('leg').open = false; // em tela pequena a legenda começa fechada
+}
+}
+</script>
+</body>
+</html>
