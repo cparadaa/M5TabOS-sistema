@@ -298,6 +298,8 @@ typedef struct {
   uint32_t       id;         // MeshPacket.id (fixed32); 0 = deixar o no escolher
   uint8_t        saltos;     // MeshPacket.hop_limit; 0 = nao escrever
   bool           quer_ack;   // MeshPacket.want_ack
+  uint32_t       resposta;   // Data.reply_id (fixed32); 0 = nao escrever
+  bool           emoji;      // Data.emoji (fixed32 1): a carga e uma reacao a 'resposta'
 } mesh_pb_envelope_t;
 
 // ToRadio{ 1: packet MeshPacket{ 2: to, 3: channel, 4: decoded Data{ 1:
@@ -310,6 +312,8 @@ static inline size_t mesh_pb_to_radio(const mesh_pb_envelope_t* e, uint8_t* out,
   pb_escritor_t data = pb_escritor(b_data, sizeof(b_data));
   pb_w_num(&data, 1, e->porta);
   pb_w_bytes(&data, 2, e->carga, e->n_carga);
+  if (e->resposta) { pb_w_fixo32(&data, 7, e->resposta); }
+  if (e->emoji)    { pb_w_fixo32(&data, 8, 1); }
 
   uint8_t b_pkt[sizeof(b_data) + 48];
   pb_escritor_t pkt = pb_escritor(b_pkt, sizeof(b_pkt));

@@ -134,7 +134,9 @@ void tab5_botao(lgfx::LovyanGFX& d, int x, int y, int l, int a,
 // simbolo) na fonte do corpo, centrado na mesma celula - a grade nao muda.
 // Desenha ate 'cols' caracteres (codepoints) a partir de 'x' com a linha de
 // base em 'y_base' e devolve onde parou (para quebrar a linha). Cor: a atual.
-const char* tab5_mono(lgfx::LovyanGFX& d, const char* t, int x, int y_base, int cw, int cols);
+// 'mono' = a fonte monoespacada (nullptr = FreeMono12pt7b); o acento escala com ela.
+const char* tab5_mono(lgfx::LovyanGFX& d, const char* t, int x, int y_base, int cw, int cols,
+                      const lgfx::IFont* mono = nullptr);
 
 // Tamanho legivel: "512 B", "3.4 KB", "12.0 MB", "1.9 GB". Um so para todo
 // app e para o console (antes cada um tinha o seu, cada um de um jeito).

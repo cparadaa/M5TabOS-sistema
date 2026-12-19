@@ -156,6 +156,36 @@ com `log eh_sdio info`: "preallocated 2 SDIO RX staging slot(s), 15872 bytes
 each" a cada acordada. Sem alvo, os slots crescem ate o tamanho realmente lido,
 como na 3.0.10.
 
+## Mudanca 10: rastreio do bring-up (so medicao)
+
+Para provar por que, as vezes, o C6 acorda e nao manda o INIT (suspeita: trava `s_sdio_tx_mtx`
+orfa depois do `vTaskDelete(send_task)` no `sdio_deinit`). Nao muda comportamento. Spec em
+`docs/C6-RASTREIO-spec.md`; numeros espelhados em `compartilhado/tab5_c6.h` (C6_RAST_*).
+
+C6: `coprocessor/eh_cp_transport/src/eh_cp_transport_sdio.c`: estado `s_rast` gravado nos
+registradores W8-W9 (`sdio_slave_write_reg`, pos 32-39); marcas em `sdio_init`, `sdio_deinit`
+(conta trava orfa), `event_cb` (ESP_RESET) e `generate_startup_event` (o `sdio_tx_locked` do INIT
+aberto em etapas, mesma logica). `coprocessor/eh_cp_core/src/eh_cp_core.c`: marcas no
+`event_handler` e na `host_reset_task`. Precisa de `INCLUDE_xSemaphoreGetMutexHolder` no C6.
+
+P4: `host/mcu/eh_host_mcu_transport/src/eh_host_bus_sdio.c` (`eh_host_bus_ler_rastreio`, um CMD52
+por byte, 0x9C..0xA3), `eh_host_mcu_transport_priv.h`, `eh_host_mcu_transport_init.c` e
+`include/eh_host_mcu_transport.h` (`eh_host_mcu_transport_ler_rastreio`, fora do SDIO: -ENOSYS).
+
+Sai quando a causa for achada e consertada.
+
+## Mudanca 11: trava do envio recriada a cada desmontagem (C6)
+
+`coprocessor/eh_cp_transport/src/eh_cp_transport_sdio.c`, fim do `sdio_deinit`: o
+`vSemaphoreDelete(s_sdio_tx_mtx)` que so existia no modo STREAM vale em todo modo (o
+`sdio_init` cria outra). O `vTaskDelete(send_task)` pegava o send_task dentro de
+`sdio_slave_transmit` com a trava na mao; o FreeRTOS nao solta mutex de tarefa apagada e
+o INIT do proximo acordar esperava para sempre (P4: "bring-up timed out", reset pelo
+pino). Provado pela mudanca 10 em 09/12/2026 (2 falhas reais: passo=8, orfas=1).
+`generate_startup_event` guarda a trava numa variavel local (take e give na mesma).
+Revisado pelo consultor-opus. Conserto completo, se aparecer outra trava orfa (ex. a do
+stdout): o send_task sair sozinho do laco em vez do vTaskDelete.
+
 ## Ao atualizar o esp_hosted
 
 Rever: copiar a versao nova, reaplicar as mudancas acima (marcada "M5tabOS") e ver

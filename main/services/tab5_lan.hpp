@@ -62,9 +62,6 @@ constexpr uint32_t tab5_lan_bit_porta(uint16_t porta)
   }
   return 0;
 }
-// O nome curto do servico da porta i ("ssh", "telnet", "http"...); "" se i for
-// invalido. Texto fixo, nao traduzido.
-const char* tab5_lan_porta_nome(int i);
 
 // ---- servicos mDNS (etapa servicos) --------------------------------------------
 // Bits de tab5_lan_aparelho_t.servicos: o aparelho respondeu ao PTR de

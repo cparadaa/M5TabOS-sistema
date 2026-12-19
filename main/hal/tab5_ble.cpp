@@ -178,6 +178,37 @@ static bool subir(void)
   return true;
 }
 
+// PARAR A PILHA NO NUCLEO DELA. O nimble_port_stop() (ble_hs_stop ->
+// ble_hs_timer_reset -> npl_freertos_eventq_remove) tira um evento da fila da
+// pilha contando e esvaziando a fila "em secao critica" - mas a trava e uma
+// variavel local, que so segura o nucleo de quem chama. Chamado do outro
+// nucleo, a tarefa nimble_host pode consumir a fila no meio da conta: o
+// xQueueReceive volta vazio, o BLE_LL_ASSERT aborta e o Tab5 reinicia (visto
+// ao desligar o Bluetooth, pilha em panic_abort <- xQueueReceive). No mesmo
+// nucleo da nimble_host a secao critica a impede de rodar no meio.
+typedef struct { TaskHandle_t quem; int rc; } parada_pilha_t;
+
+static void parar_no_nucleo_da_pilha(void* arg)
+{
+  parada_pilha_t* p = (parada_pilha_t*)arg;
+  p->rc = nimble_port_stop();
+  xTaskNotifyGive(p->quem);
+  vTaskDelete(nullptr);
+}
+
+static int parar_pilha(void)
+{
+  parada_pilha_t p = { xTaskGetCurrentTaskHandle(), -1 };
+  // 3 KB na RAM interna so durante a parada; a tarefa some logo depois.
+  if (xTaskCreatePinnedToCore(parar_no_nucleo_da_pilha, "ble_parar", 3072, &p, 4, nullptr,
+                              CONFIG_BT_NIMBLE_PINNED_TO_CORE) != pdPASS) {
+    ESP_LOGW(TAG, "sem memoria para parar a pilha no nucleo dela");
+    return -1;   // fica de pe: melhor que arriscar o aborto
+  }
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  return p.rc;
+}
+
 static bool descer(void)
 {
   if (!s_pilha_nimble) { soltar_enlace(); return true; }
@@ -186,7 +217,7 @@ static bool descer(void)
   bool ok = false;
   // O nimble_port_stop() ja derruba as conexoes abertas (ble_hs_stop) e
   // espera a tarefa da pilha sair do laco.
-  if (nimble_port_stop() == 0) {
+  if (parar_pilha() == 0) {
     nimble_port_deinit();
     esp_hosted_bt_host_stack_teardown();
     s_pilha_nimble = false;

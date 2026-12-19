@@ -22,8 +22,9 @@
 // proximo boot: trocar e instantaneo, e um texto devolvido por tr() nunca
 // deixa de existir.
 //
-// O que NAO passa por aqui: o console serial, os logs e o .nome do app_t (que
-// tambem e pasta e comando) - o nome DESENHADO e tr(app->nome).
+// O que NAO passa por aqui: os logs (ESP_LOG*) e o .nome do app_t (que tambem
+// e pasta e comando) - o nome DESENHADO e tr(app->nome). O console passa (ele
+// tambem e o app Terminal). Situacao da traducao: docs/TRADUCAO.md.
 
 #pragma once
 

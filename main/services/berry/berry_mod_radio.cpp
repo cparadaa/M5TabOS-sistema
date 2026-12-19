@@ -14,14 +14,14 @@
 // MODULO 'espnow' - texto em difusao ou direto, no canal do ESP-NOW
 // ---------------------------------------------------------------------------
 static int e_pronto(bvm* vm) { be_pushbool(vm, tab5_espnow_pronto()); be_return(vm); }
-static int e_enviar(bvm* vm) { be_pushbool(vm, tab5_espnow_enviar(arg_txt(vm, 1))); be_return(vm); }
+static int e_enviar(bvm* vm) { const char* t = arg_txt(vm, 1); be_pushbool(vm, t[0] && tab5_espnow_enviar(t)); be_return(vm); }   // vazio/nil: nada a mandar
 
 // enviar_para(mac, texto) - direto para um MAC ("AA:BB:CC:DD:EE:01"); false se o
 // MAC e invalido ou o envio foi recusado.
 static int e_enviar_para(bvm* vm)
 {
   uint8_t mac[6];
-  const bool ok = tab5_espnow_mac_de_texto(arg_txt(vm, 1), mac) && tab5_espnow_enviar_para(mac, arg_txt(vm, 2));
+  const bool ok = arg_txt(vm, 2)[0] && tab5_espnow_mac_de_texto(arg_txt(vm, 1), mac) && tab5_espnow_enviar_para(mac, arg_txt(vm, 2));
   be_pushbool(vm, ok);
   be_return(vm);
 }
@@ -32,7 +32,7 @@ static int e_enviar_todos(bvm* vm)
 {
   uint8_t mac[6];
   const bool direto = be_top(vm) >= 2;
-  const bool ok = (!direto || tab5_espnow_mac_de_texto(arg_txt(vm, 2), mac)) &&
+  const bool ok = arg_txt(vm, 1)[0] && (!direto || tab5_espnow_mac_de_texto(arg_txt(vm, 2), mac)) &&
                   tab5_espnow_enviar_todos_canais(direto ? mac : nullptr, arg_txt(vm, 1));
   be_pushbool(vm, ok);
   be_return(vm);

@@ -175,7 +175,7 @@ void toque_idioma(int tx, int ty)
 
 // ---- Tela ------------------------------------------------------------------
 // Os alvos de toque desta pagina (kit_tocado devolve um destes).
-enum { TELA_TEMPO, TELA_BLOQUEIO, TELA_PAREDE, TELA_RELOGIO };
+enum { TELA_TEMPO, TELA_BLOQUEIO, TELA_PAREDE, TELA_BQ_ESTILO, TELA_RELOGIO };
 
 void pag_tela(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
@@ -184,7 +184,8 @@ void pag_tela(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   // O relogio EM USO, e nao o gravado: na tela TDDI ele fica no de fabrica
   // (tab5_painel em hal/tab5_power.hpp) e o gravado nao vale.
   snprintf(v2, sizeof(v2), "%d MHz", tab5_power_relogio_dpi());
-  snprintf(assin, sizeof(assin), "%s|%s|%d|%d", v1, v2, (int)ajustes_bloqueio(), (int)ajustes_parede());
+  snprintf(assin, sizeof(assin), "%s|%s|%d|%d|%d", v1, v2, (int)ajustes_bloqueio(), (int)ajustes_parede(),
+           (int)ajustes_bloqueio_estilo());
   if (!pintura_mudou_s(&s_cfg_p, s_assin, sizeof(s_assin), assin) && !tudo) { return; }
   conteudo_limpo(d, a);
   char ajuda[64];
@@ -204,11 +205,15 @@ void pag_tela(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
   kit_cartao_abrir(y);
   y = kit_ir(d, a, y, tr("Papel de parede do início"), tr(PAREDE[pp]),
              pp == AJUSTES_PAREDE_NENHUM ? TEMA_TEXTO_2 : TEMA_SUCESSO, TELA_PAREDE);
+  // Estilo da tela de bloqueio: tocar alterna entre os dois.
+  static const char* const BQ_ESTILO[] = { N_("Cartões"), N_("Minimalista") };
+  y = kit_ir(d, a, y, tr("Estilo do bloqueio"), tr(BQ_ESTILO[ajustes_bloqueio_estilo() ? 1 : 0]),
+             TEMA_SUCESSO, TELA_BQ_ESTILO);
   y = kit_cartao_fechar(d, a, y);
 
   y = kit_grupo(d, a, y, tr("AVANÇADO"));
   kit_cartao_abrir(y);
-  y = kit_passo(d, a, y, tr("Relógio do painel"), tr("60 MHz é o padrão"), v2, TELA_RELOGIO);
+  y = kit_passo(d, a, y, tr("Relógio do painel"), tr("80 MHz é o padrão"), v2, TELA_RELOGIO);
   y = kit_cartao_fechar(d, a, y);
   kit_nota(d, a, y, tr("Menor economiza bateria (menos leitura da memória pelo painel), mas reduz "
                        "os quadros por segundo."));
@@ -227,6 +232,10 @@ void toque_tela(int tx, int ty)
       break;
     case TELA_PAREDE:
       ajustes_definir_parede((uint8_t)((ajustes_parede() + 1) % (AJUSTES_PAREDE_NENHUM + 1)));
+      sistema_pedir_redesenho();
+      break;
+    case TELA_BQ_ESTILO:
+      ajustes_definir_bloqueio_estilo(ajustes_bloqueio_estilo() ? AJUSTES_BQ_CARTOES : AJUSTES_BQ_MINIMALISTA);
       sistema_pedir_redesenho();
       break;
     case TELA_RELOGIO:

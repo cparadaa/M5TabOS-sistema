@@ -75,3 +75,8 @@ dependencies:
   ## faz host). Este e so o driver da classe (BOT/SCSI) + o FAT em /usb.
   espressif/usb_host_msc:
     version: "==1.3.0"
+  ## C6L NA USB-A (services/tab5_usb, mesh/tab5_mesh_enlace_usb). O driver da
+  ## classe CDC-ACM: o USB Serial/JTAG do C6L aparece como uma serial. Mesmo
+  ## host do MSC acima (cada driver de classe tem o seu cliente; convivem).
+  espressif/usb_host_cdc_acm:
+    version: "==2.4.1"

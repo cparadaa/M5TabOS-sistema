@@ -5,6 +5,7 @@
 #include "app.h"   // sistema_avisar
 #include "esp_attr.h"   // EXT_RAM_BSS_ATTR - buffers grandes na PSRAM
 #include <string.h>
+#include <stddef.h>   // offsetof (leitura do nodedb.bin antigo)
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_heap_caps.h"
@@ -13,6 +14,7 @@
 #include "tab5_mutex.hpp"
 #include "ajustes.h"
 #include "tab5_mesh_ble.hpp"
+#include "tab5_usb.hpp"   // tab5_usb_serial_presente
 #include "tab5_mesh_diario.hpp"
 #include "mesh_pb.hpp"
 #include "tab5_hora.hpp"
@@ -187,7 +189,9 @@ static int fav_pendente(uint32_t num)
 bool radio_aceita_admin(void)
 {
   return s_servico_ativo && s_meu_num != 0 && s_config_ok_ms != 0
-      && (s_via == AJUSTES_MESH_SERIAL || (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectado()));
+      && (s_via == AJUSTES_MESH_SERIAL
+          || (s_via == AJUSTES_MESH_USB && tab5_usb_serial_presente())
+          || (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectado()));
 }
 
 // ToRadio{ packet: MeshPacket{ to: nos, decoded: Data{ portnum: ADMIN(6),
@@ -200,7 +204,7 @@ bool tab5_mesh_interno_admin(const uint8_t* adm, size_t n_adm)
 {
   if (!adm || n_adm == 0 || n_adm > MESH_PAYLOAD_MAX + 33) { return false; }   // Data.payload: 233
   if (s_meu_num == 0) { return false; }   // sem o nosso numero, o 'to' iria 0 - e 0 nao e o no
-  const mesh_pb_envelope_t e = { s_meu_num, -1, PORT_ADMIN, adm, n_adm, esp_random() | 1u, 0, false };
+  const mesh_pb_envelope_t e = { s_meu_num, -1, PORT_ADMIN, adm, n_adm, esp_random() | 1u, 0, false, 0, false };
   uint8_t quadro[MESH_PAYLOAD_MAX + 88];
   const size_t n = mesh_pb_to_radio(&e, quadro, sizeof(quadro));
   const bool ok = n && enlace_enviar(quadro, n);
@@ -847,10 +851,19 @@ void carregar_nodedb(void)
   if (!s_nodedb_copia) { fclose(f); tab5_sd_desmontar(); return; }
   nodedb_cab_t cab;
   int lidos = 0;
-  if (fread(&cab, sizeof(cab), 1, f) == 1 && !memcmp(cab.magia, "MNDB", 4)
-   && cab.versao == 1 && cab.tam == sizeof(mesh_no_t)) {
+  const bool cab_ok = fread(&cab, sizeof(cab), 1, f) == 1 && !memcmp(cab.magia, "MNDB", 4) && cab.versao == 1;
+  if (cab_ok && cab.tam == sizeof(mesh_no_t)) {
     const int total = (cab.n < MESH_MAX_NOS) ? (int)cab.n : MESH_MAX_NOS;
     lidos = (int)fread(s_nodedb_copia, sizeof(mesh_no_t), (size_t)total, f);
+  } else if (cab_ok && cab.tam >= offsetof(mesh_no_t, papel) && cab.tam < sizeof(mesh_no_t)) {
+    // Arquivo de antes de papel/tem_chave/rssi (que ficam no fim do registro):
+    // cada registro velho e o comeco do novo; o resto vai zerado.
+    const int total = (cab.n < MESH_MAX_NOS) ? (int)cab.n : MESH_MAX_NOS;
+    uint8_t velho[sizeof(mesh_no_t)];
+    for (; lidos < total && fread(velho, cab.tam, 1, f) == 1; ++lidos) {
+      memset(&s_nodedb_copia[lidos], 0, sizeof(mesh_no_t));
+      memcpy(&s_nodedb_copia[lidos], velho, offsetof(mesh_no_t, papel));
+    }
   } else {
     ESP_LOGW(TAG, "cartao: nodedb.bin de outra versao - ignorado");
   }

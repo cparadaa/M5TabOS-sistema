@@ -238,6 +238,7 @@ bool abrir_app(const app_t* app)
 {
   if (s_app) { fechar_app(); }
   ESP_LOGI(TAG, "abrindo '%s'", app->nome);
+  apps_recentes_anotar(app);   // o painel de apps (shell_apps.cpp)
   // O DEDO QUE ABRIU O APP NAO E TOQUE NELE. O app abre na soltura, mas o
   // GT911 ainda diz "pressionado" por duas leituras, no lugar do icone: o
   // Ajustes recebia isso como arraste na coluna da esquerda e mexia no volume.

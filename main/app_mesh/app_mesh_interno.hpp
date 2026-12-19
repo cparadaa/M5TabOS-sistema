@@ -90,15 +90,22 @@ extern tecvirt_t s_kb_cfg;
 // app_mesh.cpp:
 bool em_pe(const area_t& a);
 void cortar_ao_caber(lgfx::LovyanGFX& d, char* t, int max_l);
-void texto_que_cabe(lgfx::LovyanGFX& d, char* t, int max_l, float tam, float tam_min);
 bool chave_igual(const chave_t& a, const chave_t& b);
 void carregar_hist(void);
+// A conversa sem limite (a janela do historico desliza; ver HIST_MAX): vendo o fim da conversa
+// (a janela encosta no fim do arquivo e a lista esta colada embaixo)? So entao ela conta como lida.
+bool conv_vendo_o_fim(void);
+void conv_botao_descer(int nao_lidas);   // o contador do botao descer (as nao lidas de quem esta lendo o passado)
+void conv_ir_ao_fim(void);               // a proxima carga leva a tela ao fim (a mensagem enviada aparece)
 
 // app_mesh_desenho.cpp:
-void caixa_glifo(lgfx::LovyanGFX& d, int x, int y, int l, int a, glifo_t g, uint16_t fundo,
-                 uint16_t tinta);
 void marca_mesh(lgfx::LovyanGFX& d, int x, int y, int lado);
 void desenhar_trilho(lgfx::LovyanGFX& d, const area_t& a);
+// A FAIXA DE ESTADO DO RADIO no topo (app_t.reserva_topo): so aparece quando o
+// radio nao esta conversando. A altura e 0 sem faixa; 'a' e a area do app (a
+// faixa fica logo acima dela).
+int  faixa_altura(void);
+void desenhar_faixa(lgfx::LovyanGFX& d, const area_t& a);
 int conv_altura(int, void*);
 void conv_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int largura, void*);
 void desenhar_conversas(lgfx::LovyanGFX& d, const area_t& a);
@@ -143,8 +150,15 @@ uint16_t fundo_msg(lgfx::LovyanGFX& d);
 void atualizar_eh_canal(void);
 int conv_contar(void*);
 bool conv_ler(int i, conversa_msg_t* o, void*);
+uint32_t conv_chave(int i, void*);   // quem e a mensagem visivel i entre cargas (a posicao no arquivo + 1)
 bool conv_enviar(const char* texto, void*);
 void conv_reenviar(uint32_t id, void*);
+// Resposta e reacao (menu de segurar no balao) e o indice das mensagens visiveis:
+// refazer com conv_indexar() sempre que s_hist/s_n_hist mudam; liberar ao fechar.
+bool conv_enviar_resposta(const char* texto, uint32_t resposta_id, void*);
+void conv_reagir(uint32_t id, const char* emoji, void*);
+void conv_indexar(void);
+void conv_indice_liberar(void);
 // A FAIXA DE CIMA da conversa aberta: o que esta sob o dedo (x, y na area; 'a'
 // e a area, com a origem onde o toque a mede). A geometria e a do desenho.
 typedef enum { CAB_NADA = 0, CAB_VOLTAR, CAB_APAGAR } cab_alvo_t;

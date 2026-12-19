@@ -70,11 +70,17 @@ bool tab5_terminal_abrir(int t);
 // O app avisa que a tela abriu/fechou. Fechado, as linhas so saem se a memoria
 // apertar (e ninguem usar o Terminal); aberto, nunca.
 void tab5_terminal_tela(int t, bool aberta);
+// Quantos caracteres cabem numa linha de quem esta olhando (a tela do app mede
+// ao desenhar). A ajuda dos comandos se arruma nessa largura. 0 = nao sabe.
+void tab5_terminal_colunas(int t, int colunas);
 
 // Roda a linha (ou poe na fila, se outro comando esta rodando). false = fila cheia.
 bool tab5_terminal_enviar(int t, const char* linha);
 // Ctrl+C: o comando que roda para na proxima pergunta (console_interrompido).
 void tab5_terminal_interromper(int t);
+// Poe uma linha pronta na saida (texto de fora do console: o que a sessao SSH
+// mostrou, por exemplo). Quebra se passar de TERM_LINHA_MAX. Console livre: nada.
+void tab5_terminal_acrescentar(int t, const char* texto, term_tipo_t tipo);
 bool tab5_terminal_ocupado(int t);          // rodando ou com fila
 void tab5_terminal_limpar(int t);           // a tela vazia (o comando 'clear' faz o mesmo)
 

@@ -20,6 +20,9 @@
 // Enter mantem o recuo, Tab = 2 espacos; editor_marcar_erro() pinta a linha
 // do erro e leva o cursor ate ela (qualquer mudanca no texto apaga a marca).
 //
+// SO LEITURA (a Ajuda do Editor): 'so_ler = true' depois de abrir - rola,
+// setas movem, o menu copia; nao abre teclado, nao cola, nao muda o texto.
+//
 // Segurar o dedo no texto abre o menu ali mesmo: copiar a PALAVRA sob o dedo,
 // a LINHA (o paragrafo ate a quebra), TUDO, ou Colar; Ctrl+V cola.
 #pragma once
@@ -27,12 +30,14 @@
 #include "app.h"
 #include "teclado_virtual.hpp"
 #include "toque_longo.hpp"
+#include "rolagem.hpp"
 
 typedef struct {
   char*     txt;          // do app
   int       cap;          // bytes do buffer, com o '\0'
   int       cursor;       // em bytes, sempre numa fronteira de caractere
   bool      mudou;        // o texto mudou desde abrir (o app decide gravar)
+  bool      so_ler;       // so leitura (ver acima); editor_abrir zera
 
   // Estado interno - o app nao mexe.
   int16_t*  ini;          // inicio de cada linha; ini[n_lin] = fim (PSRAM, cap + 1)
@@ -42,7 +47,7 @@ typedef struct {
   int       alt_texto;    // a parte dele que e texto (o resto e do teclado)
   tecvirt_t kb;
   toque_longo_t lp;
-  int       arr_y, arr_topo;
+  rolagem_t rol;          // o dedo rolando: o motor do sistema (filtro do tremor), em px
   bool      arrastando;
   bool      menu;         // o menu do toque longo esta aberto, em (menu_x, menu_y) - tela
   int       menu_x, menu_y;

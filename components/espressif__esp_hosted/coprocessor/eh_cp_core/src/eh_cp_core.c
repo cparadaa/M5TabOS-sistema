@@ -38,6 +38,14 @@
 #include "eh_cp_transport_test.h"
 #include "eh_cp_core.h"
 #include "eh_tlv.h"
+
+#if CONFIG_EH_TRANSPORT_CP_SDIO   /* M5tabOS (mudanca 10): rastreio, em eh_cp_transport_sdio.c */
+void eh_cp_sdio_rastreio(uint8_t passo);
+void eh_cp_sdio_rastreio_evento(uint8_t bits, uint8_t passo_min);
+#else
+#define eh_cp_sdio_rastreio(p)          ((void)0)
+#define eh_cp_sdio_rastreio_evento(b,p) ((void)0)
+#endif
 #if EH_CP_FEAT_BT_READY
 #include "eh_cp_feat_bt_core.h"
 #endif
@@ -765,14 +773,18 @@ static int event_handler(uint8_t val)
 #endif
 				eh_cp_recv_kick();
 				ESP_EARLY_LOGI(TAG, "Open Data Path");
+				eh_cp_sdio_rastreio_evento(0x02, 3);
 				if (host_reset_sem) {
 					ESP_EARLY_LOGI(TAG, "Open Data Path: giving host_reset_sem");
-					xSemaphoreGive(host_reset_sem);
+					if (xSemaphoreGive(host_reset_sem) != pdTRUE)
+						eh_cp_sdio_rastreio_evento(0x20, 0);
 				} else {
 					ESP_EARLY_LOGI(TAG, "Failed to give host_reset_sem");
+					eh_cp_sdio_rastreio_evento(0x40, 0);
 				}
 			} else {
 				datapath_open_pending = 1;
+				eh_cp_sdio_rastreio_evento(0x02, 4);
 				ESP_EARLY_LOGI(TAG, "OPEN_DATA_PATH before if_handle ready; deferring");
 			}
 			break;
@@ -780,6 +792,7 @@ static int event_handler(uint8_t val)
 		case ESP_CLOSE_DATA_PATH:
 			datapath = 0;
 			datapath_open_pending = 0;
+			eh_cp_sdio_rastreio_evento(0x04, 0);
 			eh_cp_recv_kick();
 			if (if_handle) {
 				ESP_EARLY_LOGI(TAG, "Close Data Path");
@@ -792,6 +805,7 @@ static int event_handler(uint8_t val)
 			break;
 
 		case ESP_POWER_SAVE_ON:
+			eh_cp_sdio_rastreio_evento(0x08, 0);
 #if EH_CP_FEAT_HOST_PS_READY
 			/* Announced only from AWAKE: a PS_ON in any other phase is stale. */
 			if (eh_cp_host_ps_input(EH_HOST_PS_EV_SLEEP)) {
@@ -810,6 +824,7 @@ static int event_handler(uint8_t val)
 
 		case ESP_POWER_SAVE_OFF:
 			ESP_EARLY_LOGI(TAG, "event_handler: ESP_POWER_SAVE_OFF");
+			eh_cp_sdio_rastreio_evento(0x01, 2);
 			datapath = 1;
 			if (if_handle)
 				if_handle->state = ACTIVE;
@@ -914,6 +929,7 @@ static void host_reset_task(void* pvParameters)
 			xSemaphoreTake(host_reset_sem, portMAX_DELAY);
 			if (!g_cp_running)
 				break;
+			eh_cp_sdio_rastreio(5);
 			ESP_LOGI(TAG, "host_reset_task: host_reset_sem taken, preparing slave-up TLV");
 		} else {
 			vTaskDelay(pdMS_TO_TICKS(100));
@@ -924,6 +940,7 @@ static void host_reset_task(void* pvParameters)
 		assert(g_auto_feat_init_done_eg);
 		xEventGroupWaitBits(g_auto_feat_init_done_eg, EH_CP_FEAT_INIT_DONE_BIT,
 		                    pdFALSE, pdTRUE, portMAX_DELAY);
+		eh_cp_sdio_rastreio(6);
 		capa = eh_cp_get_caps();
 		ext_capa = eh_cp_get_ext_caps();
 		raw_tp_cap = eh_cp_get_transport_test_raw_tp_conf();

@@ -120,6 +120,9 @@ void entregar_quadro(const uint8_t* q, size_t n);   // um FromRadio inteiro, de 
 // tab5_mesh_enlace_serial.cpp:
 void mesh_serial_acordar(void);   // a rajada de 0x94 que acorda o radio (so via Grove)
 
+// tab5_mesh_enlace_usb.cpp:
+bool mesh_usb_conectou_agora(void);   // o C6L acabou de ser (re)espetado na USB-A
+
 // tab5_mesh_hora.cpp:
 void lembrar_carimbo(uint32_t id, uint32_t quando);
 void ao_saltar_relogio(int32_t delta);
@@ -164,7 +167,8 @@ void criar_conversas_dos_canais(void);
 
 // tab5_mesh_receber.cpp:
 void guardar_msg(uint32_t de, uint32_t para, uint8_t canal, const char* txt, uint32_t quando,
-                 float snr, int32_t rssi, uint32_t id, bool via_mqtt, uint8_t saltos);
+                 float snr, int32_t rssi, uint32_t id, bool via_mqtt, uint8_t saltos,
+                 uint32_t resposta = 0, bool reacao = false);
 void ler_from_radio(const uint8_t* buf, size_t n);
 
 // tab5_mesh_gps.cpp:

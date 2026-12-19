@@ -10,6 +10,9 @@
 #include "tab5_emoji.hpp"   // tab5_emoji_preparar: o nome da conversa pode ter emoji
 #include "ajustes.h"
 #include "tab5_gps.hpp"
+#include "tab5_unicode.hpp"   // tab5_utf8_corte: o trecho da citacao nao parte um emoji
+#include "esp_heap_caps.h"
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -165,12 +168,143 @@ static bool reenviada_depois(int i)
   return false;
 }
 
-int conv_contar(void*) { return (s_hist && s_ab.ok && chave_igual(s_hist_chave, s_ab)) ? s_n_hist : 0; }
+// ---------------------------------------------------------------------------
+// O INDICE DAS MENSAGENS VISIVEIS (resposta e reacao)
+// ---------------------------------------------------------------------------
+// A reacao nao e balao: ela vira a pilula embaixo da mensagem original. Entao
+// a conversa mostra so as mensagens "visiveis" - todas menos as reacoes cujo
+// alvo esta na janela carregada (s_hist). Para cada visivel o indice guarda a
+// posicao no s_hist e os textos prontos (pilula, quem reagiu, citacao); e
+// refeito so quando o historico muda (conv_indexar), nunca a cada desenho.
+typedef struct {
+  int16_t  pos;                  // a posicao da mensagem no s_hist
+  uint16_t cor_cit;
+  char     reacoes[40];          // "👍 3  ❤️ 1"
+  char     quem[128];            // "👍 Ana, Beto · ❤️ Caio"
+  char     cit_nome[16];
+  char     cit[64];
+} conv_vis_t;
+
+static conv_vis_t* s_vis = nullptr;   // PSRAM
+static int s_n_vis = 0, s_cap_vis = 0;
+
+// A posicao, no s_hist, da mensagem de id 'id' (-1 = nao esta na janela).
+static int achar_id(uint32_t id)
+{
+  if (id == 0) { return -1; }
+  for (int k = 0; k < s_n_hist; ++k) { if (s_hist[k].id == id) { return k; } }
+  return -1;
+}
+
+// O nome para mostrar de quem mandou a mensagem.
+static void autor_da(const mesh_msg_t& m, char* out, size_t n)
+{
+  if (m.de == tab5_mesh_meu_numero()) { snprintf(out, n, "%s", tr("Você")); }
+  else                                { nome_do_no(m.de, out, n); }
+}
+
+// Junta 'parte' a 'dst' (separada por 'sep') so se couber inteira: cortar no
+// meio partiria um emoji.
+static void juntar(char* dst, size_t tam, const char* sep, const char* parte)
+{
+  const size_t d = strlen(dst);
+  const size_t s = d ? strlen(sep) : 0;
+  if (d + s + strlen(parte) >= tam) { return; }
+  snprintf(dst + d, tam - d, "%s%s", s ? sep : "", parte);
+}
+
+// Pilula e "quem reagiu" da mensagem de id 'id': as reacoes agrupadas por emoji,
+// na ordem de chegada.
+static void montar_reacoes(uint32_t id, conv_vis_t* v)
+{
+  struct { char emoji[16]; int n; char quem[64]; } g[6];
+  int ng = 0;
+  for (int k = 0; k < s_n_hist; ++k) {
+    const mesh_msg_t& r = s_hist[k];
+    if (!r.reacao || r.resposta != id) { continue; }
+    int j = 0;
+    while (j < ng && strcmp(g[j].emoji, r.texto) != 0) { ++j; }
+    if (j == ng) {
+      if (ng == 6) { continue; }   // seis emojis diferentes ja enchem a pilula
+      snprintf(g[ng].emoji, sizeof(g[ng].emoji), "%s", r.texto);
+      g[ng].n = 0; g[ng].quem[0] = 0;
+      ++ng;
+    }
+    ++g[j].n;
+    char nome[16];
+    autor_da(r, nome, sizeof(nome));
+    juntar(g[j].quem, sizeof(g[j].quem), ", ", nome);
+  }
+  for (int j = 0; j < ng; ++j) {
+    char a[48], b[96];
+    snprintf(a, sizeof(a), "%s %d", g[j].emoji, g[j].n);
+    snprintf(b, sizeof(b), "%s %s", g[j].emoji, g[j].quem);
+    juntar(v->reacoes, sizeof(v->reacoes), "  ", a);
+    juntar(v->quem, sizeof(v->quem), " · ", b);
+  }
+}
+
+// A citacao de uma mensagem que responde a outra (a original pode nao estar na janela).
+static void montar_citacao(const mesh_msg_t& m, conv_vis_t* v)
+{
+  const int j = achar_id(m.resposta);
+  if (j < 0) {
+    snprintf(v->cit_nome, sizeof(v->cit_nome), "%s", tr("Resposta"));
+    snprintf(v->cit, sizeof(v->cit), "%s", tr("mensagem anterior"));
+    return;
+  }
+  autor_da(s_hist[j], v->cit_nome, sizeof(v->cit_nome));
+  v->cor_cit = cor_do_no(s_hist[j].de);
+  // Uma linha so: a quebra de linha vira espaco, e o corte respeita o UTF-8.
+  const int n = tab5_utf8_corte(s_hist[j].texto, (int)sizeof(v->cit) - 1);
+  memcpy(v->cit, s_hist[j].texto, (size_t)n);
+  v->cit[n] = 0;
+  for (char* p = v->cit; *p; ++p) { if (*p == '\n') { *p = ' '; } }
+}
+
+// Refaz o indice. Chamar toda vez que s_hist ou s_n_hist mudam (na interface).
+void conv_indexar(void)
+{
+  s_n_vis = 0;
+  if (!s_hist || s_n_hist <= 0) { return; }
+  if (s_n_hist > s_cap_vis) {
+    void* p = heap_caps_realloc(s_vis, sizeof(conv_vis_t) * s_n_hist, MALLOC_CAP_SPIRAM);
+    if (!p) { return; }
+    s_vis = (conv_vis_t*)p;
+    s_cap_vis = s_n_hist;
+  }
+  for (int i = 0; i < s_n_hist; ++i) {
+    const mesh_msg_t& m = s_hist[i];
+    if (m.reacao && achar_id(m.resposta) >= 0) { continue; }   // vira pilula na original
+    conv_vis_t* v = &s_vis[s_n_vis++];
+    memset(v, 0, sizeof(*v));
+    v->pos = (int16_t)i;
+    if (m.reacao) { continue; }   // reacao orfa: balao simples (ver conv_ler)
+    if (m.id) { montar_reacoes(m.id, v); }
+    if (m.resposta) { montar_citacao(m, v); }
+  }
+}
+
+void conv_indice_liberar(void)
+{
+  if (s_vis) { heap_caps_free(s_vis); }
+  s_vis = nullptr; s_n_vis = s_cap_vis = 0;
+}
+
+int conv_contar(void*) { return (s_hist && s_ab.ok && chave_igual(s_hist_chave, s_ab)) ? s_n_vis : 0; }
+
+uint32_t conv_chave(int i, void*)
+{
+  if (!s_hist || i < 0 || i >= s_n_vis) { return 0; }
+  return s_hist[s_vis[i].pos].pos + 1;   // +1: a primeira linha do arquivo (byte 0) tambem tem chave
+}
 
 bool conv_ler(int i, conversa_msg_t* o, void*)
 {
-  if (!s_hist || i < 0 || i >= s_n_hist) { return false; }
-  const mesh_msg_t* m = &s_hist[i];
+  if (!s_hist || i < 0 || i >= s_n_vis) { return false; }
+  const conv_vis_t* v = &s_vis[i];
+  const int pos = v->pos;                 // a posicao no s_hist
+  const mesh_msg_t* m = &s_hist[pos];
 
   // O componente le em ordem, de 0 em diante: a referencia de distancia vale
   // para a passada inteira (uma leitura do GPS, nao duzentas).
@@ -185,9 +319,19 @@ bool conv_ler(int i, conversa_msg_t* o, void*)
   o->quando = m->quando;
   o->id     = m->id;
 
+  autor_da(*m, o->autor, sizeof(o->autor));
+  snprintf(o->reacoes, sizeof(o->reacoes), "%s", v->reacoes);
+  snprintf(o->quem_reagiu, sizeof(o->quem_reagiu), "%s", v->quem);
+  snprintf(o->citacao_nome, sizeof(o->citacao_nome), "%s", v->cit_nome);
+  snprintf(o->citacao, sizeof(o->citacao), "%s", v->cit);
+  o->cor_citacao = v->cor_cit;
+
   // Coordenada no texto vira "alfinete, lat, lon, distancia e rumo".
   float lat, lon;
-  if (achar_coord(m->texto, &lat, &lon)) {
+  if (m->reacao) {
+    // Reacao cujo alvo nao esta na janela: nao perde a informacao.
+    snprintf(o->texto, sizeof(o->texto), tr("%s reagiu a uma mensagem"), m->texto);
+  } else if (achar_coord(m->texto, &lat, &lon)) {
     if (s_tem_ref) {
       float km; const char* dir;
       distancia_direcao(s_ref_lat, s_ref_lon, lat, lon, &km, &dir);
@@ -202,7 +346,7 @@ bool conv_ler(int i, conversa_msg_t* o, void*)
 
   // Rotulo so no CANAL (varias pessoas no mesmo lugar), e so na primeira de
   // uma sequencia do mesmo remetente.
-  if (s_eh_canal && !o->minha && (i == 0 || s_hist[i - 1].de != m->de)) {
+  if (s_eh_canal && !o->minha && (i == 0 || s_hist[s_vis[i - 1].pos].de != m->de)) {
     nome_do_no(m->de, o->nome, sizeof(o->nome));
     o->cor_nome = cor_do_no(m->de);
   }
@@ -246,7 +390,7 @@ bool conv_ler(int i, conversa_msg_t* o, void*)
     // toque, o id fica em s_reenviados e o balao deixa de oferecer.
     // Nem quando, no historico carregado, ha DEPOIS dela uma mensagem minha com o
     // mesmo texto (um reenvio de antes de fechar o app, que s_reenviados nao lembra).
-    o->reenviar = (est == MESH_FALHOU) && !ja_reenviado(m->id) && !reenviada_depois(i);
+    o->reenviar = (est == MESH_FALHOU) && !ja_reenviado(m->id) && !reenviada_depois(pos);
   }
   return true;
 }
@@ -258,7 +402,30 @@ bool conv_enviar(const char* texto, void*)
   if (mesh_s_conv < 0 || !s_ab.ok || !tab5_mesh_servico_ativo()) { return false; }
   const bool ok = tab5_mesh_enviar(s_ab.canal ? 0xFFFFFFFFu : s_ab.no, s_ab.canal ? s_ab.idx : 0, texto);
   s_hist_pronto = false;          // rele incluindo a que acabou de sair
+  if (ok) { conv_ir_ao_fim(); }   // e a tela vai ate ela
   return ok;
+}
+
+// RESPONDER e REAGIR: o mesmo destino do conv_enviar, com o id da mensagem
+// original. Na reacao o texto e o emoji.
+static bool enviar_resposta_a(const char* texto, uint32_t resposta, bool reacao)
+{
+  if (resposta == 0 || mesh_s_conv < 0 || !s_ab.ok || !tab5_mesh_servico_ativo()) { return false; }
+  const bool ok = tab5_mesh_enviar_resposta(s_ab.canal ? 0xFFFFFFFFu : s_ab.no, s_ab.canal ? s_ab.idx : 0,
+                                            texto, resposta, reacao);
+  s_hist_pronto = false;
+  if (ok && !reacao) { conv_ir_ao_fim(); }   // a resposta aparece no fim; a reacao nao tira a pessoa de onde esta lendo
+  return ok;
+}
+
+bool conv_enviar_resposta(const char* texto, uint32_t resposta_id, void*)
+{
+  return enviar_resposta_a(texto, resposta_id, false);
+}
+
+void conv_reagir(uint32_t id, const char* emoji, void*)
+{
+  if (!enviar_resposta_a(emoji, id, true)) { sistema_recado(tr("Não foi possível enviar")); }
 }
 
 // REENVIAR uma mensagem nossa que falhou: o MESMO texto, para a mesma conversa
@@ -342,8 +509,10 @@ static void desenhar_cabecalho(lgfx::LovyanGFX& d, const area_t& a, int x0, cons
   static char s_ant[sizeof(nome) + sizeof(sub) + 4];
   char sig[sizeof(s_ant)];
   const bool armado = apagar_armado();
-  snprintf(sig, sizeof(sig), "%s|%s|%d|%d|%u|%lu|%d", nome, sub, (int)pe, (int)armado,
-           (unsigned)c.idx, (unsigned long)c.no, (int)c.canal);
+  // Radio calado: o subtitulo sai em alerta (a conversa mostrada e a da ultima vez).
+  const bool no_ar = tab5_mesh_no_ar();
+  snprintf(sig, sizeof(sig), "%s|%s|%d|%d|%u|%lu|%d|%d", nome, sub, (int)pe, (int)armado,
+           (unsigned)c.idx, (unsigned long)c.no, (int)c.canal, (int)no_ar);
   if (!pintura_mudou_s(&s_p, s_ant, sizeof(s_ant), sig)) { return; }
 
   const uint16_t FUNDO = fundo_msg(d);
@@ -360,7 +529,7 @@ static void desenhar_cabecalho(lgfx::LovyanGFX& d, const area_t& a, int x0, cons
   const int tx = ax + 2 * CAB_AVATAR_R + 14;
   const int max_l = lx.x - 12 - tx;
   tab5_escrever(d, nome, tx, a.y + 10, TEMA_LETRA_SUBTITULO, true, TEMA_TEXTO, FUNDO, top_left, max_l);
-  tab5_escrever(d, sub, tx, a.y + 50, 22, false, TEMA_TEXTO_2, FUNDO, top_left, max_l);
+  tab5_escrever(d, sub, tx, a.y + 50, 22, false, no_ar ? TEMA_TEXTO_2 : TEMA_ALERTA, FUNDO, top_left, max_l);
 
   if (armado) {
     d.fillRoundRect(lx.x, lx.y, lx.largura, lx.altura, TEMA_RAIO_M, TEMA_PERIGO);
@@ -391,7 +560,11 @@ void desenhar_msgs(lgfx::LovyanGFX& d, const area_t& a, int x0)
     return;
   }
   mesh_conversa_t c = {};
-  if (tab5_mesh_conversa(mesh_s_conv, &c) && c.nao_lidas > 0) { tab5_mesh_marcar_conversa_lida(mesh_s_conv); }
+  // So conta como lida quando se ve o fim da conversa: lendo o passado, o que chega fica nao lido
+  // e o botao descer mostra quantas.
+  const bool achou = tab5_mesh_conversa(mesh_s_conv, &c);
+  if (achou && c.nao_lidas > 0 && conv_vendo_o_fim()) { tab5_mesh_marcar_conversa_lida(mesh_s_conv); c.nao_lidas = 0; }
+  conv_botao_descer(achou ? c.nao_lidas : 0);
   if (!s_hist_pronto) { carregar_hist(); }
 
   // A faixa de cima (avatar, nome, lixeira; em pe tambem o VOLTAR) existe nos

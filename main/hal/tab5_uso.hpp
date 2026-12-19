@@ -8,6 +8,7 @@
 typedef enum {
   TAB5_USO_CAMERA = 0,    // sensor, ISP e PPA rodando
   TAB5_USO_SERIAL_GROVE,  // a UART do Grove (o no Meshtastic)
+  TAB5_USO_PINOS,         // pinos do usuario com serial ou PWM ligados (hal/tab5_pinos)
 } tab5_uso_t;
 
 // 'quem' identifica quem declarou (a contagem e por nome); 'usando' = true liga, false solta.

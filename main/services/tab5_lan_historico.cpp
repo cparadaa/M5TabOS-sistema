@@ -183,7 +183,8 @@ void lan_historico_avisar(void)
     }
     snprintf(ssid, sizeof(ssid), "%s", g_lan.resumo.ssid);
   }
-  if (novos == 0) { return; }
+  // Sem aparelho novo nesta analise: o aviso antigo sai (antes ficava ate o prazo de 6 h).
+  if (novos == 0) { if (s_notif >= 0) { notif_limpar(s_notif); } return; }
 
   if (s_notif < 0) {
     s_notif = notif_registrar("Rede: novos");

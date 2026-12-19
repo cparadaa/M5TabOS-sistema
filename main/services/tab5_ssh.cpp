@@ -22,6 +22,8 @@
 #include "app.h"
 #include "pool_tarefas.h"
 #include "tab5_hora.hpp"
+#include "tab5_terminal.hpp"   // semear a tela e devolver o historico ao console local
+#include "ssh_historico.hpp"
 extern "C" {
 #include "vterm.h"
 }
@@ -370,6 +372,14 @@ static int                    s_quer_cols = 80, s_quer_lin = 24;
 static VTerm*                 s_vt = nullptr;
 static VTermScreen*           s_vs = nullptr;
 static bool                   s_cursor_visivel = true;
+static volatile bool          s_altela = false;   // a tela alternativa (nano, top) esta ligada
+// O historico (o que saiu do alto da tela), sob s_trava_s. O anel mora na PSRAM
+// da abertura da sessao ate o fim dela. s_h_semeado = quantas linhas do comeco
+// (historico + tela) vieram do console local, nao do servidor; s_console = o
+// console local que abriu (-1 = nao se sabe: nada e semeado nem volta para ele).
+static ssh_hist_t             s_h = { nullptr, 0 };
+static uint32_t               s_h_semeado = 0;
+static int                    s_console = -1;
 static struct { tab5_ssh_saida_t fn; void* ctx; } s_assin[ASSIN_MAX];
 
 static void trava_s(void)   { xSemaphoreTake(s_trava_s, portMAX_DELAY); }
@@ -407,10 +417,22 @@ static VTermAllocatorFunctions VT_ALOCADOR = { vt_alocar, vt_soltar };
 static int vt_prop(VTermProp prop, VTermValue* v, void*)
 {
   if (prop == VTERM_PROP_CURSORVISIBLE) { s_cursor_visivel = v->boolean; }
+  if (prop == VTERM_PROP_ALTSCREEN)     { s_altela = v->boolean; }
   return 1;
 }
+
+// Uma linha saiu do alto da tela: vai para o historico. Chamado de dentro do
+// vterm_input_write / vterm_set_size, que a tarefa da sessao faz com a trava.
+static int vt_empurrar(int cols, const VTermScreenCell* cel, void*)
+{
+  ssh_hist_empurrar(&s_h, cols, cel);
+  return 1;
+}
+// Nada volta do historico para a tela (ao crescer, as linhas novas ficam vazias).
+static int vt_repor(int, VTermScreenCell*, void*) { return 0; }
+
 static const VTermScreenCallbacks VT_TELA = { nullptr, nullptr, nullptr, vt_prop, nullptr, nullptr,
-                                              nullptr, nullptr, nullptr };
+                                              vt_empurrar, vt_repor, nullptr };
 
 // O que o proprio emulador responde ao servidor (perguntas como "que terminal
 // e voce?"): vai pela mesma fila das teclas. Chamado com a trava pega.
@@ -433,6 +455,82 @@ static bool esperar_resposta(bool senha)
 // laco encerra a sessao pelo caminho normal (o "fim:" abaixo libera tudo).
 // Roda na propria tarefa da sessao: a interface nao espera por isso.
 static const int64_t SESSAO_OCIOSA_US = 15LL * 60 * 1000 * 1000;
+
+// O texto da linha 'row' da tela do emulador (trava propria); o tamanho, ou -1
+// sem tela.
+static int linha_da_tela(int row, char* out)
+{
+  int k = -1;
+  trava_s();
+  if (s_vs && row >= 0 && row < s_info.linhas) {
+    k = 0;
+    for (int col = 0; col < s_info.cols; ++col) {
+      VTermScreenCell cel;
+      if (vterm_screen_get_cell(s_vs, (VTermPos){ row, col }, &cel)) { ssh_hist_celula(cel, out, &k); }
+    }
+    ssh_hist_fechar(out, k);
+    k = (int)strlen(out);
+  }
+  solta_s();
+  return k;
+}
+
+// A SEMEADURA: as ultimas linhas do console local entram na tela do emulador
+// antes de qualquer byte do servidor (chamada pela tarefa da sessao, logo
+// depois de criar o vterm). A saida do servidor continua logo abaixo e, ao
+// rolar, elas sobem para o historico como qualquer linha. s_h_semeado fica com
+// o numero de linhas do documento (historico + tela) ocupadas por elas: contar
+// pelo cursor vale mesmo quando uma linha longa quebra em duas na tela.
+static void semear_tela(VTerm* vt, int linhas)
+{
+  static char l[TERM_LINHA_MAX + 1];   // so a tarefa da sessao usa (a pilha dela e de 6 KB)
+  const int n = tab5_terminal_linhas(s_console);
+  for (int i = n > linhas - 1 ? n - (linhas - 1) : 0; i < n; ++i) {
+    const int k = tab5_terminal_linha(s_console, i, l, sizeof(l), nullptr);
+    if (k < 0) { continue; }
+    trava_s();
+    vterm_input_write(vt, l, (size_t)k);
+    vterm_input_write(vt, "\r\n", 2);
+    solta_s();
+  }
+  VTermPos cur;
+  trava_s();
+  vterm_state_get_cursorpos(vterm_obtain_state(vt), &cur);
+  s_h_semeado = s_h.total + (uint32_t)cur.row;
+  solta_s();
+}
+
+// O FIM DA SESSAO, no console local que a abriu: o que o servidor mostrou
+// (sem as linhas semeadas, que ja estao la), a tela final sem as linhas vazias
+// do fim e o motivo. Assim, ao voltar, tudo aparece em sequencia e da para rolar.
+static void devolver_ao_console(const char* usuario, const char* host, const char* motivo)
+{
+  static char l[SSH_HIST_LIN];   // so a tarefa da sessao usa (a pilha dela e de 6 KB)
+  trava_s();
+  const int t = s_console, linhas = s_info.linhas;
+  const uint32_t pular = s_h_semeado, total = s_h.total;
+  uint32_t num = pular > ssh_hist_primeira(&s_h) ? pular : ssh_hist_primeira(&s_h);
+  solta_s();
+  if (t < 0) { return; }
+  for (;; ++num) {
+    trava_s();
+    const bool ok = ssh_hist_ler_abs(&s_h, num, l, sizeof(l));
+    solta_s();
+    if (!ok) { break; }
+    tab5_terminal_acrescentar(t, l, TERM_SAIDA);
+  }
+  if (!s_altela) {   // na tela alternativa (vim, top) a tela nao e texto para guardar
+    int ultima = -1;
+    for (int r = linhas - 1; r >= 0 && ultima < 0; --r) { if (linha_da_tela(r, l) > 0) { ultima = r; } }
+    for (int r = 0; r <= ultima; ++r) {
+      if (total + (uint32_t)r < pular) { continue; }   // ainda e linha semeada
+      linha_da_tela(r, l);
+      tab5_terminal_acrescentar(t, l, TERM_SAIDA);
+    }
+  }
+  snprintf(l, sizeof(l), "ssh %s@%s: %s", usuario, host, motivo);
+  tab5_terminal_acrescentar(t, l, TERM_AVISO);
+}
 
 static void corpo_sessao(void*)
 {
@@ -531,9 +629,10 @@ static void corpo_sessao(void*)
     vterm_screen_reset(vs, 1);
     vterm_output_set_callback(vt, vt_saida, nullptr);
     trava_s();
-    s_vt = vt; s_vs = vs; s_cursor_visivel = true;
+    s_vt = vt; s_vs = vs; s_cursor_visivel = true; s_altela = false;
     s_info.cols = cols; s_info.linhas = lin;
     solta_s();
+    if (s_console >= 0) { semear_tela(vt, lin); }   // antes do primeiro byte do servidor (o laco vem depois)
   }
   buf = (char*)heap_caps_malloc(2048, MALLOC_CAP_SPIRAM);
   if (!buf) { snprintf(erro, sizeof(erro), "sem memoria"); goto fim; }
@@ -599,12 +698,16 @@ fim:
   if (c)   { memset(c->senha, 0, sizeof(c->senha)); heap_caps_free(c); }
   if (sock >= 0) { close(sock); }
   heap_caps_free(buf);
+  devolver_ao_console(usuario, host, erro);   // antes de soltar a tela e o historico
   trava_s();
   VTerm* vt = s_vt;
+  char* hist = s_h.lin;
   s_vt = nullptr; s_vs = nullptr;
+  s_h.lin = nullptr;
   memset(s_senha_dada, 0, sizeof(s_senha_dada));
   solta_s();
   if (vt) { vterm_free(vt); }
+  heap_caps_free(hist);
   mudar(TAB5_SSH_FIM, erro);
 }
 
@@ -615,7 +718,7 @@ static bool preparar_sessao(void)
   return s_trava_s && s_entrada;
 }
 
-bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int cols, int linhas)
+bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int cols, int linhas, int console)
 {
   if (!usuario || !usuario[0] || !host || !host[0] || !preparar_sessao()) { return false; }
   trava_s();
@@ -638,7 +741,18 @@ bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int
   s_aceitou = -1;
   s_tem_senha = false;
   xStreamBufferReset(s_entrada);
+  // O anel do historico (sem memoria: a sessao segue, so sem rolar para tras).
+  char* mem = (char*)heap_caps_calloc(SSH_HIST_N, SSH_HIST_LIN, MALLOC_CAP_SPIRAM);
+  trava_s();
+  s_h.lin = mem; s_h.total = 0;
+  s_h_semeado = 0;
+  s_console = console;
+  solta_s();
   if (!pool_criar(nullptr, corpo_sessao, nullptr, "ssh", 6144, 3, DONO_SERVICO, "SSH")) {
+    trava_s();
+    s_h.lin = nullptr;
+    solta_s();
+    heap_caps_free(mem);
     mudar(TAB5_SSH_FIM, "sem tarefa para a sessao");
     return false;
   }
@@ -647,11 +761,23 @@ bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int
   return true;
 }
 
+bool tab5_ssh_sessao_historico_linha(int i, char* out, size_t n)
+{
+  if (!s_trava_s || !out) { return false; }
+  trava_s();
+  const bool ok = ssh_hist_ler(&s_h, i, out, n);
+  solta_s();
+  return ok;
+}
+
 void tab5_ssh_sessao_info(tab5_ssh_sessao_info_t* out)
 {
   if (!s_trava_s) { memset(out, 0, sizeof(*out)); return; }
   trava_s();
   *out = s_info;
+  out->altela = s_altela;
+  out->hist_n = ssh_hist_n(&s_h);
+  out->hist_total = s_h.total;
   solta_s();
 }
 

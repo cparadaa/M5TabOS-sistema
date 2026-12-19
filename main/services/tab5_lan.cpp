@@ -745,13 +745,6 @@ int tab5_lan_arquivos_memoria(tab5_lan_arquivo_t* dest, int max)
 // ---------------------------------------------------------------------------
 // AS TABELAS DE NOMES (portas, servicos mDNS, tipos UPnP) - texto fixo, nao traduzido
 // ---------------------------------------------------------------------------
-static const char* const NOMES_PORTAS[TAB5_LAN_N_PORTAS] = {
-  "ssh", "telnet", "dns", "http", "netbios", "https", "smb", "lpd", "rtsp", "ipp", "mqtt", "rdp",
-  "synology", "tuya", "airplay", "http-alt", "cast", "cast", "http-alt", "https-alt", "jetdirect",
-  "dvr", "dahua", "iphone-sync",
-};
-
-const char* tab5_lan_porta_nome(int i) { return (unsigned)i < TAB5_LAN_N_PORTAS ? NOMES_PORTAS[i] : ""; }
 
 static const char* const IDS_SERVICOS[LAN_S_N] = {
   "googlecast", "airplay", "raop", "ipp", "printer", "hap", "matter", "spotify-connect",

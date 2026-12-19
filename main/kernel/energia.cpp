@@ -202,19 +202,6 @@ bool energia_tem(energia_tipo_t tipo, const char* dono)
   return r;
 }
 
-bool energia_tem_prefixo(energia_tipo_t tipo, const char* prefixo)
-{
-  if ((unsigned)tipo >= ENERGIA_N || !prefixo) { return false; }
-  const size_t n = strlen(prefixo);
-  bool r = false;
-  s_energia.travar();
-  for (int i = 0; i < ENERGIA_PEDIDOS_MAX && !r; ++i) {
-    r = s_vale[i] && s_ped[i].tipo == tipo && strncmp(s_ped[i].dono, prefixo, n) == 0;
-  }
-  s_energia.destravar();
-  return r;
-}
-
 int energia_pedidos(energia_pedido_t* out, int max)
 {
   int n = 0;

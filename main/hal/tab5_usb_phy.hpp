@@ -37,9 +37,6 @@ void tab5_usb_phy_otg_pad_desligar(void);
 // usb_del_phy).
 void tab5_usb_phy_para_o_console(void);
 
-// O PHY 0 esta com o OTG? (true da entrada de para_o_otg ate o fim de
-// para_o_console.)
-bool tab5_usb_phy_no_otg(void);
 
 // Registra no log o estado dos registradores que decidem se o computador ve o
 // console. "quando" e so o rotulo do log.

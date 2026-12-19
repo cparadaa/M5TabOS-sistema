@@ -133,7 +133,7 @@
                 "green":
                 {
                     "max": 210,
-                    "min": 98
+                    "min": 50
                 },
                 "rg":
                 {
@@ -369,7 +369,7 @@
                 "low_luma":
                 {
                     "luma_env": "ae.luma.avg",
-                    "threshold": 28,
+                    "threshold": 12,
                     "matrix":
                     [
                         1.00,  0.00, 0.00,

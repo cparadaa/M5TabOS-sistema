@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,13 +20,14 @@
 .barra .acoes { flex-wrap:wrap; }
 #arq { margin-left:var(--esp-2); font-size:13px; font-weight:400; color:var(--texto-2); }
 .botao.on { background:var(--destaque-suave); border-color:var(--destaque); }
+a.botao { text-decoration:none; }   /* o link Ajuda com cara de botao */
 #cols { flex:1; display:flex; min-height:0; }
-#lado { width:240px; flex:none; background:var(--superficie); border-right:1px solid var(--linha); display:flex; flex-direction:column; }
+#lado { width:260px; flex:none; background:var(--superficie); border-right:1px solid var(--linha); display:flex; flex-direction:column; }
 #lado h1 { font-size:15px; margin:0; padding:var(--esp-4) var(--esp-4) var(--esp-2); color:var(--texto-2); }
 #lista { flex:1; overflow:auto; padding:0 var(--esp-2); }
 #lista .item { justify-content:space-between; gap:var(--esp-2); min-height:36px; }
 #lado .rodape { padding:var(--esp-3); border-top:1px solid var(--linha); display:flex; gap:var(--esp-2); }
-#lado .rodape .botao { flex:1; padding:0 var(--esp-2); }
+#lado .rodape .botao { flex:1 1 auto; padding:0 var(--esp-2); white-space:nowrap; }   /* "+ Novo" e "? Ajuda" numa linha so */
 #principal { flex:1; display:flex; flex-direction:column; min-width:0; }
 /* abas dos scripts abertos */
 #abas { display:flex; gap:var(--esp-1); padding:var(--esp-1) var(--esp-2) 0; overflow-x:auto; flex:none; background:var(--superficie); border-bottom:1px solid var(--linha); }
@@ -90,47 +91,49 @@
 <div id="tudo">
   <header class="barra">
     <span class="icone" aria-hidden="true"></span>
-    <div class="titulo">Editor<span id="arq">—</span></div>
+    <div class="titulo">{{Editor}}<span id="arq">—</span></div>
     <div class="acoes">
-      <button id="salvar" class="botao" title="Ctrl+S" disabled>Salvar</button>
-      <button id="verificar" class="botao" title="Compila sem rodar" disabled>Verificar</button>
-      <button id="vivo_btn" class="botao" title="Mostra aqui a tela do app Berry que roda no Tab5">Tela ao vivo</button>
-      <button id="rodar_nav" class="botao" title="Ctrl+Shift+Enter: salva, verifica e roda por trás no Tab5; só a Tela ao vivo mostra (o Tab5 segue como estava)" disabled>Rodar no navegador</button>
-      <button id="rodar" class="botao primario" title="Ctrl+Enter: salva, verifica e abre no Tab5" disabled>Rodar no Tab5</button>
+      <a class="botao" href="ajuda" target="_blank" rel="noopener" title="{{Todas as funções do sistema, com exemplos}}">{{Ajuda}}</a>
+      <button id="salvar" class="botao" title="Ctrl+S" disabled>{{Salvar}}</button>
+      <button id="verificar" class="botao" title="{{Compila sem rodar}}" disabled>{{Verificar}}</button>
+      <button id="vivo_btn" class="botao" title="{{Mostra aqui a tela do app Berry que roda no Tab5}}">{{Tela ao vivo}}</button>
+      <button id="rodar_nav" class="botao" title="{{Ctrl+Shift+Enter: salva, verifica e roda por trás no Tab5; só a Tela ao vivo mostra (o Tab5 segue como estava)}}" disabled>{{Rodar no navegador}}</button>
+      <button id="rodar" class="botao primario" title="{{Ctrl+Enter: salva, verifica e abre no Tab5}}" disabled>{{Rodar no Tab5}}</button>
     </div>
   </header>
   <div id="cols">
     <aside id="lado">
-      <h1>Scripts · apps/Berry</h1>
+      <h1>{{Scripts}} · apps/Berry</h1>
       <ul id="lista" class="lista"></ul>
       <div class="rodape">
-        <button id="novo" class="botao">+ Novo</button>
-        <button id="reler" class="botao" title="Ler a lista de novo">Atualizar</button>
+        <button id="novo" class="botao">+ {{Novo}}</button>
+        <button id="reler" class="botao" title="{{Ler a lista de novo}}">{{Atualizar}}</button>
+        <a class="botao" href="ajuda" target="_blank" rel="noopener" title="{{Todas as funções do sistema, com exemplos}}">? {{Ajuda}}</a>
       </div>
     </aside>
     <main id="principal">
-      <div id="abas" role="tablist" aria-label="Scripts abertos" hidden></div>
+      <div id="abas" role="tablist" aria-label="{{Scripts abertos}}" hidden></div>
       <div id="msg"></div>
       <div id="corpo">
-        <div id="area"><textarea id="texto" spellcheck="false" hidden></textarea><div id="vazio">Escolha um script à esquerda, ou + Novo</div></div>
+        <div id="area"><textarea id="texto" spellcheck="false" hidden></textarea><div id="vazio">{{Escolha um script à esquerda, ou + Novo}}</div></div>
         <aside id="vivo" hidden>
           <div id="vivo_topo">
             <span class="icone" aria-hidden="true"></span>
-            <span id="vivo_ponto"></span><span id="vivo_estado">Desconectado</span>
-            <button id="vivo_parar" class="botao" title="Parar o app que roda no navegador" hidden>⏹</button>
-            <button id="vivo_menos" class="botao" title="Diminuir o zoom">−</button>
-            <input id="vivo_slider" type="range" min="25" max="200" step="5" value="50" title="Zoom de 25% a 200% (Ctrl + roda do mouse também)">
+            <span id="vivo_ponto"></span><span id="vivo_estado">{{Desconectado}}</span>
+            <button id="vivo_parar" class="botao" title="{{Parar o app que roda no navegador}}" hidden>⏹</button>
+            <button id="vivo_menos" class="botao" title="{{Diminuir o zoom}}">−</button>
+            <input id="vivo_slider" type="range" min="25" max="200" step="5" value="50" title="{{Zoom de 25% a 200% (Ctrl + roda do mouse também)}}">
             <span id="vivo_zoom">50%</span>
-            <button id="vivo_mais" class="botao" title="Aumentar o zoom">+</button>
-            <button id="vivo_ajustar" class="botao" title="Cabe na janela do navegador">Ajustar</button>
-            <button id="vivo_fechar" class="botao" title="Fechar a tela ao vivo">✕</button>
+            <button id="vivo_mais" class="botao" title="{{Aumentar o zoom}}">+</button>
+            <button id="vivo_ajustar" class="botao" title="{{Cabe na janela do navegador}}">{{Ajustar}}</button>
+            <button id="vivo_fechar" class="botao" title="{{Fechar a tela ao vivo}}">✕</button>
           </div>
           <div id="vivo_tela">
-            <div id="vivo_dica">Abra um app Berry no Tab5 (Rodar no Tab5) ou rode só no navegador (Rodar no navegador) para ver a tela aqui.</div>
+            <div id="vivo_dica">{{Abra um app Berry no Tab5 (Rodar no Tab5) ou rode só no navegador (Rodar no navegador) para ver a tela aqui.}}</div>
             <canvas id="vivo_canvas" tabindex="0" hidden></canvas>
           </div>
           <div id="vivo_info"></div>
-          <div id="vivo_canto" title="Arraste para mudar o zoom, mantendo a proporção da tela do Tab5" hidden></div>
+          <div id="vivo_canto" title="{{Arraste para mudar o zoom, mantendo a proporção da tela do Tab5}}" hidden></div>
         </aside>
       </div>
     </main>
@@ -247,12 +250,12 @@ function desenharAbas() {
     const nome = document.createElement("span");
     nome.className = "nome";
     nome.textContent = a.nome + (a.mudou ? " •" : "");
-    nome.title = a.nome + (a.mudou ? " (não salvo)" : "");
+    nome.title = a.nome + (a.mudou ? " {{(não salvo)}}" : "");
     const x = document.createElement("button");
     x.className = "fecha";
     x.textContent = "×";
-    x.title = "Fechar a aba";
-    x.setAttribute("aria-label", "Fechar " + a.nome);
+    x.title = "{{Fechar a aba}}";
+    x.setAttribute("aria-label", "{{Fechar %s}}".replace("%s", a.nome));
     b.onclick = () => focarAba(a);
     b.onauxclick = (e) => { if (e.button === 1) fecharAba(a); };   // botao do meio fecha
     b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focarAba(a); } };
@@ -276,8 +279,8 @@ async function pedir(metodo, url, corpo, ficar) {
   const r = await fetch(url, { method: metodo, body: corpo, cache: "no-store", keepalive: !!ficar,
                                headers: metodo === "GET" ? {} : { "X-Tab5": "1", "Content-Type": "text/plain; charset=utf-8" } });
   if (r.status === 413) throw new Error(await r.text());
-  if (r.status === 503 || r.status === 403) throw new Error("o servidor do Tab5 foi desligado (" + (await r.text()) + ")");
-  if (!r.ok) throw new Error(await r.text() || ("erro " + r.status));
+  if (r.status === 503 || r.status === 403) throw new Error("{{o servidor do Tab5 foi desligado (%s)}}".replace("%s", await r.text()));
+  if (!r.ok) throw new Error(await r.text() || "{{erro %s}}".replace("%s", r.status));
   return r;
 }
 const q = (arq) => "?arq=" + encodeURIComponent(arq);
@@ -303,7 +306,7 @@ function desenharLista() {
     li.onclick = () => abrir(s.nome);
     ul.appendChild(li);
   }
-  if (!listaScripts.length) ul.innerHTML = "<li class=\"vazio\">nenhum script ainda</li>";
+  if (!listaScripts.length) ul.innerHTML = "<li class=\"vazio\">{{nenhum script ainda}}</li>";
 }
 
 // Abre o script numa aba (se ja esta aberto, so vai para a aba dele).
@@ -344,7 +347,7 @@ function mostrarAba(aba) {
 
 // Fecha a aba: grava antes (salvar e o padrao); se nao der, pergunta antes de descartar.
 async function fecharAba(aba) {
-  if (aba.mudou && !(await salvar(true, false, aba)) && !confirm("Não salvou " + aba.nome + ". Descartar as mudanças?")) return;
+  if (aba.mudou && !(await salvar(true, false, aba)) && !confirm("{{Não salvou %s. Descartar as mudanças?}}".replace("%s", aba.nome))) return;
   const i = abas.indexOf(aba);
   if (i < 0) return;
   clearTimeout(aba.relogio);
@@ -356,7 +359,7 @@ async function fecharAba(aba) {
 function grande(texto) {
   const n = bytes(texto);
   if (n <= LIMITE) return false;
-  mensagem("O script tem " + n + " bytes; o limite é " + LIMITE + " (o editor do Tab5 não abriria).", true);
+  mensagem("{{O script tem %1 bytes; o limite é %2 (o editor do Tab5 não abriria).}}".replace("%1", n).replace("%2", LIMITE), true);
   return true;
 }
 
@@ -374,7 +377,7 @@ async function salvar(auto, ficar, aba = foco) {
     // So limpa o "mudou" se ninguem digitou enquanto gravava.
     if (texto === conteudo(aba)) { aba.mudou = false; refletir(); }
     else if (aba.mudou) { agendar(aba); }
-    mensagem((auto === true ? "salvo automaticamente " + new Date().toLocaleTimeString() : "salvo") + (aba === foco ? "" : " (" + aba.nome + ")"));
+    mensagem((auto === true ? "{{salvo automaticamente}} " + new Date().toLocaleTimeString() : "{{salvo}}") + (aba === foco ? "" : " (" + aba.nome + ")"));
     if (auto !== true) listar();
     return true;
   } catch (e) { mensagem(e.message, true); return false; }
@@ -384,12 +387,12 @@ async function salvar(auto, ficar, aba = foco) {
 function mostrar(r, pronto) {
   txt.erro(r.ok ? 0 : r.linha);
   if (r.ok) mensagem(pronto);
-  else mensagem((r.linha > 0 ? "linha " + r.linha + ": " : "") + r.erro, true);
+  else mensagem((r.linha > 0 ? "{{linha %s:}} ".replace("%s", r.linha) : "") + r.erro, true);
 }
 
 async function verificar() {
   if (!foco) return;
-  try { mostrar(await (await pedir("POST", "api/verificar", txt.pegar())).json(), "verificado: sem erros de sintaxe"); }
+  try { mostrar(await (await pedir("POST", "api/verificar", txt.pegar())).json(), "{{verificado: sem erros de sintaxe}}"); }
   catch (e) { mensagem(e.message, true); }
 }
 
@@ -400,14 +403,14 @@ async function rodar(noNavegador) {
   const aba = foco;
   clearTimeout(aba.relogio);
   try {
-    if (noNavegador && !(await vivoGarantir())) { mensagem("a Tela ao vivo não conectou ao Tab5", true); return; }
+    if (noNavegador && !(await vivoGarantir())) { mensagem("{{a Tela ao vivo não conectou ao Tab5}}", true); return; }
     const r = await (await pedir("POST", "api/rodar" + q(aba.nome) + (noNavegador ? "&onde=navegador" : ""), txt.pegar())).json();
     aba.mudou = false; refletir();
     if (noNavegador) {
-      mostrar(r, "salvo e rodando só no navegador (o Tab5 não mostra nada)");
+      mostrar(r, "{{salvo e rodando só no navegador (o Tab5 não mostra nada)}}");
       vivoFantasma(r.ok && r.aberto);
     } else {
-      mostrar(r, r.aberto ? "salvo e aberto no Tab5" : "salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)");
+      mostrar(r, r.aberto ? "{{salvo e aberto no Tab5}}" : "{{salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)}}");
     }
     listar();
   } catch (e) { mensagem(e.message, true); }
@@ -418,7 +421,7 @@ const MODELO = (nome) =>
 # cor: 0x07FF
 #
 # O que fica fora das funcoes roda uma vez, ao abrir.
-# Funcoes: docs/BERRY_API.md
+# Funcoes: botao Ajuda
 
 var toques = 0
 
@@ -434,13 +437,13 @@ end
 `;
 
 async function novo() {
-  let nome = prompt("Nome do script (sem .be):", "novo");
+  let nome = prompt("{{Nome do script (sem .be):}}", "novo");
   if (!nome) return;
   nome = nome.trim().replace(/\.be$/i, "");
-  if (!/^[A-Za-z0-9 _.()-]+$/.test(nome) || nome.startsWith(".")) { mensagem("Use letras sem acento, números, espaço, _, -, ( ou ).", true); return; }
+  if (!/^[A-Za-z0-9 _.()-]+$/.test(nome) || nome.startsWith(".")) { mensagem("{{Use letras sem acento, números, espaço, _, -, ( ou ).}}", true); return; }
   const arq = nome + ".be";
   const l = await listar();
-  if (l.some((s) => s.nome.toLowerCase() === arq.toLowerCase())) { mensagem(arq + " já existe.", true); return; }
+  if (l.some((s) => s.nome.toLowerCase() === arq.toLowerCase())) { mensagem("{{%s já existe.}}".replace("%s", arq), true); return; }
   const aba = novaAba(arq, MODELO(nome));
   aba.mudou = true;
   focarAba(aba);
@@ -859,7 +862,7 @@ function vivoEstado(on, texto) {
 // conexao caiu): enquanto ele existe, a pagina pergunta a cada 2 s se ainda esta de pe.
 function vivoRotulo() {
   const on = !!vivo.ws && vivo.ws.readyState === WebSocket.OPEN;
-  vivoEstado(on, !on ? "Desconectado" : vivo.fantasma ? "Só no navegador · clique na tela e digite" : "Ao vivo no Tab5 · clique na tela e digite");
+  vivoEstado(on, !on ? "{{Desconectado}}" : vivo.fantasma ? "{{Só no navegador · clique na tela e digite}}" : "{{Ao vivo no Tab5 · clique na tela e digite}}");
   $("vivo_parar").hidden = !vivo.fantasma;
 }
 function vivoFantasma(sim) {
@@ -881,7 +884,7 @@ async function vivoSondar() {
   else if (vivo.fantasma && !escondida()) vivo.sonda = setTimeout(vivoSondar, 2000);
 }
 $("vivo_parar").onclick = async () => {
-  try { await pedir("POST", "api/parar_navegador"); mensagem("app do navegador parado"); }
+  try { await pedir("POST", "api/parar_navegador"); mensagem("{{app do navegador parado}}"); }
   catch (e) { mensagem(e.message, true); }
   vivoFantasma(false);
 };
@@ -948,7 +951,7 @@ setInterval(() => { if (!escondida()) vivoEnviar("vivo"); }, 60000);
 function vivoMedir() {
   const agora = performance.now(), s = (agora - vivo.desde) / 1000;
   const area = $("vivo_info").dataset.area;
-  $("vivo_info").textContent = (vivo.bytes / 1024 / s).toFixed(1) + " KB/s · " + Math.round(vivo.quadros / s) + " quadros/s" + (area ? " · " + area : "");
+  $("vivo_info").textContent = (vivo.bytes / 1024 / s).toFixed(1) + " KB/s · " + Math.round(vivo.quadros / s) + " {{quadros/s}}" + (area ? " · " + area : "");
   vivo.bytes = 0; vivo.quadros = 0; vivo.desde = agora;
 }
 
@@ -984,7 +987,7 @@ window.addEventListener("beforeunload", (e) => {
   for (const a of sujas) salvar(true, true, a);
   e.preventDefault(); e.returnValue = "";
 });
-if (!ed) mensagem("Sem internet no PC: o editor com cores não carregou, a caixa de texto simples funciona igual.", true);
+if (!ed) mensagem("{{Sem internet no PC: o editor com cores não carregou, a caixa de texto simples funciona igual.}}", true);
 listar();
 </script>
 </body>

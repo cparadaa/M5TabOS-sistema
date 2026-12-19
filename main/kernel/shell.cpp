@@ -88,6 +88,7 @@ void sistema_travar_navegacao(bool t)
 {
   s_nav_travada = t;
   if (t && s_painel_avisos) { painel_avisos_abrir(false); }   // aberta antes da trava: fecha
+  if (t && s_painel_apps)   { painel_apps_abrir(false); }
   s_sujo_layout = true;
 }
 
@@ -95,17 +96,28 @@ void sistema_travar_navegacao(bool t)
 // GESTOS
 // ---------------------------------------------------------------------------
 static const int GESTO_PAGINA_PX     = 120;   // arraste lateral minimo para trocar de pagina
-static const int GESTO_DESBLOQUEIO_PX = 220;  // deslize para cima minimo para desbloquear
+static const int GESTO_APPS_PX        = 80;   // deslize para cima, a partir da faixa de baixo, que abre os apps
+static const int GESTO_DESBLOQUEIO_PX = 150;  // deslize para cima minimo para desbloquear (220 falhava com deslize curto)
 
 void tratar_gesto(int dx, int dy, int y0)
 {
   if (s_bloqueado) {
-    if (dy < -GESTO_DESBLOQUEIO_PX && abs(dy) > 2 * abs(dx)) { desbloquear_tela(); }
+    // Mais vertical que horizontal basta: o polegar desliza na diagonal.
+    if (dy < -GESTO_DESBLOQUEIO_PX && abs(dy) > abs(dx)) { desbloquear_tela(); }
     return;
   }
   if (s_painel_avisos) {
     if (abs(dy) > 2 * abs(dx) && abs(dy) > 40 && painel_avisos_rolar(y0 - TOQUE_DY, dy)) { return; }
     if (dy < -GESTO_PAGINA_PX && abs(dy) > 2 * abs(dx)) { painel_avisos_abrir(false); }
+    return;
+  }
+  // PAINEL DE APPS: aberto, deslizar (para qualquer lado) fecha. Fechado, o
+  // deslize para cima que COMECA na faixa de navegacao abre - na home ou com
+  // app (a faixa nao e do app). Com a navegacao travada a faixa e do app.
+  if (s_painel_apps) { painel_apps_abrir(false); return; }
+  if (!s_nav_travada && y0 - TOQUE_DY >= M5.Display.height() - ALTURA_NAV
+      && dy < -GESTO_APPS_PX && abs(dy) > abs(dx)) {
+    painel_apps_abrir(true);
     return;
   }
   if (s_app) { return; }   // dentro de um app o arraste e dele
@@ -139,7 +151,12 @@ void tratar_toque(int tx, int ty)
   // CENTRAL DE AVISOS: aberta, o toque e todo dela (inclusive na barra e na
   // navegacao - qualquer toque fora de uma linha so fecha). Fechada, tocar a
   // barra de status a abre.
-  if (s_painel_avisos) { painel_avisos_tocar(a, tx, ty); return; }
+  // Os paineis cobrem a area inteira, inclusive a faixa que o app reservou.
+  area_t cheia = a;
+  cheia.y -= reserva_topo_app();
+  cheia.altura += reserva_topo_app();
+  if (s_painel_avisos) { painel_avisos_tocar(cheia, tx, ty); return; }
+  if (s_painel_apps)   { painel_apps_tocar(cheia, tx, ty); return; }
   // NAVEGACAO TRAVADA vale para a barra tambem: uma linha da central abre
   // outro app, e isso fecharia este por um caminho que a trava existe para
   // impedir (o Pendrive, com o disco montado no computador).

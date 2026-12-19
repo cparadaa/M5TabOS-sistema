@@ -118,6 +118,8 @@ uint32_t tab5_c6_enlace_de_pe_ha_ms(void);
 tab5_c6_enlace_resposta_t tab5_c6_enlace_usar(uint32_t prazo_ms);
 // Sem esperar nunca (o tx da tiT): true = estava DE_PE e contou.
 bool tab5_c6_enlace_tentar_usar(void);
+// Rastreio do bring-up do C6 (mudanca 10 do esp_hosted): texto com o que o C6 gravou. false = enlace fora de pe.
+bool tab5_c6_enlace_rastreio(char* out, size_t tam);
 void tab5_c6_enlace_soltar(void);
 int  tab5_c6_enlace_usos(void);                  // leitura, para o console e o automatico
 

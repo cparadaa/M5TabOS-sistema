@@ -88,6 +88,14 @@ void cfg_icone(lgfx::LovyanGFX& d, int icone, int cx, int cy, uint16_t cor, uint
       d.fillRect(cx - 3, cy - 4, 6, 15, cor);
       d.fillRect(cx + 5, cy - 11, 6, 22, cor);
       break;
+    case IC_VIZINHOS:   // tres nos ligados entre si
+      d.drawLine(cx - 9, cy + 7, cx, cy - 8, cor);
+      d.drawLine(cx, cy - 8, cx + 9, cy + 7, cor);
+      d.drawLine(cx - 9, cy + 7, cx + 9, cy + 7, cor);
+      d.fillCircle(cx - 9, cy + 7, 4, cor);
+      d.fillCircle(cx, cy - 8, 4, cor);
+      d.fillCircle(cx + 9, cy + 7, 4, cor);
+      break;
     case IC_SERVIDORES: // nuvem pequena com seta nos dois sentidos: a ponte
       d.fillCircle(cx - 6, cy - 4, 5, cor);
       d.fillCircle(cx + 1, cy - 8, 6, cor);

@@ -559,7 +559,7 @@ void desenhar_home(lgfx::LovyanGFX& d, const area_t& a)
 // avisos, icone levantado ou confirmacao na tela).
 void home_cartao_atualizar(void)
 {
-  if (s_app || s_bloqueado || s_painel_avisos || s_mover >= 0 || s_remover_app) { return; }
+  if (s_app || s_bloqueado || s_painel_avisos || s_painel_apps || s_mover >= 0 || s_remover_app) { return; }
   char chave[sizeof(s_cartao_chave)];
   cartao_chave(chave, sizeof(chave));
   if (strcmp(chave, s_cartao_chave) == 0) { return; }

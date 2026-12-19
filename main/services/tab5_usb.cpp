@@ -12,13 +12,16 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "freertos/stream_buffer.h"
 #include "freertos/idf_additions.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_intr_alloc.h"
 #include "usb/usb_host.h"
+#include "usb/usb_helpers.h"   // usb_parse_interface_descriptor
 #include "usb/msc_host.h"
 #include "usb/msc_host_vfs.h"
+#include "usb/cdc_acm_host.h"
 #include "esp_vfs_fat.h"
 #include "tab5_fat.hpp"   // a tabela de drives do FatFs (ADR-002 U3)
 #include "diskio_impl.h"   // ff_diskio_get_drive - o drive do FatFs, para o rotulo
@@ -54,6 +57,19 @@ static SemaphoreHandle_t s_corte_trava = nullptr;
 // 'usb ligar' com a tela apagada: o pedido explicito vale ate a tela acender -
 // o corte do repouso (refeito a cada volta de 2 s do kernel) espera. Sob s_corte_trava.
 static bool s_ligado_no_repouso = false;
+
+// A SERIAL (CDC-ACM): o C6L do Mesh na USB-A. O que chega vai para um
+// StreamBuffer (a "usb_cdc" do driver so enfileira); quem le e o enlace do Mesh.
+// O aparelho e aberto/fechado so pela tarefa "usb"; s_cdc e s_serial_trava
+// seguram o fechar contra um envio em andamento.
+#define SERIAL_RX_BYTES  4096
+#define SERIAL_TX_MS     300     // prazo de uma escrita; o quadro do Mesh e pequeno
+static StreamBufferHandle_t s_serial_rx = nullptr;
+static Trava                s_serial_trava;                 // s_cdc
+static cdc_acm_dev_hdl_t    s_cdc = nullptr;
+static bool                 s_cdc_instalado = false;        // cdc_acm_host_install deu certo
+static std::atomic<bool>    s_serial_ok{false};             // ha um aparelho serial aberto
+static std::atomic<bool>    s_serial_usar{false};           // o Mesh esta usando (tab5_usb_serial_usar)
 
 static QueueHandle_t            s_fila = nullptr;
 static usb_host_client_handle_t s_cliente = nullptr;
@@ -114,7 +130,7 @@ static tab5_usb_ejetar_t        s_ejetar_res = USB_EJETAR_SEM_PENDRIVE;
 // Os eventos chegam por duas portas (o nosso cliente da USB Host Library e o
 // driver MSC); quem atende e a tarefa "usb", em ordem.
 typedef enum { EV_APARELHO, EV_APARELHO_FORA, EV_DISCO, EV_DISCO_FORA, EV_EJETAR,
-                EV_PORTA_VIGIAR, EV_PORTA_PRAZO, EV_REPOUSO } ev_tipo_t;
+                EV_PORTA_VIGIAR, EV_PORTA_PRAZO, EV_REPOUSO, EV_SERIAL_FORA } ev_tipo_t;
 typedef struct {
   uint8_t tipo;
   uint8_t endereco;
@@ -228,7 +244,7 @@ static void corte_tentar(void)
   if (!s_corte_trava) { return; }
   xSemaphoreTake(s_corte_trava, portMAX_DELAY);
   if (!s_repouso.load() || s_cortado.load() || !ajustes_usb_a() || s_refs.load() > 0
-      || s_ligado_no_repouso) {
+      || s_ligado_no_repouso || s_serial_usar.load()) {   // o Mesh na serial: o C6L tem que ficar vivo
     xSemaphoreGive(s_corte_trava);
     return;
   }
@@ -300,6 +316,90 @@ static void ao_5v_ligar(void)
 }
 
 // ---------------------------------------------------------------------------
+// A SERIAL (classe CDC-ACM) - o C6L do Mesh
+// ---------------------------------------------------------------------------
+// MSC e CDC convivem no mesmo host sem se atropelar: cada driver de classe tem o
+// seu cliente da USB Host Library e so toma o aparelho que pedir. O MSC so
+// reage a aparelho com interface de disco; o CDC so abre quando a tarefa "usb"
+// manda (serial_abrir), e so para um aparelho que parece serial (aparelho_e_serial).
+// Um aparelho que e os dois (composto) nao e tratado: so um dos caminhos o toma.
+
+// Roda na tarefa do driver CDC: so guarda o que chegou. true = consumido.
+static bool serial_dados(const uint8_t* d, size_t n, void*)
+{
+  if (s_serial_rx) { xStreamBufferSend(s_serial_rx, d, n, 0); }   // cheio: o excesso se perde (quem le demorou)
+  return true;
+}
+
+// Roda na tarefa do driver CDC: o aparelho saiu. Quem fecha e a tarefa "usb".
+static void serial_evento(const cdc_acm_host_dev_event_data_t* e, void*)
+{
+  if (e->type == CDC_ACM_HOST_DEVICE_DISCONNECTED) {
+    s_serial_ok = false;   // ja nao ha para quem escrever
+    enfileirar(EV_SERIAL_FORA, 0, nullptr);
+  }
+}
+
+// O aparelho aberto (s_aparelho) e uma serial? A Espressif (o USB Serial/JTAG
+// do C6L, VID 0x303A) ou qualquer um com interface de comunicacao CDC.
+static bool aparelho_e_serial(void)
+{
+  const usb_device_desc_t* dd = nullptr;
+  if (usb_host_get_device_descriptor(s_aparelho, &dd) == ESP_OK && dd && dd->idVendor == 0x303A) { return true; }
+  const usb_config_desc_t* cfg = nullptr;
+  if (usb_host_get_active_config_descriptor(s_aparelho, &cfg) != ESP_OK || !cfg) { return false; }
+  for (uint8_t i = 0; i < cfg->bNumInterfaces; ++i) {
+    const usb_intf_desc_t* in = usb_parse_interface_descriptor(cfg, i, 0, nullptr);
+    if (in && in->bInterfaceClass == USB_CLASS_COMM) { return true; }
+  }
+  return false;
+}
+
+static void serial_abrir(uint8_t endereco)
+{
+  if (!s_cdc_instalado || s_serial_ok.load()) { return; }
+  xStreamBufferReset(s_serial_rx);   // nada de um aparelho anterior
+  cdc_acm_host_open_config_t oc = { };
+  oc.vid = CDC_HOST_ANY_VID;
+  oc.pid = CDC_HOST_ANY_PID;
+  oc.interface_idx = 0;
+  oc.dev_addr = endereco;
+  oc.connection_timeout_ms = 1000;   // o aparelho ja esta enumerado: so confirma
+  oc.out_buffer_size = 512;          // escritas maiores o driver parte sozinho
+  oc.in_buffer_size = 0;             // 0 = o tamanho do pacote do endpoint
+  oc.event_cb = serial_evento;
+  oc.data_cb = serial_dados;
+  // NADA DE set_line_coding NEM DE DTR/RTS: o CDC do USB Serial/JTAG ignora a
+  // velocidade, e nele a combinacao DTR/RTS reseta o chip ou o poe em modo de gravacao.
+  cdc_acm_dev_hdl_t h = nullptr;
+  const esp_err_t r = cdc_acm_host_open(&oc, &h);
+  if (r != ESP_OK) {
+    anotar_erro("a serial USB nao abriu (%s)", esp_err_to_name(r));
+    ESP_LOGW(TAG, "cdc_acm_host_open: %s", esp_err_to_name(r));
+    return;
+  }
+  s_serial_trava.travar();
+  s_cdc = h;
+  s_serial_trava.destravar();
+  s_serial_ok = true;
+  ESP_LOGI(TAG, "serial USB aberta");
+}
+
+// Na tarefa "usb". Idempotente (o aviso do driver e a saida do aparelho podem as duas chegar).
+static void serial_fechar(void)
+{
+  s_serial_ok = false;
+  s_serial_trava.travar();   // espera um envio em andamento
+  cdc_acm_dev_hdl_t h = s_cdc;
+  s_cdc = nullptr;
+  s_serial_trava.destravar();
+  if (!h) { return; }
+  const esp_err_t r = cdc_acm_host_close(h);
+  if (r != ESP_OK) { ESP_LOGW(TAG, "cdc_acm_host_close: %s", esp_err_to_name(r)); }
+  ESP_LOGI(TAG, "serial USB fechada");
+}
+
+// ---------------------------------------------------------------------------
 // O APARELHO (qualquer um)
 // ---------------------------------------------------------------------------
 static void aparelho_chegou(uint8_t endereco)
@@ -345,6 +445,7 @@ static void aparelho_chegou(uint8_t endereco)
   static const char* const VEL[] = { "baixa (1,5 Mb/s)", "cheia (12 Mb/s)", "ALTA (480 Mb/s)" };
   ESP_LOGI(TAG, "aparelho %04x:%04x '%s', velocidade %s", s_est.vid, s_est.pid, s_est.produto,
            info.speed <= USB_SPEED_HIGH ? VEL[info.speed] : "?");
+  if (aparelho_e_serial()) { serial_abrir(endereco); }   // senao e disco (ou outro): o caminho do MSC
 }
 
 static void aparelho_saiu(usb_device_handle_t h)
@@ -570,6 +671,7 @@ static void tarefa_usb(void*)
         case EV_PORTA_VIGIAR:  if (!s_aparelho) { porta_segurar(); } break;
         case EV_PORTA_PRAZO:   porta_soltar(true); break;
         case EV_REPOUSO:       corte_tentar(); break;
+        case EV_SERIAL_FORA:   serial_fechar(); corte_tentar(); break;
         case EV_EJETAR:
           s_ejetar_res = disco_ejetar(s_ejetar_espera_ms);
           xSemaphoreGive(s_ejetar_fim);
@@ -600,10 +702,11 @@ static void subir(void)
   s_corte_trava = xSemaphoreCreateMutex();
   s_ejetar_vez = xSemaphoreCreateMutex();
   s_ejetar_fim = xSemaphoreCreateBinary();
+  s_serial_rx = xStreamBufferCreateWithCaps(SERIAL_RX_BYTES, 1, MALLOC_CAP_SPIRAM);
   // O que a pilha USB reclama (enumeracao, porta, driver de disco) vai para o
   // log em WARN - e daqui que se sabe por que um aparelho nao enumerou.
   static const char* const TAGS_USB[] = { "USB HOST", "HUB", "ENUM", "USBH", "HCD DWC", "usb_phy",
-                                          "USB_MSC", "USB_MSC_SCSI", "MSC VFS", "diskio_usb" };
+                                          "USB_MSC", "USB_MSC_SCSI", "MSC VFS", "diskio_usb", "CDC-ACM" };
   for (const char* t : TAGS_USB) { esp_log_level_set(t, ESP_LOG_WARN); }
   usb_host_config_t hc = { };
   hc.intr_flags = ESP_INTR_FLAG_LOWMED;
@@ -632,6 +735,18 @@ static void subir(void)
     anotar_erro("o driver de pendrive nao subiu (%s)", esp_err_to_name(r));
     ESP_LOGE(TAG, "cliente/msc_host_install: %s", esp_err_to_name(r));
     return;
+  }
+  // O driver da serial (C6L): tarefa propria "USB-CDC" do driver, pilha na RAM
+  // interna (o driver a cria). Se nao subir o pendrive segue funcionando.
+  cdc_acm_host_driver_config_t cdc = { };
+  cdc.driver_task_stack_size = 4096;
+  cdc.driver_task_priority = 5;
+  cdc.xCoreID = tskNO_AFFINITY;
+  cdc.new_dev_cb = nullptr;   // quem decide abrir e a tarefa "usb" (aparelho_chegou)
+  s_cdc_instalado = s_serial_rx && cdc_acm_host_install(&cdc) == ESP_OK;
+  if (!s_cdc_instalado) {
+    anotar_erro("o driver de serial USB nao subiu%s", "");
+    ESP_LOGE(TAG, "cdc_acm_host_install falhou: sem o C6L na USB-A");
   }
   // Prioridades: acima do "cartao" (2) e de quem le arquivo (os fundos, 1) -
   // a leitura do pendrive termina na "usb_msc"; abaixo da interface (4), a
@@ -744,6 +859,30 @@ void tab5_usb_repouso(bool repouso)
     ao_5v_ligar();   // so enfileira: nao pega s_corte_trava
   }
   xSemaphoreGive(s_corte_trava);
+}
+
+bool tab5_usb_serial_presente(void) { return s_serial_ok.load(); }
+
+size_t tab5_usb_serial_ler(uint8_t* buf, size_t max, uint32_t espera_ms)
+{
+  if (!s_serial_rx) { return 0; }
+  return xStreamBufferReceive(s_serial_rx, buf, max, pdMS_TO_TICKS(espera_ms));
+}
+
+bool tab5_usb_serial_escrever(const uint8_t* d, size_t n)
+{
+  if (!n || !s_serial_ok.load()) { return false; }
+  s_serial_trava.travar();   // o fechar espera esta escrita
+  const bool ok = s_cdc && cdc_acm_host_data_tx_blocking(s_cdc, d, n, SERIAL_TX_MS) == ESP_OK;
+  s_serial_trava.destravar();
+  return ok;
+}
+
+void tab5_usb_serial_usar(bool usar)
+{
+  s_serial_usar = usar;
+  // Largou: o corte dos 5V que ficou esperando (tela apagada) pode seguir.
+  if (!usar && s_repouso.load() && s_fila) { enfileirar(EV_REPOUSO, 0, nullptr); }
 }
 
 void tab5_usb_nome(char* out, size_t tam)

@@ -84,7 +84,7 @@ const char* mesh_hw_nome(uint8_t hw)
   return TAB5_MESH_HW_NOMES[hw];   // hw e uint8_t: sempre dentro da tabela
 }
 
-// User: 1=id 2=nome_longo 3=nome_curto 4=macaddr 5=hw_model
+// User: 1=id 2=nome_longo 3=nome_curto 4=macaddr 5=hw_model 7=role 8=public_key
 //
 // O 'id' e o 'macaddr' sao o que faltava: nome longo e
 // curto sao ETIQUETAS que quem renomeia no celular troca a vontade, e por elas
@@ -107,6 +107,15 @@ static void ler_user(pb_leitor_t l, mesh_no_t* no)
       l.p += (size_t)k;
     }
     else if (n == 5 && t == 0) { uint64_t v; pb_varint(&l,&v); no->hw = (uint8_t)v; }
+    else if (n == 7 && t == 0) { uint64_t v; pb_varint(&l,&v); no->papel = (uint8_t)v; }
+    else if (n == 8 && t == 2) {
+      // public_key e 'bytes': so interessa se veio (32 bytes = PKI), nao o conteudo.
+      uint64_t k;
+      if (!pb_varint(&l, &k)) { break; }
+      if (k > pb_restam(&l)) { break; }
+      no->tem_chave = (k == 32);
+      l.p += (size_t)k;
+    }
     else if (!pb_pular(&l, t)) { break; }
   }
 }
@@ -221,7 +230,7 @@ static void marcar_id_visto(uint32_t id)
 
 void guardar_msg(uint32_t de, uint32_t para, uint8_t canal, const char* txt,
                         uint32_t quando, float snr, int32_t rssi, uint32_t id,
-                        bool via_mqtt, uint8_t saltos)
+                        bool via_mqtt, uint8_t saltos, uint32_t resposta, bool reacao)
 {
   // ECO DA PROPRIA MENSAGEM, E DUPLICATA POR PONTE MQTT: as duas descartam
   // pelo mesmo id, ver o comentario do anel logo acima.
@@ -257,6 +266,8 @@ void guardar_msg(uint32_t de, uint32_t para, uint8_t canal, const char* txt,
   s_msgs[0].via_mqtt = via_mqtt;
   s_msgs[0].saltos = saltos;
   s_msgs[0].id = id;
+  s_msgs[0].resposta = resposta;
+  s_msgs[0].reacao = reacao;
 
   // MENSAGEM NOSSA NAO E "NAO LIDA". Parece obvio e nao era: o contador subia
   // para tudo, e o tab5_mesh_enviar corrigia DEPOIS decrementando s_nao_lidas -
@@ -297,7 +308,7 @@ void guardar_msg(uint32_t de, uint32_t para, uint8_t canal, const char* txt,
   const int ci = difusao ? achar_ou_criar_conversa(true, canal, 0)
                          : achar_ou_criar_conversa(false, 0, outro);
   if (ci >= 0) {
-    if (!minha) { s_conv[ci].nao_lidas++; }
+    if (!minha && !reacao) { s_conv[ci].nao_lidas++; }   // reacao nao e mensagem nova (como no WhatsApp)
     s_conv[ci].ultima_em = quando;
     anotar_ultima(ci, &s_msgs[0]);
     // Sobe para o topo das diretas. Canal tem lugar fixo (pelo indice).
@@ -350,6 +361,7 @@ static void ler_data(pb_leitor_t l, uint32_t de, uint32_t para, uint8_t canal,
 {
   int porta = 0;
   uint32_t pedido = 0;                 // request_id: de qual pacote NOSSO isto fala
+  uint32_t resposta = 0, emoji = 0;    // reply_id e emoji: resposta/reacao a outra mensagem
   int bitfield = -1;                   // -1 = nao veio (firmware anterior a 2.5)
   const uint8_t* pay = nullptr; size_t pay_n = 0;
   int n, t;
@@ -361,6 +373,8 @@ static void ler_data(pb_leitor_t l, uint32_t de, uint32_t para, uint8_t canal,
       pay = l.p; pay_n = (size_t)k; l.p += (size_t)k;
     }
     else if (n == 6 && t == 5) { pb_fixo32(&l, &pedido); }   // request_id
+    else if (n == 7 && t == 5) { pb_fixo32(&l, &resposta); } // reply_id
+    else if (n == 8 && t == 5) { pb_fixo32(&l, &emoji); }    // emoji (!= 0 = reacao)
     else if (n == 9 && t == 0) { uint64_t v; pb_varint(&l,&v); bitfield = (int)v; }
     else if (!pb_pular(&l, t)) { break; }
   }
@@ -439,7 +453,8 @@ static void ler_data(pb_leitor_t l, uint32_t de, uint32_t para, uint8_t canal,
     // gravado em s_msgs[0] normalmente - de "mesh" no console consegue ler
     // a mensagem mais recente com tab5_mesh_msg(0, ...) e ver os dois campos
     // crus, sob demanda, sem precisar de log automatico nenhum.
-    guardar_msg(de, para, canal, txt, quando, snr, rssi, id, via_mqtt, saltos);
+    guardar_msg(de, para, canal, txt, quando, snr, rssi, id, via_mqtt, saltos,
+                resposta, emoji != 0 && resposta != 0);
   }
   else if (porta == PORT_TELEMETRIA) {
     // Telemetry: 2=device_metrics, 6=local_stats. As outras variantes
@@ -528,6 +543,8 @@ static void ler_packet(pb_leitor_t l)
     mesh_no_t* no = achar_no(de);
     if (no) {
       if (snr != 0) { no->snr = snr; }
+      // RSSI so de quem foi ouvido direto pelo radio (0 saltos, fora do MQTT).
+      if (rssi != 0 && !via_mqtt && !transp_mqtt && saltos == 0) { no->rssi = (int16_t)rssi; }
       // SALTOS/VIA_MQTT TAMBEM AQUI - a tela mostrava pouco mais que o ID,
       // comparada com o cliente web. Os dois numeros ja eram calculados ALI EM CIMA para TODO
       // pacote (ver 'saltos'/'via_mqtt' no comeco desta funcao) e ja iam

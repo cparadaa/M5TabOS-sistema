@@ -72,7 +72,6 @@ typedef struct wr_anel_t wr_anel_t;
 
 wr_anel_t* wr_anel_criar(void);                  // nullptr = sem PSRAM
 void   wr_anel_liberar(wr_anel_t* a);
-size_t wr_anel_livre(const wr_anel_t* a);        // bytes que cabem agora
 size_t wr_anel_ocupado(const wr_anel_t* a);      // bytes que ha para ler
 size_t wr_anel_escrever(wr_anel_t* a, const uint8_t* dados, size_t n);   // so a rede; devolve quantos coube
 size_t wr_anel_ler(wr_anel_t* a, uint8_t* dest, size_t n);               // so o laco; devolve quantos leu

@@ -92,6 +92,7 @@ void atualizar_beep_e_ociosidade_do_som(uint32_t t);
 
 // core_desenho.cpp:
 area_t area_util(void);
+int reserva_topo_app(void);   // px do topo que o app aberto reservou (0 = nenhum)
 int limite_do_app(const area_t& a);
 void animar_na_rampa(void);
 void anotar_passada(const char* nome, uint32_t us, uint32_t barra, uint32_t limpar, uint32_t conteudo);

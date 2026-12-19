@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tab5 · Câmera</title>
+<title>Tab5 · {{Câmera}}</title>
 <!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
 <!-- A CAMERA DO TAB5 AO VIVO (services/tab5_camera_web). Quadro a quadro: a
@@ -30,18 +30,18 @@
 <body>
 <div id="tudo">
   <div class="barra">
-    <span class="titulo"><span class="marca"></span>Câmera</span>
-    <span id="estado">ligando a câmera...</span>
-    <span id="ponto" class="etiqueta">Ligando</span>
+    <span class="titulo"><span class="marca"></span>{{Câmera}}</span>
+    <span id="estado">{{ligando a câmera...}}</span>
+    <span id="ponto" class="etiqueta">{{Ligando}}</span>
     <div class="acoes">
-      <button class="botao" id="tamBt" title="480×640 ou 720×960">Normal</button>
-      <button class="botao" id="pausaBt">Pausar</button>
-      <button class="botao primario" id="fotoBt" title="Baixa o quadro inteiro do sensor, 1200×1600">Foto</button>
+      <button class="botao" id="tamBt" title="{{480×640 ou 720×960}}">{{Normal}}</button>
+      <button class="botao" id="pausaBt">{{Pausar}}</button>
+      <button class="botao primario" id="fotoBt" title="{{Baixa o quadro inteiro do sensor, 1200×1600}}">{{Foto}}</button>
     </div>
   </div>
   <div id="palco">
     <canvas id="video" hidden></canvas>
-    <div id="aviso" class="vazio">ligando a câmera do Tab5...</div>
+    <div id="aviso" class="vazio">{{ligando a câmera do Tab5...}}</div>
   </div>
 </div>
 <script>
@@ -89,7 +89,7 @@ async function proximo() {
     while (rodando && !escondida()) {
       try {
         const r = await fetch("quadro.jpg" + (alta ? "?alta=1" : ""), { cache: "no-store" });
-        if (!r.ok) throw new Error(r.status === 503 ? "a câmera não entregou o quadro" : "erro " + r.status);
+        if (!r.ok) throw new Error(r.status === 503 ? "{{a câmera não entregou o quadro}}" : "{{erro}} " + r.status);
         const b = await r.blob();
         desenhar(await createImageBitmap(b));
         tela.hidden = false;
@@ -98,8 +98,8 @@ async function proximo() {
         ++quadros; bytes += b.size;
       } catch (e) {
         ++falhas;
-        estadoPonto("alerta", "Sem quadro");
-        mostrarAviso(falhas > 3 ? "Sem quadro do Tab5 (" + e.message + ") - tentando de novo..." : "", falhas > 3);
+        estadoPonto("alerta", "{{Sem quadro}}");
+        mostrarAviso(falhas > 3 ? "{{Sem quadro do Tab5 (%s) - tentando de novo...}}".replace("%s", e.message) : "", falhas > 3);
         await new Promise((ok) => setTimeout(ok, Math.min(500 * falhas, 3000)));
       }
     }
@@ -112,25 +112,25 @@ async function proximo() {
 setInterval(() => {
   const s = (performance.now() - desde) / 1000;
   if (rodando && !escondida() && quadros) {
-    estadoPonto("sucesso", "Ao vivo");
-    $("estado").textContent = (quadros / s).toFixed(1) + " quadros/s · " + Math.round(bytes / quadros / 1024) + " KB cada · " +
+    estadoPonto("sucesso", "{{Ao vivo}}");
+    $("estado").textContent = (quadros / s).toFixed(1) + " {{quadros/s}} · " + Math.round(bytes / quadros / 1024) + " {{KB cada}} · " +
                               tela.width + "×" + tela.height;
   } else if (!rodando) {
-    estadoPonto("", "Pausado");
-    $("estado").textContent = "pausado - a câmera do Tab5 desliga em 5 s";
+    estadoPonto("", "{{Pausado}}");
+    $("estado").textContent = "{{pausado - a câmera do Tab5 desliga em 5 s}}";
   }
   quadros = 0; bytes = 0; desde = performance.now();
 }, 1000);
 
 $("pausaBt").onclick = () => {
   rodando = !rodando;
-  $("pausaBt").textContent = rodando ? "Pausar" : "Continuar";
+  $("pausaBt").textContent = rodando ? "{{Pausar}}" : "{{Continuar}}";
   $("pausaBt").className = "botao" + (rodando ? "" : " ativo");
   if (rodando) proximo();
 };
 $("tamBt").onclick = () => {
   alta = !alta;
-  $("tamBt").textContent = alta ? "Alta" : "Normal";
+  $("tamBt").textContent = alta ? "{{Alta}}" : "{{Normal}}";
   $("tamBt").className = "botao" + (alta ? " ativo" : "");
 };
 $("fotoBt").onclick = () => {

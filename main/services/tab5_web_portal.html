@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -110,16 +110,16 @@
     <div class="titulo"></div>
     <div class="acoes">
       <div class="info">
-        <span id="bat" title="Bateria"></span>
-        <span class="rede" id="rede" title="Rede"></span>
+        <span id="bat" title="{{Bateria}}"></span>
+        <span class="rede" id="rede" title="{{Rede}}"></span>
       </div>
-      <div id="arranjos" role="group" aria-label="Arranjo das janelas"></div>
+      <div id="arranjos" role="group" aria-label="{{Arranjo das janelas}}"></div>
     </div>
   </header>
   <div id="aviso"></div>
   <div id="erroApp"></div>
   <div id="corpo">
-    <nav id="doca" aria-label="Apps ativos"></nav>
+    <nav id="doca" aria-label="{{Apps ativos}}"></nav>
     <main id="mesa">
       <div id="janelas"></div>
       <div id="home"></div>
@@ -138,17 +138,17 @@ const POST = { method: "POST", headers: { "X-Tab5": "1" } };
 const SVG = (p) => '<svg viewBox="0 0 24 24">' + p + "</svg>";
 const ICONE_INICIO = SVG('<path d="M4 11l8-7 8 7M6 10v9h12v-9"/>');
 const APPS = {
-  Terminal: ["var(--app-lima)", "Os comandos do Tab5 e o SSH, com o teclado do PC.",
+  Terminal: ["var(--app-lima)", "{{Os comandos do Tab5 e o SSH, com o teclado do PC.}}",
              SVG('<path d="M4 6l5 5-5 5M11 17h8"/>')],
-  Editor:   ["var(--app-azul)", "Os scripts Berry do cartão: editar, verificar e rodar no Tab5.",
+  Editor:   ["var(--app-azul)", "{{Os scripts Berry do cartão: editar, verificar e rodar no Tab5.}}",
              SVG('<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>')],
-  Camera:   ["var(--app-laranja)", "A câmera do Tab5 ao vivo, e a foto em resolução cheia para baixar.",
+  Camera:   ["var(--app-laranja)", "{{A câmera do Tab5 ao vivo, e a foto em resolução cheia para baixar.}}",
              SVG('<path d="M4 8h3l2-2h6l2 2h3v10H4z"/><circle cx="12" cy="13" r="3.2"/>')],
-  Mesh:     ["var(--app-verde)", "Conversas, nós e mapa da rede Meshtastic.",
+  Mesh:     ["var(--app-verde)", "{{Conversas, nós e mapa da rede Meshtastic.}}",
              SVG('<path d="M7 11l10-4M7 13l10 4M19 8v8" stroke-width="1.6"/><g fill="#fff" stroke="none"><circle cx="5" cy="12" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="19" cy="18" r="2.4"/></g>')],
-  Rede:     ["var(--app-ciano)", "Análise da rede local: aparelhos, portas e topologia.",
+  Rede:     ["var(--app-ciano)", "{{Análise da rede local: aparelhos, portas e topologia.}}",
              SVG('<path d="M12 7l-6 10M12 7l6 10M6 17h12" stroke-width="1.6"/><g fill="#fff" stroke="none"><circle cx="12" cy="7" r="2.8"/><circle cx="6" cy="17" r="2.4"/><circle cx="18" cy="17" r="2.4"/></g>')],
-  "Rádio":  ["var(--app-rosa)", "Rádios online tocando no Tab5, com os controles no navegador.",
+  "Rádio":  ["var(--app-rosa)", "{{Rádios online tocando no Tab5, com os controles no navegador.}}",
              SVG('<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 9l10-5M6 13h4M6 16h4"/><circle cx="16" cy="14.5" r="2.4"/>')],
 };
 const sobre = (n) => APPS[n] || ["var(--app-grafite)", "", SVG('<circle cx="12" cy="12" r="7"/>')];
@@ -156,10 +156,10 @@ const sobre = (n) => APPS[n] || ["var(--app-grafite)", "", SVG('<circle cx="12" 
 // Os quatro arranjos das janelas: o nome do botao (title) e o desenho.
 // "Um por vez" e o padrao: o app em foco ocupa a area toda e a doca troca.
 const ARRANJOS = [
-  ["abas",   "Um por vez",     '<rect x="3" y="3" width="14" height="14" rx="2"/>'],
-  ["lado",   "Lado a lado",    '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>'],
-  ["grade",  "Grade",          '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14M2 10h16"/>'],
-  ["soltas", "Janelas soltas", '<rect x="2" y="3" width="10" height="8" rx="1.5"/><rect x="8" y="9" width="10" height="8" rx="1.5" style="fill:var(--fundo)"/>'],
+  ["abas",   "{{Um por vez}}",   '<rect x="3" y="3" width="14" height="14" rx="2"/>'],
+  ["lado",   "{{Lado a lado}}",   '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>'],
+  ["grade",  "{{Grade}}",        '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14M2 10h16"/>'],
+  ["soltas", "{{Janelas soltas}}", '<rect x="2" y="3" width="10" height="8" rx="1.5"/><rect x="8" y="9" width="10" height="8" rx="1.5" style="fill:var(--fundo)"/>'],
 ];
 
 // ---- o estado do portal ----------------------------------------------------------------
@@ -332,11 +332,11 @@ function pintarCapa(id) {
   if (!m) return;
   m.capa.hidden = !m.estado;
   if (!m.estado) { m.capa.innerHTML = ""; return; }
-  const botao = '<button class="botao primario" data-reativar="' + esc(id) + '">Ativar de novo</button>';
+  const botao = '<button class="botao primario" data-reativar="' + esc(id) + '">{{Ativar de novo}}</button>';
   m.capa.innerHTML = '<div class="centro"><div class="painel">' + ({
-    fechado:   "<h2>Este app foi fechado no Tab5</h2><p>O Tab5 fecha o app depois de " + (sis ? sis.ocioso_min : 10) + " minutos sem uso.</p>" + botao,
-    reabrindo: "<h2>Reabrindo…</h2><p>Pedindo ao Tab5 para abrir " + esc(m.app) + ".</p>",
-    erro:      "<h2>Não reabriu</h2><p>" + esc(m.msg) + "</p>" + botao,
+    fechado:   "<h2>{{Este app foi fechado no Tab5}}</h2><p>" + "{{O Tab5 fecha o app depois de %s minutos sem uso.}}".replace("%s", sis ? sis.ocioso_min : 10) + "</p>" + botao,
+    reabrindo: "<h2>{{Reabrindo…}}</h2><p>" + "{{Pedindo ao Tab5 para abrir %s.}}".replace("%s", esc(m.app)) + "</p>",
+    erro:      "<h2>{{Não reabriu}}</h2><p>" + esc(m.msg) + "</p>" + botao,
   })[m.estado] + "</div></div>";
 }
 
@@ -363,10 +363,10 @@ async function reativar(id) {
       carregar(id, r.pasta);
       for (const outra of instancias(m.app)) if (molduras[outra].estado === "fechado" || molduras[outra].estado === "erro") carregar(outra, r.pasta);
     }
-    else { m.estado = "erro"; m.msg = r.msg || "o Tab5 não abriu"; }
+    else { m.estado = "erro"; m.msg = r.msg || "{{o Tab5 não abriu}}"; }
   } catch (e) {
     if (molduras[id] !== m) return;
-    m.estado = "erro"; m.msg = "Sem resposta do Tab5.";
+    m.estado = "erro"; m.msg = "{{Sem resposta do Tab5.}}";
   }
   pintarCapa(id); pintarDoca(); pintar();
   if (!m.estado) focarQuadro(id);
@@ -412,13 +412,13 @@ async function abrirApp(nome, jaAberto, nova) {
   pintar();
   try {
     const r = jaAberto && a.aberto && a.pasta ? { ok: true, pasta: a.pasta } : await pedirAbrir(nome);
-    if (!r.ok) { avisoApp(nome + ": " + (r.msg || "o Tab5 não abriu")); return; }
+    if (!r.ok) { avisoApp(nome + ": " + (r.msg || "{{o Tab5 não abriu}}")); return; }
     const livre = idLivre(nome);
     criarJanela(livre.id, nome, livre.n, r.pasta);
     irPara(livre.id, true);
     ler();
   } catch (e) {
-    avisoApp(nome + ": sem resposta do Tab5.");
+    avisoApp(nome + ": {{sem resposta do Tab5.}}");
   } finally {
     pendentes.delete(nome);
     pintar();
@@ -445,15 +445,15 @@ document.addEventListener("keydown", atalho);
 // ---- a doca ----------------------------------------------------------------------------
 function pintarDoca() {
   const apps = appsDaDoca();
-  let h = '<button class="dk' + (emInicio ? " atual" : "") + '" data-inicio="1" title="Início (Ctrl+Alt+0)" aria-label="Início">' + ICONE_INICIO + "</button>";
+  let h = '<button class="dk' + (emInicio ? " atual" : "") + '" data-inicio="1" title="{{Início}} (Ctrl+Alt+0)" aria-label="{{Início}}">' + ICONE_INICIO + "</button>";
   if (apps.length) h += '<span class="sep"></span>';
   apps.forEach((nome, i) => {
     const janelas = instancias(nome), m = molduras[instanciaPrincipal(nome)], [cor, , icone] = sobre(nome);
     const aqui = !emInicio && J.focada && molduras[J.focada].app === nome;
-    const dica = nome + (m.estado === "fechado" ? " · fechado no Tab5" : "") + (janelas.length > 1 ? " · " + janelas.length + " janelas" : "") + (i < 9 ? " (Ctrl+Alt+" + (i + 1) + ")" : "");
+    const dica = nome + (m.estado === "fechado" ? " · {{fechado no Tab5}}" : "") + (janelas.length > 1 ? " · " + "{{%s janelas}}".replace("%s", janelas.length) : "") + (i < 9 ? " (Ctrl+Alt+" + (i + 1) + ")" : "");
     h += '<button class="dk da' + (aqui ? " atual" : "") + (m.estado ? " apagado" : "") + '" data-app="' + esc(nome) + '" title="' + esc(dica) +
          '" aria-label="' + esc(nome) + '"' + (aqui ? ' aria-current="true"' : "") + '><span class="icone" style="background:' + cor + '">' + icone + "</span>" +
-         (janelas.length > 1 ? '<span class="num" title="' + janelas.length + ' janelas">' + janelas.length + "</span>" : "") + "</button>";
+         (janelas.length > 1 ? '<span class="num" title="' + '{{%s janelas}}'.replace('%s', janelas.length) + '">' + janelas.length + "</span>" : "") + "</button>";
   });
   escrever($("doca"), h);
 }
@@ -474,8 +474,8 @@ function abrirMenu(nome, comFechar, ancora) {
       h += '<button class="mn sub' + (id === J.focada && i === m.abas.atual ? " atual" : "") + '" role="menuitem" data-janela="' + esc(id) + '" data-aba="' + i + '">' + esc(t) + "</button>";
     });
   }
-  if (comFechar) h += '<div class="mnsep"></div><button class="mn" role="menuitem" data-nova="1">Nova janela</button>' +
-    '<button class="mn perigo" role="menuitem" data-fechar="1">Fechar todas</button>';
+  if (comFechar) h += '<div class="mnsep"></div><button class="mn" role="menuitem" data-nova="1">{{Nova janela}}</button>' +
+    '<button class="mn perigo" role="menuitem" data-fechar="1">{{Fechar todas}}</button>';
   menu.dataset.app = nome;
   menu.innerHTML = h;
   menu.hidden = false;
@@ -554,7 +554,7 @@ window.addEventListener("message", (ev) => {
 
 // ---- o Inicio: a pagina dos apps e a visao geral ---------------------------------------
 function htmlApps() {
-  if (!sis.apps.length) return '<p class="vazio">Nenhum app desta variante tem página no PC.</p>';
+  if (!sis.apps.length) return '<p class="vazio">{{Nenhum app desta variante tem página no PC.}}</p>';
   return '<div class="apps">' + sis.apps.map((a) => {
     const [cor, txt, ic] = sobre(a.nome);
     const janelas = instancias(a.nome), ativo = janelas.length > 0, espera = pendentes.has(a.nome);
@@ -562,14 +562,14 @@ function htmlApps() {
     const nome = esc(a.nome);
     let etiqueta = "", botoes;
     if (ativo) {
-      etiqueta = m.estado ? '<span class="etiqueta alerta">Fechado no Tab5</span>'
-        : '<span class="etiqueta sucesso">Ativo' + (janelas.length > 1 ? " · " + janelas.length + " janelas" : "") + "</span>";
-      botoes = '<button class="botao primario" data-acao="abrir" data-app="' + nome + '">' + (m.estado ? "Ativar de novo" : "Abrir") + "</button>" +
-               '<button class="botao" data-acao="nova" data-app="' + nome + '"' + (espera ? " disabled" : "") + ' title="Abre mais uma janela deste app">Nova janela</button>' +
-               '<button class="botao" data-acao="desativar" data-app="' + nome + '" title="Fecha todas as janelas deste app aqui">Desativar</button>';
+      etiqueta = m.estado ? '<span class="etiqueta alerta">{{Fechado no Tab5}}</span>'
+        : '<span class="etiqueta sucesso">{{Ativo}}' + (janelas.length > 1 ? " · " + "{{%s janelas}}".replace("%s", janelas.length) : "") + "</span>";
+      botoes = '<button class="botao primario" data-acao="abrir" data-app="' + nome + '">' + (m.estado ? "{{Ativar de novo}}" : "{{Abrir}}") + "</button>" +
+               '<button class="botao" data-acao="nova" data-app="' + nome + '"' + (espera ? " disabled" : "") + ' title="{{Abre mais uma janela deste app}}">{{Nova janela}}</button>' +
+               '<button class="botao" data-acao="desativar" data-app="' + nome + '" title="{{Fecha todas as janelas deste app aqui}}">{{Desativar}}</button>';
     } else {
-      if (a.aberto) etiqueta = '<span class="etiqueta info">Aberto no Tab5</span>';
-      botoes = '<button class="botao primario" data-acao="abrir" data-app="' + nome + '"' + (espera ? " disabled" : "") + ">" + (espera ? "Ativando…" : "Ativar") + "</button>";
+      if (a.aberto) etiqueta = '<span class="etiqueta info">{{Aberto no Tab5}}</span>';
+      botoes = '<button class="botao primario" data-acao="abrir" data-app="' + nome + '"' + (espera ? " disabled" : "") + ">" + (espera ? "{{Ativando…}}" : "{{Ativar}}") + "</button>";
     }
     return '<div class="app' + (ativo ? " ativo" : "") + '"><span class="icone" style="background:' + cor + '">' + ic + "</span>" +
       '<div class="texto"><div class="nome">' + nome + etiqueta + "</div><p>" + esc(txt) + '</p><div class="botoes">' + botoes + "</div></div></div>";
@@ -579,23 +579,23 @@ function htmlApps() {
 function htmlCartoes() {
   const b = sis.bateria, m = sis.mem;
   const medidor = (pct, cls) => '<div class="medidor"><i class="' + (cls || "") + '" style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div>';
-  const mem = (rot, livre, total) => '<div class="painel"><div class="rot">' + rot + '</div><div class="val">' + kb(livre) + ' livres</div><div class="det">de ' +
-    kb(total) + "</div>" + medidor(Math.round(100 * (total - livre) / total)) + "</div>";
+  const mem = (rot, livre, total) => '<div class="painel"><div class="rot">' + rot + '</div><div class="val">' + '{{%s livres}}'.replace('%s', kb(livre)) + '</div><div class="det">' +
+    '{{de %s}}'.replace('%s', kb(total)) + "</div>" + medidor(Math.round(100 * (total - livre) / total)) + "</div>";
   return '<div class="cartoes">' +
-    '<div class="painel"><div class="rot">Bateria</div><div class="val">' + (b.pct >= 0 ? b.pct + "%" : "—") + '</div><div class="det">' + b.volts.toFixed(2) + " V · " +
-      (b.mA > 20 ? "carregando " : b.mA < -5 ? "gastando " : "") + Math.abs(b.mA) + " mA</div>" + medidor(b.pct, b.pct >= 0 && b.pct <= 15 ? "ruim" : "ok") + "</div>" +
-    '<div class="painel"><div class="rot">Rede</div><div class="val" style="font-size:18px">' + esc(sis.ssid || "—") + '</div><div class="det">' + esc(sis.ip) + "</div></div>" +
-    mem("Memória interna", m.interna_livre, m.interna_total) + mem("PSRAM", m.psram_livre, m.psram_total) +
-    '<div class="painel"><div class="rot">Ligado há</div><div class="val">' + tempo(sis.ligado_s) + '</div><div class="det">CPU a ' + sis.cpu_mhz + " MHz · M5tabOS " + esc(sis.versao) + "</div></div></div>";
+    '<div class="painel"><div class="rot">{{Bateria}}</div><div class="val">' + (b.pct >= 0 ? b.pct + "%" : "—") + '</div><div class="det">' + b.volts.toFixed(2) + " V · " +
+      (b.mA > 20 ? "{{carregando}} " : b.mA < -5 ? "{{gastando}} " : "") + Math.abs(b.mA) + " mA</div>" + medidor(b.pct, b.pct >= 0 && b.pct <= 15 ? "ruim" : "ok") + "</div>" +
+    '<div class="painel"><div class="rot">{{Rede}}</div><div class="val" style="font-size:18px">' + esc(sis.ssid || "—") + '</div><div class="det">' + esc(sis.ip) + "</div></div>" +
+    mem("{{Memória interna}}", m.interna_livre, m.interna_total) + mem("PSRAM", m.psram_livre, m.psram_total) +
+    '<div class="painel"><div class="rot">{{Ligado há}}</div><div class="val">' + tempo(sis.ligado_s) + '</div><div class="det">' + "{{CPU a %s MHz}}".replace("%s", sis.cpu_mhz) + " · M5tabOS " + esc(sis.versao) + "</div></div></div>";
 }
 
 function htmlInicio() {
-  if (!sis) return '<p class="vazio">lendo o Tab5...</p>';
-  return '<div class="conteudo"><h1>' + esc(sis.nome) + '</h1><small>Na rede ' + esc(sis.ssid || "Wi-Fi") + ". Ative um app para abrir e trocar entre eles pela doca.</small>" +
-    "<h2>Apps</h2>" + htmlApps() + "<h2>Visão geral</h2>" + htmlCartoes() +
-    '<div class="rodape"><span>http://' + esc(sis.ip) + '/</span><span class="dica">Cada app fecha sozinho depois de ' + sis.ocioso_min +
-    ' minutos sem uso; um app que ficou atrás reabre quando você volta a ele.</span>' +
-    '<button class="botao perigo" data-acao="desligar" title="Fecha todos os apps no PC e desliga o servidor do Tab5">Desligar acesso pelo PC</button></div></div>';
+  if (!sis) return '<p class="vazio">{{lendo o Tab5...}}</p>';
+  return '<div class="conteudo"><h1>' + esc(sis.nome) + '</h1><small>' + "{{Na rede %s. Ative um app para abrir e trocar entre eles pela doca.}}".replace("%s", esc(sis.ssid || "Wi-Fi")) + "</small>" +
+    "<h2>{{Apps}}</h2>" + htmlApps() + "<h2>{{Visão geral}}</h2>" + htmlCartoes() +
+    '<div class="rodape"><span>http://' + esc(sis.ip) + '/</span><span class="dica">' + "{{Cada app fecha sozinho depois de %s minutos sem uso; um app que ficou atrás reabre quando você volta a ele.}}".replace("%s", sis.ocioso_min) +
+    '</span>' +
+    '<button class="botao perigo" data-acao="desligar" title="{{Fecha todos os apps no PC e desliga o servidor do Tab5}}">{{Desligar acesso pelo PC}}</button></div></div>';
 }
 
 function pintar() {
@@ -604,7 +604,7 @@ function pintar() {
     const b = sis.bateria;
     $("bat").textContent = b.pct >= 0 ? b.pct + "%" : "—";
     $("bat").style.color = b.mA > 20 ? "var(--sucesso)" : b.pct >= 0 && b.pct <= 15 ? "var(--perigo)" : "";
-    $("bat").title = "Bateria · " + b.volts.toFixed(2) + " V" + (b.mA > 20 ? " · carregando" : "");
+    $("bat").title = "{{Bateria}} · " + b.volts.toFixed(2) + " V" + (b.mA > 20 ? " · {{carregando}}" : "");
     $("rede").textContent = (sis.ssid || "Wi-Fi") + " · " + sis.ip;
   }
   $("home").hidden = !emInicio;
@@ -614,9 +614,9 @@ function pintar() {
 
 // Cliques do Inicio e dos avisos das janelas.
 async function desligar() {
-  if (!confirm("Desligar o acesso pelo PC? Todos os apps fecham aqui; para voltar, ligue de novo no Tab5.")) return;
+  if (!confirm("{{Desligar o acesso pelo PC? Todos os apps fecham aqui; para voltar, ligue de novo no Tab5.}}")) return;
   try { await fetch("/api/desligar", POST); } catch (e) {}
-  document.body.innerHTML = '<div class="centro"><div class="painel"><h1>Desligado</h1><p>O Tab5 fechou o acesso pelo PC. Para voltar: Ajustes &rsaquo; Acesso pelo PC no aparelho, ou <code>web ligar</code> no Terminal.</p></div></div>';
+  document.body.innerHTML = '<div class="centro"><div class="painel"><h1>{{Desligado}}</h1><p>{{O Tab5 fechou o acesso pelo PC. Para voltar: Ajustes}} &rsaquo; {{Acesso pelo PC}} {{no aparelho, ou}} <code>web ligar</code> {{no Terminal.}}</p></div></div>';
 }
 $("home").addEventListener("click", (e) => {
   const t = e.target.closest("[data-acao]");
@@ -662,7 +662,7 @@ async function ler() {
     }
   } catch (e) {
     if (meu !== leitura) return;
-    $("aviso").textContent = "Sem resposta do Tab5 - o acesso pelo PC pode ter sido desligado no aparelho, ou ele saiu da rede.";
+    $("aviso").textContent = "{{Sem resposta do Tab5 - o acesso pelo PC pode ter sido desligado no aparelho, ou ele saiu da rede.}}";
     $("aviso").classList.add("on");
   }
 }

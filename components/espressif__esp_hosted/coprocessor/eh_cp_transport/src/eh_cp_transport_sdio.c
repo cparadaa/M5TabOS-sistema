@@ -166,6 +166,26 @@ static inline esp_err_t sdio_tx_locked(uint8_t *buf, size_t len)
 	return r;
 }
 
+/* M5tabOS (mudanca 10): RASTREIO. Guarda em RAM e regrava W8-W9 (pos 32-39) a cada marca:
+ * o P4 le por CMD52 quando o ACORDAR falha. Numeros espelhados em compartilhado/tab5_c6.h (C6_RAST_*). */
+#define RAST_POS0 32
+enum { RAST_PASSO, RAST_CICLO, RAST_INIT_RET, RAST_DONO, RAST_ORFAS, RAST_EVENTOS, RAST_ASSIN, RAST_INITS_OK, RAST_N };
+static uint8_t s_rast[RAST_N];
+static volatile bool s_rast_escravo_ok;          /* so grava com o escravo montado */
+
+static void rast_gravar(void)
+{
+	if (!s_rast_escravo_ok) return;
+	for (int i = 0; i < RAST_N; i++) sdio_slave_write_reg(RAST_POS0 + i, s_rast[i]);
+}
+void eh_cp_sdio_rastreio(uint8_t passo)          { s_rast[RAST_PASSO] = passo; rast_gravar(); }
+void eh_cp_sdio_rastreio_evento(uint8_t bits, uint8_t passo_min)
+{
+	s_rast[RAST_EVENTOS] |= bits;
+	if (s_rast[RAST_PASSO] < passo_min) s_rast[RAST_PASSO] = passo_min;
+	rast_gravar();
+}
+
 #if TX_MODE == TX_MODE_SW_AGGR
 static uint8_t *tx_aggr_buf;             /* one persistent DMA aggregate buffer */
 #elif TX_MODE == TX_MODE_PACKET
@@ -847,7 +867,23 @@ void generate_startup_event(uint8_t cap, uint32_t ext_cap, uint8_t raw_tp_cap,
 	}
 
 	buf_handle.payload_len = len + eh_frame_hdr_size();
-	if (sdio_tx_locked(buf_handle.payload, buf_handle.payload_len) != ESP_OK)
+	/* M5tabOS (mudanca 10): igual a sdio_tx_locked(), aberto em etapas para o rastreio */
+	eh_cp_sdio_rastreio(7);
+	{
+		TaskHandle_t dono = s_sdio_tx_mtx ? xSemaphoreGetMutexHolder(s_sdio_tx_mtx) : NULL;
+		/* so compara o ponteiro: o dono pode ser uma tarefa ja apagada */
+		s_rast[RAST_DONO] = !dono ? 0 : (dono == send_task_handle ? 1 : 2);
+	}
+	eh_cp_sdio_rastreio(8);
+	SemaphoreHandle_t mtx = s_sdio_tx_mtx;   /* M5tabOS (mudanca 11): take e give na MESMA trava */
+	if (mtx) xSemaphoreTake(mtx, portMAX_DELAY);
+	eh_cp_sdio_rastreio(9);
+	esp_err_t tx = sdio_slave_transmit(buf_handle.payload, buf_handle.payload_len);
+	if (mtx) xSemaphoreGive(mtx);
+	s_rast[RAST_INIT_RET] = (tx == ESP_OK) ? 0 : 1;
+	if (tx == ESP_OK) s_rast[RAST_INITS_OK]++;
+	eh_cp_sdio_rastreio(10);
+	if (tx != ESP_OK)
 		ESP_LOGE(TAG, "startup event transmit failed");
 	heap_caps_free(buf_handle.payload);
 }
@@ -856,6 +892,7 @@ void generate_startup_event(uint8_t cap, uint32_t ext_cap, uint8_t raw_tp_cap,
 IRAM_ATTR static void event_cb(uint8_t val)
 {
 	if (val == ESP_RESET) {
+		eh_cp_sdio_rastreio_evento(0x10, 0);   /* M5tabOS (mudanca 10) */
 		sdio_reset(&if_handle_g);
 		return;
 	}
@@ -977,6 +1014,15 @@ static interface_handle_t *sdio_init(void)
 		return NULL;
 	}
 
+	/* M5tabOS (mudanca 10): nova montagem do escravo, recomeca o rastreio */
+	s_rast[RAST_CICLO]++;
+	s_rast[RAST_EVENTOS] = 0;
+	s_rast[RAST_INIT_RET] = 0xFF;
+	s_rast[RAST_DONO] = 0xFF;
+	s_rast[RAST_ASSIN] = 0xA5;
+	s_rast_escravo_ok = true;
+	eh_cp_sdio_rastreio(1);
+
 	for (int p = 0; p < MAX_PRIORITY_QUEUES; p++) {
 		if (!to_host_queue[p]) {
 			to_host_queue[p] = xQueueCreate(to_host_q_depth[p], sizeof(interface_buffer_handle_t));
@@ -1093,6 +1139,7 @@ static void sdio_deinit(interface_handle_t *handle)
 	if (if_handle_g.state == DEINIT)
 		return;
 	if_handle_g.state = DEINIT;
+	s_rast_escravo_ok = false;   /* M5tabOS (mudanca 10): escravo vai ser desmontado */
 	sdio_stop(handle);
 
 	/* let send_task finish its current iteration before deleting it. */
@@ -1102,6 +1149,9 @@ static void sdio_deinit(interface_handle_t *handle)
 		TaskHandle_t h = send_task_handle;
 
 		send_task_handle = NULL;
+		/* M5tabOS (mudanca 10): conta apagar o send_task com a trava na mao */
+		if (s_sdio_tx_mtx && xSemaphoreGetMutexHolder(s_sdio_tx_mtx) == h && s_rast[RAST_ORFAS] < 255)
+			s_rast[RAST_ORFAS]++;
 		vTaskDelete(h);
 	}
 
@@ -1155,11 +1205,18 @@ static void sdio_deinit(interface_handle_t *handle)
 	heap_caps_free(tx_pkt_buf); tx_pkt_buf = NULL;
 #elif TX_MODE == TX_MODE_STREAM
 	hosted_mempool_destroy(buf_mp_tx_g); buf_mp_tx_g = NULL;
-	if (s_sdio_tx_mtx) { vSemaphoreDelete(s_sdio_tx_mtx); s_sdio_tx_mtx = NULL; }
 	/* Preserve the semaphore and restore all buffer tokens. */
 	if (tx_stream_sem) {
 		while (uxSemaphoreGetCount(tx_stream_sem) < SDIO_STREAM_QUEUE_SIZE)
 			xSemaphoreGive(tx_stream_sem);
 	}
 #endif
+	/* M5tabOS (mudanca 11): a trava do envio e recriada em TODO modo (antes so no STREAM).
+	 * O vTaskDelete(send_task) acima pode pegar o send_task bloqueado em sdio_slave_transmit
+	 * com s_sdio_tx_mtx na mao: o FreeRTOS nao solta mutex de tarefa apagada, e o INIT do
+	 * proximo acordar (generate_startup_event) esperava para sempre - o P4 desistia em 5 s e
+	 * resetava o C6 pelo pino (provado pelo rastreio da mudanca 10, 09/12/2026: passo=8,
+	 * orfas=1). Sem ninguem esperando nela aqui (escravo parado), apagar e seguro; o
+	 * sdio_init cria outra. */
+	if (s_sdio_tx_mtx) { vSemaphoreDelete(s_sdio_tx_mtx); s_sdio_tx_mtx = NULL; }
 }

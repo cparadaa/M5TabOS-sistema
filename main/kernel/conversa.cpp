@@ -46,16 +46,41 @@ static const int   RODAPE_A    = 26;    // a linha do rodape dentro do balao (ac
 static const int   RAIO_PONTA  = 4;     // o canto de baixo do lado de quem fala
 static const float PCT_BALAO   = 0.65f; // largura maxima do balao (sem marca de fora, os dois lados iguais)
 static const int   REENVIAR_TOQUE_A = 44;  // o toque em "reenviar": a faixa de baixo do balao
+// RESPOSTA E REACAO. A pilula de reacoes fica embaixo do balao; a citacao, no topo dele.
+static const float TAM_PILULA  = 3.0f;  // emoji nativo (24 px) pede linha de ~24 px
+static const int   PILULA_VAO  = 4;     // respiro entre o balao e a pilula
+static const int   CIT_VAO     = 6;     // respiro entre a citacao e o texto
+static const int   CIT_BARRA   = 6;     // a barrinha vertical colorida
+static const int   RESP_A      = 64;    // a faixa "Respondendo a" acima da barra de escrita
+// A conversa sem limite: a faixa "N mensagens novas", o botao descer e quando avisar o app.
+static const float TAM_FAIXA   = 2.4f;
+static const int   FAIXA_A     = 56;    // a faixa "N mensagens novas" antes da primeira nao lida
+static const int   DESCER_R    = 38;    // o botao redondo "descer" (raio)
+static const int   DESCER_VAO  = 24;    // do botao ate a borda de baixo e da direita (a barra de rolagem fica a direita)
+static const int   PONTA_ITENS = 15;    // perto de uma ponta da janela: os 15 primeiros ou ultimos itens
+static const int   MENU_PAD    = 16;
+static const int   MENU_EMO_A  = 96;    // a fileira de emojis (alvo de toque > 64 px)
+static const int   MENU_BTN_A  = 80;    // a fileira dos botoes Responder/Copiar
+static const int   MENU_N_EMOJI = 6;
+static const char* const MENU_EMOJI[MENU_N_EMOJI] = {
+  "\xF0\x9F\x91\x8D", "\xE2\x9D\xA4\xEF\xB8\x8F", "\xF0\x9F\x98\x82",
+  "\xF0\x9F\x98\xAE", "\xF0\x9F\x98\xA2", "\xF0\x9F\x99\x8F",   // 👍 ❤️ 😂 😮 😢 🙏
+};
 
 struct conversa_balao_s {
   uint32_t assin;               // texto+nome+meta+lado+largura da ultima medida (ver medir)
-  int16_t  bl, ba, altura, nome_a, meta_a;
-  uint16_t cor_nome, cor_meta;
+  int16_t  bl, ba, altura, nome_a, meta_a, cit_a, pil_a, pil_l;
+  uint16_t cor_nome, cor_meta, cor_cit;
   bool     minha, inicio_dia, reenviar;
   uint8_t  n_linhas, envio;
   uint32_t quando, id;
+  uint32_t chave;                 // quem e a mensagem entre cargas (conversa_t.chave); 0 = nao sabe
+  bool     faixa;                 // a faixa "N mensagens novas" vem antes deste balao
   char     nome[16];
   char     meta[24];
+  char     cit_nome[16];          // a citacao (resposta); vazio = sem
+  char     cit[64];
+  char     reacoes[40];           // o texto da pilula; vazio = sem
   char     linhas[CONVERSA_MAX_LINHAS][CONVERSA_LINHA_BYTES];
 };
 typedef struct conversa_balao_s balao_t;
@@ -223,24 +248,28 @@ static void marca_envio(lgfx::LovyanGFX& d, int cx, int cy, uint8_t envio, uint1
     // Cinza, circulo e "?": nao e falha, e nao saber.
     d.drawCircle(cx, cy, 9, TEMA_TEXTO_3);
     d.drawCircle(cx, cy, 8, TEMA_TEXTO_3);
+    // Devolve a fonte de quem chamou (o rodape desenha a hora logo depois).
     const auto e = d.getTextStyle();
+    const lgfx::IFont* fonte = d.getFont();
     d.setFont(tab5_fonte_suave(true, 16));
     d.setTextDatum(middle_center);
     d.setTextColor(TEMA_TEXTO_3);
     d.drawString("?", cx, cy + 1);
+    d.setFont(fonte);
     d.setTextStyle(e);
-    tab5_fonte_corpo(d);
   } else if (envio == CONVERSA_ENVIO_SEM_ECO) {
     // No ar, ninguem ecoou ainda: nao e falha. Os dois circulos com "~".
     d.drawCircle(cx, cy, 9, TEMA_TEXTO_3);
     d.drawCircle(cx, cy, 8, TEMA_TEXTO_3);
+    // Devolve a fonte de quem chamou (o rodape desenha a hora logo depois).
     const auto e = d.getTextStyle();
+    const lgfx::IFont* fonte = d.getFont();
     d.setFont(tab5_fonte_suave(true, 16));
     d.setTextDatum(middle_center);
     d.setTextColor(TEMA_TEXTO_3);
     d.drawString("~", cx, cy + 1);
+    d.setFont(fonte);
     d.setTextStyle(e);
-    tab5_fonte_corpo(d);
   } else if (envio == CONVERSA_ENVIO_FALHOU) {
     d.drawLine(cx - 6, cy - 6, cx + 6, cy + 6, TEMA_PERIGO);
     d.drawLine(cx - 6, cy + 6, cx + 6, cy - 6, TEMA_PERIGO);
@@ -307,15 +336,46 @@ static uint32_t assinatura(const conversa_msg_t* m, int larg)
   uint32_t h = 2166136261u;   // FNV-1a
   auto mais = [&](const char* s) { for (; *s; ++s) { h = (h ^ (uint8_t)*s) * 16777619u; } h = (h ^ 0xFF) * 16777619u; };
   mais(m->texto); mais(m->nome); mais(m->meta);
+  mais(m->citacao_nome); mais(m->citacao); mais(m->reacoes);
+  h = (h ^ m->cor_citacao) * 16777619u;
   h = (h ^ (uint32_t)m->minha) * 16777619u;
   h = (h ^ (uint32_t)larg) * 16777619u;
   return h | 1u;   // 0 = nunca medido
+}
+
+// A JANELA ANDOU (conversa_ancorar): entraram itens no topo (ou sairam). Acha o item
+// ancorado na lista nova e desloca o cache dos baloes por tanto, em vez de re-medir
+// todos (200 baloes quebrando linha na tarefa de interface). Quem ficou sem par entra
+// como nao medido (assin 0). true = o cache andou.
+static bool deslocar_cache(conversa_t* c)
+{
+  if (!c->anc_ativa || !c->chave || !c->bal) { return false; }
+  const int n_novo = c->contar ? c->contar(c->ctx) : 0;
+  int novo = -1;
+  for (int i = 0; i < n_novo && novo < 0; ++i) { if (c->chave(i, c->ctx) == c->anc_chave) { novo = i; } }
+  if (novo < 0) { c->anc_ativa = false; return false; }   // a ancora saiu da janela: a tela fica onde esta
+  const int desloc = novo - c->anc_i;
+  if (desloc == 0) { return false; }
+  if (desloc > 0) {
+    const int mover = (c->n < c->cap - desloc) ? c->n : c->cap - desloc;   // o que cabe
+    if (mover <= 0) { return false; }
+    memmove(c->bal + desloc, c->bal, sizeof(balao_t) * (size_t)mover);
+    for (int i = 0; i < desloc; ++i) { c->bal[i].assin = 0; }
+    c->n = mover + desloc;
+  } else if (-desloc < c->n) {
+    memmove(c->bal, c->bal - desloc, sizeof(balao_t) * (size_t)(c->n + desloc));
+    c->n += desloc;
+  } else {
+    return false;
+  }
+  return true;
 }
 
 static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
 {
   c->larg = larg;
   c->medir = false;
+  const bool deslocou = deslocar_cache(c);
   const int n_antes = c->n;
   int n = c->contar ? c->contar(c->ctx) : 0;
   if (n > CAP_MAX) { n = CAP_MAX; }
@@ -336,7 +396,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
   const int respiro = linha_step(c) / 4;
   const bool dentro = rodape_dentro(c);
 
-  bool estrutura = (n != n_antes);
+  bool estrutura = (n != n_antes) || deslocou;
   int dia_ant = 0;
   static conversa_msg_t m;   // 300+ bytes: fora da stack da interface
   for (int i = 0; i < n; ++i) {
@@ -350,6 +410,8 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
     b->envio = m.envio;
     b->quando = m.quando;
     b->id = m.id;
+    b->chave = c->chave ? c->chave(i, c->ctx) : 0;
+    b->faixa = c->novas_chave && b->chave == c->novas_chave;
     b->reenviar = reenv;
     b->cor_nome = m.cor_nome;
     b->cor_meta = m.cor_meta;
@@ -365,7 +427,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
         b->inicio_dia = (dia != dia_ant);
         dia_ant = dia;
       }
-      b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(c, b) + VAO_BALAO);
+      b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + (b->faixa ? FAIXA_A : 0) + b->ba + b->pil_a + hora_a(c, b) + VAO_BALAO);
       if (b->altura != alt_antes) { estrutura = true; }
       continue;
     }
@@ -374,6 +436,11 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
     b->minha = m.minha;
     snprintf(b->nome, sizeof(b->nome), "%s", m.nome);
     snprintf(b->meta, sizeof(b->meta), "%s", m.meta);
+    snprintf(b->cit_nome, sizeof(b->cit_nome), "%s", m.citacao_nome);
+    tab5_emoji_preparar(m.citacao, b->cit, sizeof(b->cit));
+    tab5_emoji_preparar(m.reacoes, b->reacoes, sizeof(b->reacoes));
+    b->cor_cit = m.cor_citacao;
+    const bool tem_cit = b->cit_nome[0] || b->cit[0];
 
     // Teto de largura. CLASSICO: 38% a minha (ao lado da marca), 60% a recebida.
     // RODAPE: a marca esta dentro do balao, os dois lados iguais.
@@ -401,6 +468,16 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
       const int lw = (int)d.textWidth(b->meta) + 24;
       if (lw > bl) { bl = lw; }
     }
+    if (tem_cit) {
+      // A citacao: margem 8 + barrinha + 8 de cada lado do texto.
+      tab5_texto(d, tam_nome(c));
+      int lw = (int)d.textWidth(b->cit_nome);
+      tab5_texto(d, tam_meta(c));
+      const int lt = (int)d.textWidth(b->cit);
+      if (lt > lw) { lw = lt; }
+      lw += 2 * 8 + CIT_BARRA + 8 + 8;
+      if (lw > bl) { bl = lw; }
+    }
     if (dentro) {
       // O rodape (texto e, nas minhas, o lugar da marca) tem que caber.
       char rod[64];
@@ -411,10 +488,29 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
     }
     if (bl > teto) { bl = teto; }
 
+    // Citacao cortada para caber no balao (uma linha cada), e sua altura.
+    b->cit_a = 0;
+    if (tem_cit) {
+      const int max_l = bl - (2 * 8 + CIT_BARRA + 8 + 8);
+      tab5_texto(d, tam_nome(c));
+      tab5_cortar_com_reticencias(d, b->cit_nome, sizeof(b->cit_nome), max_l);
+      const int fn = d.fontHeight();
+      tab5_texto(d, tam_meta(c));
+      tab5_cortar_com_reticencias(d, b->cit, sizeof(b->cit), max_l);
+      b->cit_a = (int16_t)(fn + d.fontHeight() + 12 + CIT_VAO);
+    }
+    // Pilula de reacoes: embaixo do balao, com o proprio vao.
+    b->pil_a = 0; b->pil_l = 0;
+    if (b->reacoes[0]) {
+      tab5_texto(d, TAM_PILULA);
+      b->pil_l = (int16_t)(d.textWidth(b->reacoes) + 24);
+      b->pil_a = (int16_t)(d.fontHeight() + 12 + PILULA_VAO);
+    }
+
     b->nome_a = b->nome[0] ? (int16_t)(alt_nome + respiro) : 0;
     b->meta_a = (!dentro && b->meta[0]) ? (int16_t)(alt_meta + respiro) : 0;
     b->bl = (int16_t)bl;
-    b->ba = (int16_t)(24 + b->n_linhas * linha_step(c) + b->nome_a + b->meta_a + (dentro ? RODAPE_A : 0));
+    b->ba = (int16_t)(24 + b->n_linhas * linha_step(c) + b->nome_a + b->meta_a + b->cit_a + (dentro ? RODAPE_A : 0));
 
     // Divisor antes da primeira mensagem de cada dia. Sem data (relogio nao
     // acertado quando ela chegou) nao abre dia - senao virava 31/12/1969.
@@ -424,7 +520,7 @@ static bool medir(conversa_t* c, lgfx::LovyanGFX& d, int larg)
       b->inicio_dia = (dia != dia_ant);
       dia_ant = dia;
     }
-    b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + b->ba + hora_a(c, b) + VAO_BALAO);
+    b->altura = (int16_t)((b->inicio_dia ? DIVISOR_A : 0) + (b->faixa ? FAIXA_A : 0) + b->ba + b->pil_a + hora_a(c, b) + VAO_BALAO);
     if (b->altura != alt_antes) { estrutura = true; }
   }
   d.setTextStyle(estilo);
@@ -480,6 +576,28 @@ static void desenhar_rodape(lgfx::LovyanGFX& d, const balao_t* b, int bx, int y,
   d.setTextDatum(top_left);
 }
 
+// A faixa "N mensagens novas": o texto no meio, com um fio de cada lado.
+static void desenhar_faixa_novas(lgfx::LovyanGFX& d, int x0, int larg, int y, int n)
+{
+  char txt[48];
+  if (n == 1) { snprintf(txt, sizeof(txt), "%s", tr("1 mensagem nova")); }
+  else        { snprintf(txt, sizeof(txt), tr("%d mensagens novas"), n); }
+  d.fillRect(x0, y, larg, FAIXA_A, fundo(d));
+  const auto estilo = d.getTextStyle();
+  tab5_texto(d, TAM_FAIXA);
+  const int tl = (int)d.textWidth(txt);
+  const int meio = y + FAIXA_A / 2;
+  const int fio = (larg - tl) / 2 - 24;
+  if (fio > 32) {
+    d.drawFastHLine(x0 + 16, meio, fio - 16, TEMA_DESTAQUE);
+    d.drawFastHLine(x0 + larg - fio, meio, fio - 16, TEMA_DESTAQUE);
+  }
+  d.setTextDatum(middle_center);
+  d.setTextColor(TEMA_DESTAQUE, fundo(d));
+  d.drawString(txt, x0 + larg / 2, meio);
+  d.setTextStyle(estilo);
+}
+
 static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, void* ctx)
 {
   const conversa_t* c = (const conversa_t*)ctx;
@@ -489,6 +607,7 @@ static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, v
   const bool dentro = rodape_dentro(c);
 
   if (b->inicio_dia) { desenhar_divisor(d, x0, larg, y, b->quando, dentro); y += DIVISOR_A; }
+  if (b->faixa) { desenhar_faixa_novas(d, x0, larg, y, c->novas_n); y += FAIXA_A; }
 
   const int bx = x0 + balao_x(b, larg);
   const uint16_t cor = cor_balao(d, b->minha);
@@ -523,6 +642,21 @@ static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, v
       d.drawString(b->nome, bx + 12, cur);
       cur += b->nome_a;
     }
+    if (b->cit_a) {
+      // Quadro mais escuro, barrinha da cor de quem foi citado, nome e trecho.
+      const uint16_t cor_barra = b->cor_cit ? b->cor_cit : (uint16_t)TEMA_DESTAQUE;
+      const int ch = b->cit_a - CIT_VAO;
+      d.fillRoundRect(bx + 8, cur, b->bl - 16, ch, TEMA_RAIO_P, fundo(d));
+      d.fillRect(bx + 8, cur + 2, CIT_BARRA, ch - 4, cor_barra);
+      tab5_texto(d, tam_nome(c));
+      d.setTextColor(cor_barra, fundo(d));
+      d.drawString(b->cit_nome, bx + 8 + CIT_BARRA + 8, cur + 6);
+      const int fn = d.fontHeight();
+      tab5_texto(d, tam_meta(c));
+      d.setTextColor(TEMA_TEXTO_2, fundo(d));
+      d.drawString(b->cit, bx + 8 + CIT_BARRA + 8, cur + 6 + fn);
+      cur += b->cit_a;
+    }
     tab5_texto(d, tam_msg(c));
     d.setTextColor(TEMA_TEXTO, cor);
     for (int k = 0; k < b->n_linhas; ++k) { d.drawString(b->linhas[k], bx + 12, cur + k * linha_step(c)); }
@@ -537,12 +671,27 @@ static void balao_desenhar(lgfx::LovyanGFX& d, int i, int x0, int y, int larg, v
   }
   if (!dentro && b->minha) { marca_envio(d, bx - 8 - MARCA_L / 2, y + b->ba / 2, b->envio, fundo(d)); }
 
+  if (b->pil_a) {
+    // A pilula de reacoes, do lado de quem fala (a mesma conta do toque: pilula_x).
+    const int py = y + b->ba;
+    d.fillRect(x0, py, larg, b->pil_a, fundo(d));
+    const int px = bx + (b->minha ? b->bl - b->pil_l - 8 : 8);
+    const int ph = b->pil_a - PILULA_VAO;
+    d.fillRoundRect(px, py + PILULA_VAO, b->pil_l, ph, ph / 2, TEMA_SUPERFICIE_ALTA);
+    d.drawRoundRect(px, py + PILULA_VAO, b->pil_l, ph, ph / 2, TEMA_LINHA);
+    tab5_texto(d, TAM_PILULA);
+    d.setTextDatum(middle_left);
+    d.setTextColor(TEMA_TEXTO, TEMA_SUPERFICIE_ALTA);
+    d.drawString(b->reacoes, px + 12, py + PILULA_VAO + ph / 2);
+    d.setTextDatum(top_left);
+  }
+
   if (hora_a(c, b)) {
     struct tm t;
     tab5_hora_local(b->quando, &t);
     char hora[8];
     snprintf(hora, sizeof(hora), "%02d:%02d", t.tm_hour, t.tm_min);
-    const int hy = y + b->ba;
+    const int hy = y + b->ba + b->pil_a;
     d.fillRect(x0, hy, larg, HORA_A, fundo(d));
     tab5_texto(d, TAM_HORA);
     d.setTextColor(TEMA_TEXTO_3, fundo(d));
@@ -614,9 +763,93 @@ void conversa_fechar_teclado(conversa_t* c) { fechar_teclado(c); }
 void conversa_trocar(conversa_t* c)
 {
   fechar_teclado(c);
+  c->menu_aberto = false;
+  c->resp_id = 0;   // a resposta e daquela conversa
+  c->anc_ativa = false; c->novas_chave = 0; c->novas_ir = false; c->ponta_pedida = false;
+  c->descer_sig = 0;
   c->medir = true;
   lista_ao_inicio(&c->lista);
   pedir_completo(c);
+}
+
+// ---------------------------------------------------------------------------
+// A CONVERSA SEM LIMITE
+// ---------------------------------------------------------------------------
+void conversa_ancorar(conversa_t* c)
+{
+  c->anc_ativa = false;
+  int dy = 0;
+  const int i = lista_item_do_topo(&c->lista, &dy);
+  if (!c->chave || !c->bal || i < 0 || i >= c->n || !c->bal[i].chave) { return; }
+  c->anc_ativa = true;
+  c->anc_i = i; c->anc_dy = dy; c->anc_chave = c->bal[i].chave;
+}
+
+void conversa_ponta_liberar(conversa_t* c) { c->ponta_pedida = false; }
+
+void conversa_novas(conversa_t* c, uint32_t chave, int n)
+{
+  c->novas_chave = chave;
+  c->novas_n = n;
+  c->novas_ir = chave != 0;
+  c->medir = true;
+  sistema_pedir_redesenho();
+}
+
+void conversa_ao_fim(conversa_t* c)
+{
+  lista_ao_inicio(&c->lista);
+  sistema_pedir_redesenho();
+}
+
+bool conversa_no_fim(const conversa_t* c) { return c->lista.rol.atual <= 0; }
+
+// Depois de medir: poe a rolagem onde a ancora (a janela andou) ou a faixa de novas
+// mandam. So com a lista ja desenhada uma vez (a conta usa a altura da janela).
+static void posicionar(conversa_t* c)
+{
+  if (!c->bal || c->lista.janela_ant.altura <= 0 || !(c->anc_ativa || c->novas_ir)) { return; }
+  const uint32_t chave = c->anc_ativa ? c->anc_chave : c->novas_chave;
+  const int dy = c->anc_ativa ? c->anc_dy : 0;   // a faixa de novas vai ao topo da tela
+  for (int i = 0; i < c->n; ++i) {
+    if (c->bal[i].chave != chave) { continue; }
+    lista_fixar_item(&c->lista, i, dy);
+    break;
+  }
+  c->anc_ativa = false;
+  c->novas_ir = false;
+}
+
+// O BOTAO DESCER: circulo com a seta para baixo e, se ha mensagens chegadas desde que
+// saiu do fim, o contador numa pilula no canto de cima.
+static void desenhar_botao_descer(const conversa_t* c, lgfx::LovyanGFX& d)
+{
+  const int cx = c->descer_cx, cy = c->descer_cy;
+  d.fillCircle(cx, cy, DESCER_R, TEMA_SUPERFICIE_ALTA);
+  d.drawCircle(cx, cy, DESCER_R, TEMA_LINHA);
+  for (int k = -1; k <= 1; ++k) {   // a seta, com tres fios para ficar grossa
+    d.drawLine(cx - 13, cy - 6 + k, cx, cy + 7 + k, TEMA_TEXTO);
+    d.drawLine(cx + 13, cy - 6 + k, cx, cy + 7 + k, TEMA_TEXTO);
+  }
+  if (c->descer_n <= 0) { return; }
+  char n[8];
+  if (c->descer_n > 99) { snprintf(n, sizeof(n), "99+"); } else { snprintf(n, sizeof(n), "%d", c->descer_n); }
+  const auto estilo = d.getTextStyle();
+  tab5_texto(d, 2.4f);
+  const int l = ((int)d.textWidth(n) + 20 > 40) ? (int)d.textWidth(n) + 20 : 40;
+  const int bx = cx + DESCER_R - 10, by = cy - DESCER_R + 6;   // o centro da pilula
+  d.fillRoundRect(bx - l / 2, by - 20, l, 40, 20, TEMA_DESTAQUE);
+  d.setTextDatum(middle_center);
+  d.setTextColor(TEMA_SOBRE_DESTAQUE, TEMA_DESTAQUE);
+  d.drawString(n, bx, by);
+  d.setTextStyle(estilo);
+}
+
+static bool no_botao_descer(const conversa_t* c, int xs, int ys)
+{
+  if (c->descer_sig <= 0) { return false; }
+  const int dx = xs - c->descer_cx, dy = ys - c->descer_cy, r = DESCER_R + 10;   // um pouco de folga para o dedo
+  return dx * dx + dy * dy <= r * r;
 }
 
 // ---------------------------------------------------------------------------
@@ -666,9 +899,12 @@ static void apagar_antes(conversa_t* c)
 static void enviar_rascunho(conversa_t* c)
 {
   if (!c->rascunho[0] || !c->enviar) { return; }
-  if (c->enviar(c->rascunho, c->ctx)) {
+  // Com a faixa "Respondendo a" armada, o envio sai como resposta a ela.
+  const bool como_resposta = c->resp_id && c->enviar_resposta;
+  if (como_resposta ? c->enviar_resposta(c->rascunho, c->resp_id, c->ctx) : c->enviar(c->rascunho, c->ctx)) {
     c->rascunho[0] = 0;
     c->cursor = 0;
+    if (c->resp_id) { c->resp_id = 0; pedir_completo(c); }   // a faixa some e a lista cresce
     lista_ao_inicio(&c->lista);   // a mensagem nova aparece embaixo: vai ate ela
   }
   sistema_pedir_redesenho();
@@ -763,6 +999,140 @@ static void botao_enviar(lgfx::LovyanGFX& d, int x, int y, int l, int a, uint16_
   d.fillTriangle(px, cy, nx, cy, tx, cy + ty, tinta);
 }
 
+// Onde comeca a barra de escrita (tela): sobe junto com o teclado aberto.
+static int base_escrita(const conversa_t* c)
+{
+  return c->ret.y + c->ret.altura - ESCRITA_A - (tecvirt_aberto(&c->kb) ? tecvirt_altura(area_tec(c)) : 0);
+}
+
+// ---------------------------------------------------------------------------
+// MENU DE SEGURAR E FAIXA "RESPONDENDO A"
+// ---------------------------------------------------------------------------
+// Onde fica o painel do menu (tela): centrado na janela das mensagens. O
+// desenho e o toque usam a mesma conta. Sem escrever (sem no), so o Copiar.
+struct menu_geo_t { int x, y, l, a, cel; bool emo, resp; };
+
+static menu_geo_t menu_geo(const conversa_t* c)
+{
+  menu_geo_t g;
+  g.emo  = c->reagir && c->pode_escrever;
+  g.resp = c->enviar_resposta && c->pode_escrever;
+  g.l = c->ret.largura - 32;
+  if (g.l > 640) { g.l = 640; }
+  g.cel = (g.l - 2 * MENU_PAD) / MENU_N_EMOJI;
+  g.a = MENU_PAD + (g.emo ? MENU_EMO_A + MENU_PAD : 0) + MENU_BTN_A + MENU_PAD;
+  const int janela = base_escrita(c) - c->ret.y - (c->resp_id ? RESP_A : 0);
+  g.x = c->ret.x + (c->ret.largura - g.l) / 2;
+  g.y = c->ret.y + (janela - g.a) / 2;
+  return g;
+}
+
+// Os dois botoes da fileira de baixo (x, largura): Responder e Copiar, ou so Copiar.
+static void menu_botoes(const menu_geo_t& g, int* rx, int* rl, int* cx, int* cl)
+{
+  const int util = g.l - 2 * MENU_PAD;
+  if (g.resp) {
+    *rl = (util - MENU_PAD) / 2; *rx = g.x + MENU_PAD;
+    *cl = *rl;                   *cx = *rx + *rl + MENU_PAD;
+  } else {
+    *rl = 0; *rx = 0;
+    *cl = util; *cx = g.x + MENU_PAD;
+  }
+}
+
+static void desenhar_menu(const conversa_t* c, lgfx::LovyanGFX& d)
+{
+  const menu_geo_t g = menu_geo(c);
+  const auto estilo = d.getTextStyle();
+  d.fillRoundRect(g.x, g.y, g.l, g.a, TEMA_RAIO_G, TEMA_SUPERFICIE);
+  d.drawRoundRect(g.x, g.y, g.l, g.a, TEMA_RAIO_G, TEMA_LINHA);
+  int y = g.y + MENU_PAD;
+  if (g.emo) {
+    tab5_texto(d, 6.0f);   // linha de 48 px: o emoji sai no dobro do nativo
+    d.setTextDatum(middle_center);
+    d.setTextColor(TEMA_TEXTO, TEMA_SUPERFICIE);
+    for (int k = 0; k < MENU_N_EMOJI; ++k) {
+      d.drawString(MENU_EMOJI[k], g.x + MENU_PAD + k * g.cel + g.cel / 2, y + MENU_EMO_A / 2);
+    }
+    y += MENU_EMO_A + MENU_PAD;
+  }
+  int rx, rl, cx, cl;
+  menu_botoes(g, &rx, &rl, &cx, &cl);
+  tab5_texto(d, 3.2f);
+  d.setTextDatum(middle_center);
+  d.setTextColor(TEMA_TEXTO, TEMA_SUPERFICIE_ALTA);
+  if (g.resp) {
+    d.fillRoundRect(rx, y, rl, MENU_BTN_A, TEMA_RAIO_M, TEMA_SUPERFICIE_ALTA);
+    d.drawString(tr("Responder"), rx + rl / 2, y + MENU_BTN_A / 2);
+  }
+  d.fillRoundRect(cx, y, cl, MENU_BTN_A, TEMA_RAIO_M, TEMA_SUPERFICIE_ALTA);
+  d.drawString(tr("Copiar"), cx + cl / 2, y + MENU_BTN_A / 2);
+  d.setTextStyle(estilo);
+}
+
+static void fechar_menu(conversa_t* c)
+{
+  c->menu_aberto = false;
+  pedir_completo(c);   // apaga o painel
+}
+
+// O toque com o menu aberto: emoji reage, botoes agem, fora fecha. Qualquer
+// acao fecha; toque na folga do painel nao faz nada.
+static void menu_tocar(conversa_t* c, int xs, int ys)
+{
+  const menu_geo_t g = menu_geo(c);
+  if (!tab5_dentro(xs, ys, g.x, g.y, g.l, g.a)) { fechar_menu(c); return; }
+
+  const int y_emo = g.y + MENU_PAD;
+  const int y_btn = y_emo + (g.emo ? MENU_EMO_A + MENU_PAD : 0);
+  if (g.emo && ys >= y_emo && ys < y_emo + MENU_EMO_A) {
+    const int k = (xs - g.x - MENU_PAD) / g.cel;
+    if (xs >= g.x + MENU_PAD && k < MENU_N_EMOJI) {
+      c->reagir(c->menu_id, MENU_EMOJI[k], c->ctx);
+      fechar_menu(c);
+    }
+    return;
+  }
+  if (ys < y_btn || ys >= y_btn + MENU_BTN_A) { return; }
+
+  int rx, rl, cx, cl;
+  menu_botoes(g, &rx, &rl, &cx, &cl);
+  if (g.resp && xs >= rx && xs < rx + rl) {
+    c->resp_id = c->menu_id;
+    snprintf(c->resp_autor, sizeof(c->resp_autor), "%s", c->menu_autor);
+    snprintf(c->resp_trecho, sizeof(c->resp_trecho), "%s", c->menu_texto);
+    for (char* p = c->resp_trecho; *p; ++p) { if (*p == '\n') { *p = ' '; } }
+    fechar_menu(c);
+  } else if (xs >= cx && xs < cx + cl) {
+    transf_copiar(c->menu_texto);
+    sistema_recado(tr("Copiado"));
+    fechar_menu(c);
+  }
+}
+
+// A faixa "Respondendo a <nome>: <trecho>" com o X de cancelar na ponta direita.
+static void desenhar_faixa_resposta(const conversa_t* c, lgfx::LovyanGFX& d, int x, int y, int l)
+{
+  d.fillRect(x, y, l, RESP_A, TEMA_SUPERFICIE);
+  d.fillRect(x, y, CIT_BARRA, RESP_A, TEMA_DESTAQUE);
+  char t[CONVERSA_LINHA_BYTES];
+  char preparado[sizeof(c->resp_trecho)];
+  tab5_emoji_preparar(c->resp_trecho, preparado, sizeof(preparado));
+  snprintf(t, sizeof(t), "%s %s: %s", tr("Respondendo a"), c->resp_autor, preparado);
+  const auto estilo = d.getTextStyle();
+  tab5_texto(d, 2.6f);
+  tab5_cortar_com_reticencias(d, t, sizeof(t), l - 24 - RESP_A - 16);
+  d.setTextDatum(middle_left);
+  d.setTextColor(TEMA_TEXTO_2, TEMA_SUPERFICIE);
+  d.drawString(t, x + 24, y + RESP_A / 2);
+  d.setTextStyle(estilo);
+  const int cx = x + l - RESP_A / 2 - 8, cy = y + RESP_A / 2;   // o X
+  for (int k = -1; k <= 0; ++k) {
+    d.drawLine(cx - 9 + k, cy - 9, cx + 9 + k, cy + 9, TEMA_TEXTO_2);
+    d.drawLine(cx - 9 + k, cy + 9, cx + 9 + k, cy - 9, TEMA_TEXTO_2);
+  }
+}
+
 void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
                        bool completo, bool pode_escrever, const char* motivo)
 {
@@ -778,8 +1148,32 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
     if (medir(c, d, r.largura)) { lista_itens_mudaram(&c->lista, c->n); }
   }
 
-  const area_t janela = { r.x, r.y, r.largura, base - r.y };
-  lista_desenhar(&c->lista, d, janela, FUNDO, completo);
+  const int faixa = c->resp_id ? RESP_A : 0;   // "Respondendo a", logo acima da barra
+  const area_t janela = { r.x, r.y, r.largura, base - r.y - faixa };
+  posicionar(c);
+  // O botao descer: so com o app pedindo (descer) e a janela com altura para ele. Ele e
+  // pintado por cima da lista: no ar, a lista nao desloca pixels (sobreposto); e quando ele
+  // muda (aparece, some, contador) a lista se repinta inteira, o que o apaga.
+  const bool botao = c->descer && c->n > 0 && janela.altura > 4 * DESCER_R
+                  && (c->descer_sempre || c->lista.rol.atual > janela.altura);
+  const int  sig = botao ? 1 + (c->descer_n > 99 ? 99 : (c->descer_n < 0 ? 0 : c->descer_n)) : 0;
+  const bool botao_mudou = (sig != c->descer_sig);
+  c->descer_sig = sig;
+  c->descer_cx = janela.x + janela.largura - 12 - DESCER_VAO - DESCER_R;
+  c->descer_cy = janela.y + janela.altura - DESCER_VAO - DESCER_R;
+  c->lista.sobreposto = botao;
+  const bool pintou = lista_desenhar(&c->lista, d, janela, FUNDO, completo || botao_mudou);
+  if (botao && (pintou || botao_mudou || completo)) { desenhar_botao_descer(c, d); }
+
+  // Perto de uma ponta da janela: o app carrega mais (ou diz que nao ha).
+  if (c->perto_da_ponta && !c->ponta_pedida) {
+    int p = 0, u = 0;
+    if (lista_visiveis(&c->lista, &p, &u)) {
+      if (p < PONTA_ITENS && c->perto_da_ponta(-1, c->ctx)) { c->ponta_pedida = true; }
+      else if (u >= c->n - PONTA_ITENS && c->perto_da_ponta(1, c->ctx)) { c->ponta_pedida = true; }
+    }
+  }
+  if (faixa && completo) { desenhar_faixa_resposta(c, d, r.x, base - faixa, r.largura); }
   if (c->n == 0 && completo) {
     tab5_texto(d, 3.0f);
     d.setTextDatum(middle_center);
@@ -787,6 +1181,8 @@ void conversa_desenhar(conversa_t* c, lgfx::LovyanGFX& d, const area_t& r,
     d.drawString(tr("nenhuma mensagem ainda"), r.x + r.largura / 2, r.y + (base - r.y) / 2);
     d.setTextDatum(top_left);
   }
+
+  if (c->menu_aberto) { desenhar_menu(c, d); }   // por cima da lista, a cada passada
 
   // ---- barra de escrita: so repinta o que mudou ----------------------------
   const char* fonte = !pode_escrever ? (motivo ? motivo : "")
@@ -925,12 +1321,6 @@ static void para_tela(int x, int y, int* xs, int* ys)
   *ys = a.y + y;
 }
 
-// Onde comeca a barra de escrita (tela): sobe junto com o teclado aberto.
-static int base_escrita(const conversa_t* c)
-{
-  return c->ret.y + c->ret.altura - ESCRITA_A - (tecvirt_aberto(&c->kb) ? tecvirt_altura(area_tec(c)) : 0);
-}
-
 // COLAR: o texto da area de transferencia entra no cursor. A quebra de linha
 // fica (a conversa tem linhas); tabulacao e os outros controles viram espaco.
 static void colar(conversa_t* c)
@@ -950,7 +1340,7 @@ static void segurar(conversa_t* c, int x, int y)
 {
   int xs, ys;
   para_tela(x, y, &xs, &ys);
-  if (tecvirt_contem(&c->kb, xs, ys)) { return; }
+  if (tecvirt_contem(&c->kb, xs, ys) || no_botao_descer(c, xs, ys)) { return; }
   sistema_consumir_toque();
   if (ys >= base_escrita(c)) {
     if (c->pode_escrever) { colar(c); }
@@ -959,6 +1349,16 @@ static void segurar(conversa_t* c, int x, int y)
   static conversa_msg_t m;   // so a tarefa de interface
   const int i = lista_item_em(&c->lista, x, y, nullptr);
   if (i >= 0 && c->ler(i, &m, c->ctx) && m.texto[0]) {
+    if (c->reagir || c->enviar_resposta) {
+      // Abre o menu (a copia fica la, como botao). Guarda o que ele precisa: a
+      // lista pode andar enquanto ele esta aberto.
+      c->menu_aberto = true;
+      c->menu_id = m.id;
+      snprintf(c->menu_texto, sizeof(c->menu_texto), "%s", m.texto);
+      snprintf(c->menu_autor, sizeof(c->menu_autor), "%s", m.autor);
+      sistema_pedir_redesenho();
+      return;
+    }
     transf_copiar(m.texto);
     sistema_recado(tr("Copiado"));
   }
@@ -971,10 +1371,11 @@ void conversa_tocar_nivel(conversa_t* c, int x, int y, bool pressionado)
   int acoes[8];
   const int n = tecvirt_nivel(&c->kb, acoes, 8);
   for (int i = 0; i < n && tecvirt_aberto(&c->kb); ++i) { aplicar_tecla(c, acoes[i]); }
-  if (toque_longo(&c->lp, x, y, pressionado)) { segurar(c, x, y); }
+  if (!c->menu_aberto && toque_longo(&c->lp, x, y, pressionado)) { segurar(c, x, y); }
 
-  // Rolagem dos baloes (a janela da lista ja termina acima da barra e do teclado).
-  if (lista_arrastar(&c->lista, x, y, pressionado)) { sistema_pedir_redesenho(); }
+  // Rolagem dos baloes (a janela da lista ja termina acima da barra e do teclado);
+  // com o menu aberto a lista fica parada.
+  if (!c->menu_aberto && lista_arrastar(&c->lista, x, y, pressionado)) { sistema_pedir_redesenho(); }
 }
 
 // TOQUE NO TEXTO: leva o cursor para o caractere mais proximo do dedo, sem
@@ -1018,6 +1419,9 @@ void conversa_tocar(conversa_t* c, int x, int y)
   para_tela(x, y, &xs, &ys);
   const area_t& r = c->ret;
 
+  // Menu aberto: o toque e todo dele.
+  if (c->menu_aberto) { menu_tocar(c, xs, ys); return; }
+
   // Teclado aberto: a faixa dele e so dele. O clique aqui e so a rede para um
   // toque rapido demais para o nivel ter visto (senao daria letra dupla).
   if (tecvirt_contem(&c->kb, xs, ys)) {
@@ -1031,18 +1435,46 @@ void conversa_tocar(conversa_t* c, int x, int y)
   const int item = lista_item_tocado(&c->lista, x, y, &dy);
   if (item == LISTA_ARRASTE) { return; }
 
+  // O botao descer (por cima da lista): o app decide o que fazer; sem ele, vai ao fim.
+  if (no_botao_descer(c, xs, ys)) {
+    if (c->descer) { c->descer(c->ctx); } else { conversa_ao_fim(c); }
+    return;
+  }
+
   // "Reenviar" no rodape de uma mensagem minha que falhou (estilo RODAPE): a
   // faixa de baixo do balao, a mesma geometria do desenho (balao_x e a altura
   // do balao). O app decide e cuida do toque duplo.
   if (item >= 0 && item < c->n && c->bal && c->reenviar && rodape_dentro(c)) {
     const balao_t* b = &c->bal[item];
-    const int by = b->inicio_dia ? DIVISOR_A : 0;       // o balao dentro do item
+    const int by = (b->inicio_dia ? DIVISOR_A : 0) + (b->faixa ? FAIXA_A : 0);   // o balao dentro do item
     const int bx = r.x + balao_x(b, lista_largura_item(&c->lista));   // a largura que o item recebeu no desenho
     if (b->reenviar && xs >= bx && xs < bx + b->bl && dy >= by + b->ba - REENVIAR_TOQUE_A && dy < by + b->ba) {
       c->reenviar(b->id, c->ctx);
       conversa_mudou(c);   // o balao se repinta (o app pode ter tirado o "reenviar")
       return;
     }
+  }
+
+  // A pilula de reacoes (embaixo do balao): mostra quem reagiu. Mesma geometria do desenho.
+  if (item >= 0 && item < c->n && c->bal && c->bal[item].pil_a) {
+    const balao_t* b = &c->bal[item];
+    const int by = (b->inicio_dia ? DIVISOR_A : 0) + (b->faixa ? FAIXA_A : 0) + b->ba;
+    const int bx = r.x + balao_x(b, lista_largura_item(&c->lista));
+    const int px = bx + (b->minha ? b->bl - b->pil_l - 8 : 8);
+    if (dy >= by && dy < by + b->pil_a && xs >= px && xs < px + b->pil_l) {
+      static conversa_msg_t m;   // so a tarefa de interface
+      memset(&m, 0, sizeof(m));
+      if (c->ler(item, &m, c->ctx) && m.quem_reagiu[0]) { sistema_recado(m.quem_reagiu); }
+      return;
+    }
+  }
+
+  // O X da faixa "Respondendo a": cancela a resposta.
+  const int topo_barra = base_escrita(c);
+  if (c->resp_id && ys >= topo_barra - RESP_A && ys < topo_barra && xs >= r.x + r.largura - RESP_A - 16) {
+    c->resp_id = 0;
+    pedir_completo(c);
+    return;
   }
 
   // Barra de escrita: o botao da seta envia; o campo abre o teclado virtual (so sem o

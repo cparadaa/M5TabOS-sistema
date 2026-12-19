@@ -4,6 +4,1710 @@ msgstr ""
 "X-Language-Name: English\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "pt-BR"
+msgstr "en"
+
+msgid "Ajuda do Berry"
+msgstr "Berry help"
+
+msgid "Buscar função, módulo ou palavra"
+msgstr "Search function, module or word"
+
+msgid "Índice"
+msgstr "Contents"
+
+msgid "Apps em Berry no Tab5"
+msgstr "Berry apps on the Tab5"
+
+msgid "Um app em Berry é um arquivo .be na pasta apps/Berry do cartão. Você escreve o script, o sistema chama as suas funções (abrir, desenhar, tocar...) e você usa os módulos abaixo para desenhar, tocar música, falar com a rede e o resto do Tab5."
+msgstr "A Berry app is a .be file in the apps/Berry folder of the card. You write the script, the system calls your functions (abrir, desenhar, tocar...) and you use the modules below to draw, play music, talk to the network and the rest of the Tab5."
+
+msgid "1. Aprenda a linguagem"
+msgstr "1. Learn the language"
+
+msgid "2. Veja as funções que o sistema chama"
+msgstr "2. See the functions the system calls"
+
+msgid "3. Use os módulos"
+msgstr "3. Use the modules"
+
+msgid "4. Copie um exemplo pronto"
+msgstr "4. Copy a ready-made example"
+
+msgid "Carregando…"
+msgstr "Loading…"
+
+msgid "Nada encontrado."
+msgstr "Nothing found."
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Copiado"
+msgstr "Copied"
+
+msgid "Aprender"
+msgstr "Learn"
+
+msgid "Módulos"
+msgstr "Modules"
+
+msgid "Mais"
+msgstr "More"
+
+msgid "Não consegui ler a Ajuda do Tab5."
+msgstr "Could not read the Help from the Tab5."
+
+msgid "Editor"
+msgstr "Editor"
+
+msgid "Todas as funções do sistema, com exemplos"
+msgstr "All system functions, with examples"
+
+msgid "Ajuda"
+msgstr "Help"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "Compila sem rodar"
+msgstr "Compiles without running"
+
+msgid "Verificar"
+msgstr "Check"
+
+msgid "Mostra aqui a tela do app Berry que roda no Tab5"
+msgstr "Shows here the screen of the Berry app running on the Tab5"
+
+msgid "Tela ao vivo"
+msgstr "Live screen"
+
+msgid "Ctrl+Shift+Enter: salva, verifica e roda por trás no Tab5; só a Tela ao vivo mostra (o Tab5 segue como estava)"
+msgstr "Ctrl+Shift+Enter: saves, checks and runs in the background on the Tab5; only the Live screen shows it (the Tab5 stays as it was)"
+
+msgid "Rodar no navegador"
+msgstr "Run in browser"
+
+msgid "Ctrl+Enter: salva, verifica e abre no Tab5"
+msgstr "Ctrl+Enter: saves, checks and opens on the Tab5"
+
+msgid "Rodar no Tab5"
+msgstr "Run on Tab5"
+
+msgid "Scripts"
+msgstr "Scripts"
+
+msgid "Novo"
+msgstr "New"
+
+msgid "Ler a lista de novo"
+msgstr "Reload the list"
+
+msgid "Atualizar"
+msgstr "Refresh"
+
+msgid "Scripts abertos"
+msgstr "Open scripts"
+
+msgid "Escolha um script à esquerda, ou + Novo"
+msgstr "Pick a script on the left, or + New"
+
+msgid "Desconectado"
+msgstr "Disconnected"
+
+msgid "Parar o app que roda no navegador"
+msgstr "Stop the app running in the browser"
+
+msgid "Diminuir o zoom"
+msgstr "Zoom out"
+
+msgid "Zoom de 25% a 200% (Ctrl + roda do mouse também)"
+msgstr "Zoom from 25% to 200% (Ctrl + mouse wheel also works)"
+
+msgid "Aumentar o zoom"
+msgstr "Zoom in"
+
+msgid "Cabe na janela do navegador"
+msgstr "Fit in the browser window"
+
+msgid "Ajustar"
+msgstr "Fit"
+
+msgid "Fechar a tela ao vivo"
+msgstr "Close the live screen"
+
+msgid "Abra um app Berry no Tab5 (Rodar no Tab5) ou rode só no navegador (Rodar no navegador) para ver a tela aqui."
+msgstr "Open a Berry app on the Tab5 (Run on Tab5) or run it only in the browser (Run in browser) to see the screen here."
+
+msgid "Arraste para mudar o zoom, mantendo a proporção da tela do Tab5"
+msgstr "Drag to change the zoom, keeping the Tab5 screen proportions"
+
+msgid "(não salvo)"
+msgstr "(not saved)"
+
+msgid "Fechar a aba"
+msgstr "Close the tab"
+
+msgid "Fechar %s"
+msgstr "Close %s"
+
+msgid "o servidor do Tab5 foi desligado (%s)"
+msgstr "the Tab5 server was turned off (%s)"
+
+msgid "erro %s"
+msgstr "error %s"
+
+msgid "nenhum script ainda"
+msgstr "no scripts yet"
+
+msgid "Não salvou %s. Descartar as mudanças?"
+msgstr "%s was not saved. Discard the changes?"
+
+msgid "O script tem %1 bytes; o limite é %2 (o editor do Tab5 não abriria)."
+msgstr "The script has %1 bytes; the limit is %2 (the Tab5 editor would not open it)."
+
+msgid "salvo automaticamente"
+msgstr "saved automatically"
+
+msgid "salvo"
+msgstr "saved"
+
+msgid "linha %s:"
+msgstr "line %s:"
+
+msgid "verificado: sem erros de sintaxe"
+msgstr "checked: no syntax errors"
+
+msgid "a Tela ao vivo não conectou ao Tab5"
+msgstr "the Live screen did not connect to the Tab5"
+
+msgid "salvo e rodando só no navegador (o Tab5 não mostra nada)"
+msgstr "saved and running only in the browser (the Tab5 shows nothing)"
+
+msgid "salvo e aberto no Tab5"
+msgstr "saved and opened on the Tab5"
+
+msgid "salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)"
+msgstr "saved - the new app shows on the Tab5 home screen (tap it to run)"
+
+msgid "Nome do script (sem .be):"
+msgstr "Script name (without .be):"
+
+msgid "Use letras sem acento, números, espaço, _, -, ( ou )."
+msgstr "Use letters without accents, numbers, space, _, -, ( or )."
+
+msgid "%s já existe."
+msgstr "%s already exists."
+
+msgid "Só no navegador · clique na tela e digite"
+msgstr "Browser only · click the screen and type"
+
+msgid "Ao vivo no Tab5 · clique na tela e digite"
+msgstr "Live on the Tab5 · click the screen and type"
+
+msgid "app do navegador parado"
+msgstr "browser app stopped"
+
+msgid "quadros/s"
+msgstr "frames/s"
+
+msgid "Sem internet no PC: o editor com cores não carregou, a caixa de texto simples funciona igual."
+msgstr "No internet on the PC: the colored editor did not load, the plain text box works the same."
+
+msgid "Câmera"
+msgstr "Camera"
+
+msgid "ligando a câmera..."
+msgstr "turning on the camera..."
+
+msgid "Ligando"
+msgstr "Starting"
+
+msgid "480×640 ou 720×960"
+msgstr "480×640 or 720×960"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Pausar"
+msgstr "Pause"
+
+msgid "Baixa o quadro inteiro do sensor, 1200×1600"
+msgstr "Downloads the full sensor frame, 1200×1600"
+
+msgid "Foto"
+msgstr "Photo"
+
+msgid "ligando a câmera do Tab5..."
+msgstr "turning on the Tab5 camera..."
+
+msgid "a câmera não entregou o quadro"
+msgstr "the camera did not deliver the frame"
+
+msgid "erro"
+msgstr "error"
+
+msgid "Sem quadro"
+msgstr "No frame"
+
+msgid "Sem quadro do Tab5 (%s) - tentando de novo..."
+msgstr "No frame from the Tab5 (%s) - trying again..."
+
+msgid "Ao vivo"
+msgstr "Live"
+
+msgid "KB cada"
+msgstr "KB each"
+
+msgid "Pausado"
+msgstr "Paused"
+
+msgid "pausado - a câmera do Tab5 desliga em 5 s"
+msgstr "paused - the Tab5 camera turns off in 5 s"
+
+msgid "Continuar"
+msgstr "Resume"
+
+msgid "Alta"
+msgstr "High"
+
+msgid "Rede"
+msgstr "Network"
+
+msgid "Analisar"
+msgstr "Analyze"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Baixar"
+msgstr "Download"
+
+msgid "Verificar portas"
+msgstr "Check ports"
+
+msgid "Testar qualidade"
+msgstr "Test quality"
+
+msgid "Analise a rede primeiro para liberar Verificar portas e Testar qualidade."
+msgstr "Scan the network first to enable Scan ports and Test quality."
+
+msgid "Analise só redes suas ou com permissão."
+msgstr "Only analyze networks you own or have permission for."
+
+msgid "Resumo"
+msgstr "Summary"
+
+msgid "Redes em volta"
+msgstr "Nearby networks"
+
+msgid "Aparelhos"
+msgstr "Devices"
+
+msgid "Topologia"
+msgstr "Topology"
+
+msgid "Qualidade"
+msgstr "Quality"
+
+msgid "Histórico"
+msgstr "History"
+
+msgid "Filtrar por IP, nome, fabricante, MAC ou tipo"
+msgstr "Filter by IP, name, vendor, MAC or type"
+
+msgid "desconhecido"
+msgstr "unknown"
+
+msgid "roteador"
+msgstr "router"
+
+msgid "este Tab5"
+msgstr "this Tab5"
+
+msgid "equip. de rede"
+msgstr "network gear"
+
+msgid "celular"
+msgstr "phone"
+
+msgid "computador"
+msgstr "computer"
+
+msgid "impressora"
+msgstr "printer"
+
+msgid "câmera"
+msgstr "camera"
+
+msgid "casa inteligente"
+msgstr "smart home"
+
+msgid "videogame"
+msgstr "game console"
+
+msgid "caixa de som"
+msgstr "speaker"
+
+msgid "armazenamento"
+msgstr "storage"
+
+msgid "MAC privado"
+msgstr "private MAC"
+
+msgid "relógio do Tab5 sem acerto"
+msgstr "Tab5 clock not set"
+
+msgid "Toque em Analisar para começar."
+msgstr "Tap Scan to start."
+
+msgid "Rede /%1: só %2.0/24 foi varrido."
+msgstr "Network /%1: only %2.0/24 was scanned."
+
+msgid "Só o gateway apareceu: esta rede pode isolar os aparelhos (visitantes, empresa ou celular)."
+msgstr "Only the gateway showed up: this network may isolate devices (guests, company or phone)."
+
+msgid "Canal"
+msgstr "Channel"
+
+msgid "Sinal"
+msgstr "Signal"
+
+msgid "Segurança"
+msgstr "Security"
+
+msgid "Padrão"
+msgstr "Standard"
+
+msgid "País"
+msgstr "Country"
+
+msgid "IP do Tab5"
+msgstr "Tab5 IP"
+
+msgid "Máscara"
+msgstr "Mask"
+
+msgid "IP público"
+msgstr "public IP"
+
+msgid "(aproximado)"
+msgstr "(approximate)"
+
+msgid "MAC do Tab5"
+msgstr "Tab5 MAC"
+
+msgid "Analisado em"
+msgstr "Scanned at"
+
+msgid "levou %s s"
+msgstr "took %s s"
+
+msgid "Sem análise ainda."
+msgstr "No scan yet."
+
+msgid "Cada barra: quantas redes no canal e o sinal mais forte (dBm). Verde = canal desta rede. O Tab5 só vê 2,4 GHz."
+msgstr "Each bar: how many networks on the channel and the strongest signal (dBm). Green = this network channel. The Tab5 only sees 2.4 GHz."
+
+msgid "(oculta)"
+msgstr "(hidden)"
+
+msgid "Nome"
+msgstr "Name"
+
+msgid "Fabricante"
+msgstr "Vendor"
+
+msgid "Tipo"
+msgstr "Type"
+
+msgid "Portas"
+msgstr "Ports"
+
+msgid "nenhuma"
+msgstr "none"
+
+msgid "Detalhe"
+msgstr "Detail"
+
+msgid "Nome (fonte)"
+msgstr "Name (source)"
+
+msgid "Portas abertas"
+msgstr "Open ports"
+
+msgid "não verificadas"
+msgstr "not scanned"
+
+msgid "Serviços"
+msgstr "Services"
+
+msgid "IP anterior"
+msgstr "Previous IP"
+
+msgid "era %s"
+msgstr "was %s"
+
+msgid "novo"
+msgstr "new"
+
+msgid "telnet aberto (inseguro)"
+msgstr "telnet open (insecure)"
+
+msgid "Nenhum aparelho."
+msgstr "No devices."
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "(aprox.)"
+msgstr "(approx.)"
+
+msgid "IP público desconhecido"
+msgstr "Public IP unknown"
+
+msgid "Roteador"
+msgstr "Router"
+
+msgid "sem dados"
+msgstr "no data"
+
+msgid "sem resposta"
+msgstr "no reply"
+
+msgid "Mínimo"
+msgstr "Minimum"
+
+msgid "Máximo"
+msgstr "Maximum"
+
+msgid "Perda"
+msgstr "Loss"
+
+msgid "Ruim: o problema está no Wi-Fi (o roteador responde mal)."
+msgstr "Bad: the problem is in the Wi-Fi (the router responds poorly)."
+
+msgid "Ruim: o Wi-Fi está bom, mas a internet está ruim (veja o provedor)."
+msgstr "Bad: the Wi-Fi is good, but the internet is bad (check the provider)."
+
+msgid "Bom: Wi-Fi e internet respondem rápido."
+msgstr "Good: Wi-Fi and internet respond fast."
+
+msgid "Ok: funciona, mas poderia responder mais rápido."
+msgstr "Ok: it works, but could respond faster."
+
+msgid "Sem teste ainda. Analise a rede e toque em Testar qualidade."
+msgstr "No test yet. Scan the network and tap Test quality."
+
+msgid "Feito em %s"
+msgstr "Done at %s"
+
+msgid "Ping no gateway"
+msgstr "Ping to the gateway"
+
+msgid "Ping na internet (%s)"
+msgstr "Ping to the internet (%s)"
+
+msgid "falhou"
+msgstr "failed"
+
+msgid "Mediana"
+msgstr "Median"
+
+msgid "Maior"
+msgstr "Highest"
+
+msgid "Velocidade de download"
+msgstr "Download speed"
+
+msgid "%1 MB em %2 s"
+msgstr "%1 MB in %2 s"
+
+msgid "falhou:"
+msgstr "failed:"
+
+msgid "não medida"
+msgstr "not measured"
+
+msgid "É o máximo que o Tab5 recebe (Wi-Fi 2,4 GHz pelo C6); não é a velocidade do seu plano."
+msgstr "This is the most the Tab5 can receive (2.4 GHz Wi-Fi through the C6); it is not your plan speed."
+
+msgid "Caminho até a internet"
+msgstr "Path to the internet"
+
+msgid "(não chegou ao fim)"
+msgstr "(did not finish)"
+
+msgid "Salto"
+msgstr "Hop"
+
+msgid "Tempo"
+msgstr "Time"
+
+msgid "Nenhum."
+msgstr "None."
+
+msgid "Não havia análise anterior desta rede para comparar."
+msgstr "There was no previous scan of this network to compare."
+
+msgid "Novos"
+msgstr "New"
+
+msgid "Sumiram"
+msgstr "Gone"
+
+msgid "Mudaram de IP"
+msgstr "Changed IP"
+
+msgid "Redes guardadas no cartão"
+msgstr "Networks saved on the card"
+
+msgid "O índice ainda não foi lido (acontece ao salvar uma análise)."
+msgstr "The index has not been read yet (it happens when a scan is saved)."
+
+msgid "Nenhuma."
+msgstr "None."
+
+msgid "Quando"
+msgstr "When"
+
+msgid "Sumidos"
+msgstr "Gone"
+
+msgid "sem hora"
+msgstr "no time"
+
+msgid "Apagar"
+msgstr "Delete"
+
+msgid "Apagar a análise guardada de %s?"
+msgstr "Delete the saved scan of %s?"
+
+msgid "Não apagou:"
+msgstr "Not deleted:"
+
+msgid "o cartão está em uso?"
+msgstr "is the card in use?"
+
+msgid "sem resposta do Tab5"
+msgstr "no response from the Tab5"
+
+msgid "resumo"
+msgstr "summary"
+
+msgid "redes em volta"
+msgstr "nearby networks"
+
+msgid "aparelhos"
+msgstr "devices"
+
+msgid "nomes"
+msgstr "names"
+
+msgid "serviços"
+msgstr "services"
+
+msgid "salvando"
+msgstr "saving"
+
+msgid "portas"
+msgstr "ports"
+
+msgid "caminho até a internet"
+msgstr "path to the internet"
+
+msgid "velocidade"
+msgstr "speed"
+
+msgid "Analisando"
+msgstr "Analyzing"
+
+msgid "Verificando portas"
+msgstr "Checking ports"
+
+msgid "Testando a qualidade"
+msgstr "Testing quality"
+
+msgid "Sem resposta do Tab5 (o rádio pode estar procurando redes). Tentando de novo..."
+msgstr "No response from the Tab5 (the radio may be searching for networks). Trying again..."
+
+msgid "%s aparelho(s)"
+msgstr "%s device(s)"
+
+msgid "Portas verificadas:"
+msgstr "Ports scanned:"
+
+msgid "Qualidade testada:"
+msgstr "Quality tested:"
+
+msgid "Análise pronta:"
+msgstr "Scan ready:"
+
+msgid "Análise cancelada."
+msgstr "Scan canceled."
+
+msgid "Erro:"
+msgstr "Error:"
+
+msgid "Nenhuma análise ainda neste boot."
+msgstr "No scan yet in this boot."
+
+msgid "Não começou:"
+msgstr "Did not start:"
+
+msgid "Verificar portas abre conexões em 24 portas de cada aparelho (cerca de 1 min)."
+msgstr "Scan ports opens connections to 24 ports on each device (about 1 min)."
+
+msgid "Em rede de empresa isso pode disparar alarme de segurança. Só faça em rede sua ou com permissão."
+msgstr "On a company network this may trigger a security alarm. Only do it on your own network or with permission."
+
+msgid "Testar qualidade baixa até cerca de 20 MB da internet (uns 30 s). Continuar?"
+msgstr "Test quality downloads up to about 20 MB from the internet (about 30 s). Continue?"
+
+msgid "conectando..."
+msgstr "connecting..."
+
+msgid "Nova conversa"
+msgstr "New chat"
+
+msgid "Conversas"
+msgstr "Conversations"
+
+msgid "Nós"
+msgstr "Nodes"
+
+msgid "Rádio"
+msgstr "Radio"
+
+msgid "Voltar às conversas"
+msgstr "Back to chats"
+
+msgid "Escolha uma conversa"
+msgstr "Pick a chat"
+
+msgid "Escolha uma conversa à esquerda ou toque em Nova conversa."
+msgstr "Pick a chat on the left or tap New chat."
+
+msgid "Ir para o fim da conversa"
+msgstr "Go to the end of the conversation"
+
+msgid "Mensagem (Enter envia, Shift+Enter quebra a linha)"
+msgstr "Message (Enter sends, Shift+Enter breaks the line)"
+
+msgid "Enviar"
+msgstr "Send"
+
+msgid "Procurar por nome, id ou placa"
+msgstr "Search by name, id or board"
+
+msgid "Ordenar por"
+msgstr "Sort by"
+
+msgid "Recentes"
+msgstr "Recent"
+
+msgid "Saltos"
+msgstr "Hops"
+
+msgid "Distância"
+msgstr "Distance"
+
+msgid "Acertar hora do nó"
+msgstr "Set node time"
+
+msgid "Reiniciar nó"
+msgstr "Restart node"
+
+msgid "Gravar"
+msgstr "Save"
+
+msgid "Responder"
+msgstr "Reply"
+
+msgid "Procurar nó pelo nome"
+msgstr "Search node by name"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "agora"
+msgstr "now"
+
+msgid "há %s min"
+msgstr "%s min ago"
+
+msgid "há %s h"
+msgstr "%s h ago"
+
+msgid "há %s d"
+msgstr "%s d ago"
+
+msgid "na tomada"
+msgstr "plugged in"
+
+msgid "internet"
+msgstr "internet"
+
+msgid "direto"
+msgstr "direct"
+
+msgid "%s salto"
+msgstr "%s hop"
+
+msgid "%s saltos"
+msgstr "%s hops"
+
+msgid "enviando"
+msgstr "sending"
+
+msgid "entregue"
+msgstr "delivered"
+
+msgid "na malha"
+msgstr "on the mesh"
+
+msgid "sem eco ainda"
+msgstr "no echo yet"
+
+msgid "Nenhuma conversa ainda. Toque em Nova conversa para começar."
+msgstr "No chats yet. Tap New chat to start."
+
+msgid "canal %1 · %2 mensagens aqui"
+msgstr "channel %1 · %2 messages here"
+
+msgid "%1 de %2 nós online"
+msgstr "%1 of %2 nodes online"
+
+msgid "nó %s"
+msgstr "node %s"
+
+msgid "visto %s"
+msgstr "seen %s"
+
+msgid "ficha do nó"
+msgstr "node card"
+
+msgid "%s reagiu a uma mensagem"
+msgstr "%s reacted to a message"
+
+msgid "ver a ficha do nó"
+msgstr "see the node card"
+
+msgid "mensagem anterior"
+msgstr "previous message"
+
+msgid "Reagir ou responder"
+msgstr "React or reply"
+
+msgid "via internet"
+msgstr "via internet"
+
+msgid "Nenhuma mensagem ainda. Escreva a primeira."
+msgstr "No messages yet. Write the first one."
+
+msgid "1 mensagem nova"
+msgstr "1 new message"
+
+msgid "%s mensagens novas"
+msgstr "%s new messages"
+
+msgid "Respondendo a %1: %2"
+msgstr "Replying to %1: %2"
+
+msgid "A mensagem passa de %s bytes (o limite do Meshtastic)."
+msgstr "The message is over %s bytes (the Meshtastic limit)."
+
+msgid "Cliente mudo"
+msgstr "Client mute"
+
+msgid "Roteador e cliente"
+msgstr "Router and client"
+
+msgid "Repetidor"
+msgstr "Repeater"
+
+msgid "Rastreador"
+msgstr "Tracker"
+
+msgid "Sensor"
+msgstr "Sensor"
+
+msgid "TAK"
+msgstr "TAK"
+
+msgid "Cliente escondido"
+msgstr "Client hidden"
+
+msgid "Achados e perdidos"
+msgstr "Lost and found"
+
+msgid "TAK rastreador"
+msgstr "TAK tracker"
+
+msgid "Roteador tardio"
+msgstr "Router late"
+
+msgid "Cliente base"
+msgstr "Client base"
+
+msgid "Todos"
+msgstr "All"
+
+msgid "Favoritos"
+msgstr "Favorites"
+
+msgid "Ouvidos agora"
+msgstr "Heard now"
+
+msgid "Via rádio"
+msgstr "Via radio"
+
+msgid "Via MQTT"
+msgstr "Via MQTT"
+
+msgid "%1 conhecidos · %2 ouvidos recentemente"
+msgstr "%1 known · %2 heard recently"
+
+msgid "Nenhum nó encontrado. Mude o filtro ou aguarde a malha ouvir outros nós."
+msgstr "No node found. Change the filter or wait for the mesh to hear other nodes."
+
+msgid "tomada"
+msgstr "wall power"
+
+msgid "nunca"
+msgstr "never"
+
+msgid "Mensagens diretas cifradas"
+msgstr "Encrypted direct messages"
+
+msgid "Mensagem"
+msgstr "Message"
+
+msgid "Número"
+msgstr "Number"
+
+msgid "Placa"
+msgstr "Board"
+
+msgid "Como chega"
+msgstr "How it arrives"
+
+msgid "Papel"
+msgstr "Role"
+
+msgid "sim"
+msgstr "yes"
+
+msgid "Bateria"
+msgstr "Battery"
+
+msgid "Visto"
+msgstr "Seen"
+
+msgid "Posição"
+msgstr "Position"
+
+msgid "Mensagem direta"
+msgstr "Direct message"
+
+msgid "Tirar dos favoritos"
+msgstr "Remove from favorites"
+
+msgid "Favorito"
+msgstr "Favorite"
+
+msgid "Ver no mapa"
+msgstr "See on the map"
+
+msgid "desligado"
+msgstr "off"
+
+msgid "ligado"
+msgstr "on"
+
+msgid "Nó"
+msgstr "Node"
+
+msgid "nome longo"
+msgstr "long name"
+
+msgid "nome curto"
+msgstr "short name"
+
+msgid "papel na malha"
+msgstr "role in the mesh"
+
+msgid "cliente"
+msgstr "client"
+
+msgid "cliente mudo (não repete)"
+msgstr "client mute (does not relay)"
+
+msgid "cliente oculto"
+msgstr "client hidden"
+
+msgid "rastreador"
+msgstr "tracker"
+
+msgid "sensor"
+msgstr "sensor"
+
+msgid "roteador tardio"
+msgstr "router late"
+
+msgid "apresentar o nó a cada"
+msgstr "introduce the node every"
+
+msgid "padrão (3 h)"
+msgstr "default (3 h)"
+
+msgid "repetir mensagens"
+msgstr "rebroadcast messages"
+
+msgid "Todos sem decifrar"
+msgstr "All, skip decoding"
+
+msgid "Só da rede local"
+msgstr "Local network only"
+
+msgid "Só nós conhecidos"
+msgstr "Known nodes only"
+
+msgid "Nenhum (só cliente)"
+msgstr "None (client only)"
+
+msgid "Só o essencial"
+msgstr "Core port numbers only"
+
+msgid "bipe do nó"
+msgstr "node buzzer"
+
+msgid "Tudo"
+msgstr "All"
+
+msgid "Desligada"
+msgstr "Off"
+
+msgid "Só notificações"
+msgstr "Notifications only"
+
+msgid "Só do sistema"
+msgstr "System only"
+
+msgid "Só mensagem direta"
+msgstr "Direct messages only"
+
+msgid "LED piscando"
+msgstr "blinking LED"
+
+msgid "fuso da telinha do nó"
+msgstr "node screen time zone"
+
+msgid "compartilhar a localização"
+msgstr "share the location"
+
+msgid "não compartilhar"
+msgstr "do not share"
+
+msgid "exata"
+msgstr "exact"
+
+msgid "aproximada (~90 m)"
+msgstr "approximate (~90 m)"
+
+msgid "aproximada (~360 m)"
+msgstr "approximate (~360 m)"
+
+msgid "aproximada (~1,5 km)"
+msgstr "approximate (~1.5 km)"
+
+msgid "só a cidade (~6 km)"
+msgstr "city only (~6 km)"
+
+msgid "enviar a posição a cada"
+msgstr "send the position every"
+
+msgid "padrão (15 min)"
+msgstr "default (15 min)"
+
+msgid "enviar também ao se mover"
+msgstr "also send when moving"
+
+msgid "manda a posição também quando o nó se move"
+msgstr "also sends the position when the node moves"
+
+msgid "distância mínima (inteligente)"
+msgstr "minimum distance (smart)"
+
+msgid "padrão"
+msgstr "default"
+
+msgid "intervalo mínimo (inteligente)"
+msgstr "minimum interval (smart)"
+
+msgid "GPS do próprio nó"
+msgstr "the node's own GPS"
+
+msgid "o nó usa o GPS dele"
+msgstr "the node uses its own GPS"
+
+msgid "LoRa"
+msgstr "LoRa"
+
+msgid "saltos (hop limit)"
+msgstr "hops (hop limit)"
+
+msgid "potência de transmissão"
+msgstr "transmit power"
+
+msgid "máximo da região"
+msgstr "region maximum"
+
+msgid "minhas mensagens no MQTT"
+msgstr "my messages on MQTT"
+
+msgid "autoriza o MQTT a levar as mensagens deste nó"
+msgstr "allows MQTT to carry this node's messages"
+
+msgid "ignorar mensagens vindas do MQTT"
+msgstr "ignore messages coming from MQTT"
+
+msgid "descarta o que chega ao nó vindo de um servidor MQTT"
+msgstr "drops what reaches the node from an MQTT server"
+
+msgid "Bluetooth do nó"
+msgstr "node Bluetooth"
+
+msgid "pareamento do rádio do nó"
+msgstr "node's radio pairing"
+
+msgid "Tela do nó"
+msgstr "Node screen"
+
+msgid "tela do nó apaga em"
+msgstr "node screen turns off after"
+
+msgid "padrão (10 min)"
+msgstr "default (10 min)"
+
+msgid "girar a tela 180°"
+msgstr "flip the screen 180°"
+
+msgid "relógio de 12 horas"
+msgstr "12-hour clock"
+
+msgid "unidades"
+msgstr "units"
+
+msgid "Métrico"
+msgstr "Metric"
+
+msgid "Imperial"
+msgstr "Imperial"
+
+msgid "MQTT do nó"
+msgstr "node MQTT"
+
+msgid "o nó fala com o servidor MQTT"
+msgstr "the node talks to the MQTT server"
+
+msgid "mandar ao MQTT o que recebe"
+msgstr "send what it receives to MQTT"
+
+msgid "o que o nó recebe pelo rádio sobe ao MQTT"
+msgstr "what the node receives over the radio goes up to MQTT"
+
+msgid "internet do Tab5 (proxy)"
+msgstr "Tab5 internet (proxy)"
+
+msgid "o Tab5 empresta a internet ao nó"
+msgstr "the Tab5 lends its internet to the node"
+
+msgid "Telemetria"
+msgstr "Telemetry"
+
+msgid "telemetria a cada"
+msgstr "telemetry every"
+
+msgid "padrão (30 min)"
+msgstr "default (30 min)"
+
+msgid "Vizinhos"
+msgstr "Neighbors"
+
+msgid "informar vizinhos"
+msgstr "report neighbors"
+
+msgid "informar a cada"
+msgstr "report every"
+
+msgid "enviar pelo rádio (não só MQTT)"
+msgstr "send over radio (not only MQTT)"
+
+msgid "não definida"
+msgstr "not set"
+
+msgid "a placa não tem GPS"
+msgstr "the board has no GPS"
+
+msgid "igual ao Tab5"
+msgstr "same as the Tab5"
+
+msgid "valor %s"
+msgstr "value %s"
+
+msgid "em"
+msgstr "on"
+
+msgid "Wi-Fi do nó"
+msgstr "Node Wi-Fi"
+
+msgid "Desligar"
+msgstr "Turn off"
+
+msgid "Ligar"
+msgstr "Turn on"
+
+msgid "rede Wi-Fi do nó (até 32 letras)"
+msgstr "node Wi-Fi network (up to 32 letters)"
+
+msgid "senha (8 a 63 letras)"
+msgstr "password (8 to 63 characters)"
+
+msgid "rede aberta"
+msgstr "open network"
+
+msgid "sem senha"
+msgstr "no password"
+
+msgid "Trocar a rede liga o Wi-Fi do nó e ele reinicia. A senha do nó nunca é lida de volta: informe nome e senha juntos."
+msgstr "Changing the network turns the node's Wi-Fi on and it restarts. The node's password is never read back: enter name and password together."
+
+msgid "Gravar a rede"
+msgstr "Save the network"
+
+msgid "Posição fixa do nó"
+msgstr "Node fixed position"
+
+msgid "posição fixa do nó"
+msgstr "node fixed position"
+
+msgid "fixa"
+msgstr "fixed"
+
+msgid "pode fixar no GPS do Tab5"
+msgstr "can be fixed to the Tab5 GPS"
+
+msgid "GPS do Tab5 sem sinal"
+msgstr "Tab5 GPS without signal"
+
+msgid "Fixar com o GPS do Tab5"
+msgstr "Fix with the Tab5 GPS"
+
+msgid "Tirar posição fixa"
+msgstr "Remove fixed position"
+
+msgid "Canal 0 (principal)"
+msgstr "Channel 0 (primary)"
+
+msgid "sem nome"
+msgstr "unnamed"
+
+msgid "Canais"
+msgstr "Channels"
+
+msgid "A edição de canais chega numa próxima etapa."
+msgstr "Channel editing arrives in a later step."
+
+msgid "Sem o nó, ou a configuração ainda chegando."
+msgstr "No node, or the configuration is still arriving."
+
+msgid "Firmware"
+msgstr "Firmware"
+
+msgid "Região / modem"
+msgstr "Region / modem"
+
+msgid "outra"
+msgstr "other"
+
+msgid "outro"
+msgstr "other"
+
+msgid "personalizado"
+msgstr "custom"
+
+msgid "Gravado. O nó está reiniciando…"
+msgstr "Saved. The node is restarting…"
+
+msgid "não deu para gravar"
+msgstr "could not save"
+
+msgid "O nó vai gravar e reiniciar. Continuar?"
+msgstr "The node will save and restart. Continue?"
+
+msgid "Wi-Fi: informe a rede E a senha (8 a 63 letras)"
+msgstr "Wi-Fi: enter the network AND the password (8 to 63 characters)"
+
+msgid "posição do GPS enviada ao nó"
+msgstr "GPS position sent to the node"
+
+msgid "não deu para remover"
+msgstr "could not remove"
+
+msgid "posição fixa removida"
+msgstr "fixed position removed"
+
+msgid "o Tab5 ainda não sabe a hora"
+msgstr "the Tab5 does not know the time yet"
+
+msgid "Hora do nó acertada."
+msgstr "Node time set."
+
+msgid "O nó vai reiniciar. Continuar?"
+msgstr "The node will restart. Continue?"
+
+msgid "não deu para reiniciar"
+msgstr "could not restart"
+
+msgid "canal %1 · TX %2"
+msgstr "channel %1 · TX %2"
+
+msgid "online"
+msgstr "online"
+
+msgid "ruins"
+msgstr "bad"
+
+msgid "nó no ar"
+msgstr "node on the air"
+
+msgid "sem o nó (cabo, USB, Bluetooth ou internet)"
+msgstr "without the node (cable, USB, Bluetooth or internet)"
+
+msgid "canal %s"
+msgstr "channel %s"
+
+msgid "Nós (mensagem direta)"
+msgstr "Nodes (direct message)"
+
+msgid "nada encontrado"
+msgstr "nothing found"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Nova aba"
+msgstr "New tab"
+
+msgid "Arranjo das abas"
+msgstr "Tab layout"
+
+msgid "Console %s"
+msgstr "Console %s"
+
+msgid "Console"
+msgstr "Console"
+
+msgid "comando"
+msgstr "command"
+
+msgid "Parar"
+msgstr "Stop"
+
+msgid "Limpar"
+msgstr "Clear"
+
+msgid "Os 3 consoles estão em uso. Feche outro Terminal."
+msgstr "All 3 consoles are in use. Close another Terminal."
+
+msgid "Tentar de novo"
+msgstr "Try again"
+
+msgid "lista os comandos"
+msgstr "lists the commands"
+
+msgid "abre outra máquina na aba SSH"
+msgstr "opens another machine in the SSH tab"
+
+msgid "histórico"
+msgstr "history"
+
+msgid "para"
+msgstr "stop"
+
+msgid "limpa"
+msgstr "clears"
+
+msgid "console anterior liberado; novo console %s"
+msgstr "previous console released; new console %s"
+
+msgid "não foi"
+msgstr "did not work"
+
+msgid "Limpa a tela"
+msgstr "Clears the screen"
+
+msgid "Encerrar SSH"
+msgstr "End SSH"
+
+msgid "sessão SSH compartilhada com as outras janelas"
+msgstr "SSH session shared with the other windows"
+
+msgid "Nenhuma sessão SSH aberta."
+msgstr "No SSH session open."
+
+msgid "Conectar"
+msgstr "Connect"
+
+msgid "Servidor novo"
+msgstr "New server"
+
+msgid "É a primeira conexão com"
+msgstr "This is the first connection to"
+
+msgid "Confira se a impressão digital é a do servidor"
+msgstr "Check that the fingerprint is the server one"
+
+msgid "nele:"
+msgstr "on it:"
+
+msgid "Recusar"
+msgstr "Reject"
+
+msgid "Aceitar e guardar"
+msgstr "Accept and save"
+
+msgid "Senha"
+msgstr "Password"
+
+msgid "senha"
+msgstr "password"
+
+msgid "Entrar"
+msgstr "Sign in"
+
+msgid "fim"
+msgstr "ended"
+
+msgid "sem conexão com o Tab5 - tentando de novo..."
+msgstr "no connection to the Tab5 - trying again..."
+
+msgid "conectando a %s..."
+msgstr "connecting to %s..."
+
+msgid "%s: servidor novo, confira"
+msgstr "%s: new server, check it"
+
+msgid "%s: senha"
+msgstr "%s: password"
+
+msgid "sem sessão SSH · a mesma sessão da tela do aparelho"
+msgstr "no SSH session · the same session as the device screen"
+
+msgid "Digite usuario@servidor, sem espaços."
+msgstr "Type user@server, without spaces."
+
+msgid "Encerrar a sessão SSH (no Tab5 também)?"
+msgstr "End the SSH session (on the Tab5 too)?"
+
+msgid "já aberta"
+msgstr "already open"
+
+msgid "Abas"
+msgstr "Tabs"
+
+msgid "Lado a lado"
+msgstr "Side by side"
+
+msgid "Grade"
+msgstr "Grid"
+
+msgid "Janelas soltas"
+msgstr "Floating windows"
+
+msgid "Nova janela"
+msgstr "New window"
+
+msgid "Minimizar"
+msgstr "Minimize"
+
+msgid "Maximizar"
+msgstr "Maximize"
+
+msgid "Arraste para mudar o tamanho mantendo a proporção (com Shift, livre)"
+msgstr "Drag to resize keeping the proportion (with Shift, free)"
+
+msgid "Arranjo das janelas"
+msgstr "Window layout"
+
+msgid "Apps ativos"
+msgstr "Active apps"
+
+msgid "Os comandos do Tab5 e o SSH, com o teclado do PC."
+msgstr "The Tab5 commands and SSH, with the PC keyboard."
+
+msgid "Os scripts Berry do cartão: editar, verificar e rodar no Tab5."
+msgstr "The Berry scripts on the card: edit, check and run on the Tab5."
+
+msgid "A câmera do Tab5 ao vivo, e a foto em resolução cheia para baixar."
+msgstr "The live Tab5 camera, and the full resolution photo to download."
+
+msgid "Conversas, nós e mapa da rede Meshtastic."
+msgstr "Chats, nodes and map of the Meshtastic network."
+
+msgid "Análise da rede local: aparelhos, portas e topologia."
+msgstr "Local network scan: devices, ports and topology."
+
+msgid "Rádios online tocando no Tab5, com os controles no navegador."
+msgstr "Online radios playing on the Tab5, with the controls in the browser."
+
+msgid "Um por vez"
+msgstr "One at a time"
+
+msgid "Ativar de novo"
+msgstr "Activate again"
+
+msgid "Este app foi fechado no Tab5"
+msgstr "This app was closed on the Tab5"
+
+msgid "O Tab5 fecha o app depois de %s minutos sem uso."
+msgstr "The Tab5 closes the app after %s minutes without use."
+
+msgid "Reabrindo…"
+msgstr "Reopening…"
+
+msgid "Pedindo ao Tab5 para abrir %s."
+msgstr "Asking the Tab5 to open %s."
+
+msgid "Não reabriu"
+msgstr "Did not reopen"
+
+msgid "o Tab5 não abriu"
+msgstr "the Tab5 did not open"
+
+msgid "Sem resposta do Tab5."
+msgstr "No response from the Tab5."
+
+msgid "sem resposta do Tab5."
+msgstr "no response from the Tab5."
+
+msgid "Início"
+msgstr "Home"
+
+msgid "fechado no Tab5"
+msgstr "closed on the Tab5"
+
+msgid "%s janelas"
+msgstr "%s windows"
+
+msgid "Fechar todas"
+msgstr "Close all"
+
+msgid "Nenhum app desta variante tem página no PC."
+msgstr "No app in this variant has a page on the PC."
+
+msgid "Fechado no Tab5"
+msgstr "Closed on the Tab5"
+
+msgid "Ativo"
+msgstr "Active"
+
+msgid "Abrir"
+msgstr "Open"
+
+msgid "Abre mais uma janela deste app"
+msgstr "Opens one more window of this app"
+
+msgid "Fecha todas as janelas deste app aqui"
+msgstr "Closes all windows of this app here"
+
+msgid "Desativar"
+msgstr "Deactivate"
+
+msgid "Aberto no Tab5"
+msgstr "Open on the Tab5"
+
+msgid "Ativando…"
+msgstr "Activating…"
+
+msgid "Ativar"
+msgstr "Activate"
+
+msgid "%s livres"
+msgstr "%s free"
+
+msgid "de %s"
+msgstr "from %s"
+
+msgid "carregando"
+msgstr "charging"
+
+msgid "gastando"
+msgstr "using"
+
+msgid "Memória interna"
+msgstr "Internal memory"
+
+msgid "Ligado há"
+msgstr "On for"
+
+msgid "CPU a %s MHz"
+msgstr "CPU at %s MHz"
+
+msgid "lendo o Tab5..."
+msgstr "reading the Tab5..."
+
+msgid "Na rede %s. Ative um app para abrir e trocar entre eles pela doca."
+msgstr "On the network %s. Activate an app to open it and switch between them on the dock."
+
+msgid "Apps"
+msgstr "Apps"
+
+msgid "Visão geral"
+msgstr "Overview"
+
+msgid "Cada app fecha sozinho depois de %s minutos sem uso; um app que ficou atrás reabre quando você volta a ele."
+msgstr "Each app closes by itself after %s minutes without use; an app left behind reopens when you return to it."
+
+msgid "Fecha todos os apps no PC e desliga o servidor do Tab5"
+msgstr "Closes all apps on the PC and turns off the Tab5 server"
+
+msgid "Desligar acesso pelo PC"
+msgstr "Turn off PC access"
+
+msgid "Desligar o acesso pelo PC? Todos os apps fecham aqui; para voltar, ligue de novo no Tab5."
+msgstr "Turn off PC access? All apps close here; to come back, turn it on again on the Tab5."
+
+msgid "Desligado"
+msgstr "Off"
+
+msgid "O Tab5 fechou o acesso pelo PC. Para voltar: Ajustes"
+msgstr "The Tab5 closed PC access. To come back: Settings"
+
+msgid "Acesso pelo PC"
+msgstr "PC access"
+
+msgid "no aparelho, ou"
+msgstr "on the device, or"
+
+msgid "no Terminal."
+msgstr "in the Terminal."
+
+msgid "Sem resposta do Tab5 - o acesso pelo PC pode ter sido desligado no aparelho, ou ele saiu da rede."
+msgstr "No response from the Tab5 - PC access may have been turned off on the device, or it left the network."
+
+msgid "No Tab5"
+msgstr "On the Tab5"
+
+msgid "Para no Tab5 e continua tocando neste navegador"
+msgstr "Stops on the Tab5 and keeps playing in this browser"
+
+msgid "Ouvir aqui"
+msgstr "Listen here"
+
+msgid "Parada"
+msgstr "Stopped"
+
+msgid "Anterior"
+msgstr "Previous"
+
+msgid "Pausar ou voltar"
+msgstr "Pause or resume"
+
+msgid "Próxima"
+msgstr "Next"
+
+msgid "Favorita"
+msgstr "Favorite"
+
+msgid "Volume deste navegador"
+msgstr "Volume of this browser"
+
+msgid "Favoritas"
+msgstr "Favorites"
+
+msgid "Buscar"
+msgstr "Search"
+
+msgid "Nome da rádio"
+msgstr "Station name"
+
+msgid "Buscas e cliques vão ao Radio Browser (radio-browser.info)."
+msgstr "Searches and clicks go to Radio Browser (radio-browser.info)."
+
+msgid "Conectando..."
+msgstr "Connecting..."
+
+msgid "Enchendo o buffer..."
+msgstr "Filling the buffer..."
+
+msgid "Tocando"
+msgstr "Playing"
+
+msgid "Pausada"
+msgstr "Paused"
+
+msgid "Reconectando..."
+msgstr "Reconnecting..."
+
+msgid "Erro"
+msgstr "Error"
+
+msgid "Mais tocadas"
+msgstr "Most played"
+
+msgid "Sertanejo"
+msgstr "Sertanejo"
+
+msgid "Notícias"
+msgstr "News"
+
+msgid "Clássica"
+msgstr "Classical"
+
+msgid "(sem nome)"
+msgstr "(no name)"
+
+msgid "Tocar"
+msgstr "Play"
+
+msgid "Ouvir neste navegador"
+msgstr "Listen in this browser"
+
+msgid "Tirar das favoritas"
+msgstr "Remove from favorites"
+
+msgid "Neste navegador"
+msgstr "In this browser"
+
+msgid "Tocar no Tab5"
+msgstr "Play on the Tab5"
+
+msgid "Para aqui e continua tocando no Tab5"
+msgstr "Stops here and keeps playing on the Tab5"
+
+msgid "Este navegador não conseguiu tocar esta rádio."
+msgstr "This browser could not play this radio."
+
+msgid "Pausada neste navegador"
+msgstr "Paused in this browser"
+
+msgid "Tocando neste navegador"
+msgstr "Playing in this browser"
+
+msgid "A rádio não respondeu ou o formato não é aceito."
+msgstr "The radio did not respond or the format is not supported."
+
+msgid "Nenhuma favorita ainda. Abra a aba Buscar, procure uma rádio e toque na estrela."
+msgstr "No favorites yet. Open the Search tab, find a radio and tap the star."
+
+msgid "Buscando..."
+msgstr "Searching..."
+
+msgid "Nenhuma rádio encontrada."
+msgstr "No radio found."
+
 msgid "  (nenhum app instalado oferece comandos)\n"
 msgstr "  (no installed app offers commands)\n"
 
@@ -179,7 +1883,7 @@ msgid "bateria, corrente, clock e os ultimos 30 min"
 msgstr "battery, current, clock and the last 30 min"
 
 msgid "energia\ttensao, corrente, % e historico por minuto\nenergia quem\tmodo, quem segura o sono, os recursos em uso e as travas de PM\nenergia medidas [zerar]\tsono leve, corrente e toque->luz medidos (zerar abre janela nova)\nenergia caixa\ta caixa-preta: ultimo passo de cada ponto (diagnostico do reinicio por watchdog)\nenergia travas [seg]\tquem impede o light sleep (espera seg antes)\nenergia repouso <mhz>\tforca o repouso agora nesse clock\nenergia teto <mhz>\tlimita o CPU com a tela acesa (o maximo desfaz)\nenergia sono [on|off]\tsono leve do P4 em repouso (contrato de economia)\nenergia tortura [n]\t2 tarefas alternando o pedido SEM_SONO (confere as contas)\nenergia ensaio comecar [min] [fases]\tmede na bateria quanto cada servico gasta em repouso (fases 1 = so a base)\nenergia ensaio [parar]\to resultado do ensaio (ou para e devolve os ajustes)"
-msgstr ""
+msgstr "energia\tvoltage, current, % and per-minute history\nenergia quem\tmode, who holds sleep, resources in use and PM locks\nenergia medidas [zerar]\tmeasured light sleep, current and touch->light (zerar opens a new window)\nenergia caixa\tthe black box: last step of each point (diagnosis of the watchdog reset)\nenergia travas [seg]\twho prevents light sleep (waits seg seconds first)\nenergia repouso <mhz>\tforces idle now at this clock\nenergia teto <mhz>\tcaps the CPU with the screen on (the maximum undoes it)\nenergia sono [on|off]\tP4 light sleep when idle (power-saving contract)\nenergia tortura [n]\t2 tasks alternating the SEM_SONO request (checks the counts)\nenergia ensaio comecar [min] [fases]\tmeasures on battery how much each service uses when idle (phases 1 = base only)\nenergia ensaio [parar]\tthe trial result (or stops and restores the settings)"
 
 msgid "o tocador do sistema: o que toca, a pasta, tocar e pausar"
 msgstr "the system player: what is playing, the folder, play and pause"
@@ -260,7 +1964,7 @@ msgid "log <etiqueta>\tmostra o nivel atual\nlog <etiqueta> <nivel>\tnada erro a
 msgstr "log <tag>\tshows the current level\nlog <tag> <level>\tnada erro aviso info debug verboso (or 0-5)\nlog * <level>\tall modules at once"
 
 msgid "O sistema silencia alguns modulos barulhentos no boot (eh_sdio, sdmmc_io; e, so\nabaixo de aviso, eh_auto_init, eh_wifi_itwt, eh_mcu_transport, eh_host_port_sdio, eh_wifi).\nIsto devolve o log cru deles sem regravar. Ex.: log eh_sdio debug.\nReiniciar volta tudo ao normal."
-msgstr ""
+msgstr "The system silences some noisy modules at boot (eh_sdio, sdmmc_io; and, only\nbelow warning, eh_auto_init, eh_wifi_itwt, eh_mcu_transport, eh_host_port_sdio, eh_wifi).\nThis brings back their raw log without reflashing. E.g.: log eh_sdio debug.\nRebooting restores everything."
 
 msgid "log eh_sdio debug\tver o log cru do enlace com o C6\nlog mesh\tem que nivel esta o log do Mesh\nlog * aviso\tso avisos e erros, de todos os modulos"
 msgstr "log eh_sdio debug\tsee the raw log of the C6 link\nlog mesh\tthe level of the Mesh log\nlog * aviso\tonly warnings and errors, from all modules"
@@ -302,7 +2006,7 @@ msgid "a porta USB-A: o que esta plugado, a velocidade, o pendrive"
 msgstr "the USB-A port: what is plugged in, the speed, the flash drive"
 
 msgid "usb\to aparelho, a velocidade negociada e o pendrive em /usb\nusb ler <arquivo>\tle o arquivo inteiro do pendrive e mede KB/s\nusb espaco\ttamanho e espaco livre (pode demorar)\nusb ejetar\tdesmonta para tirar com seguranca (depois de gravar nele)\nusb medidas [zerar]\tcada etapa do 5V ao /usb montado (por que nao reconheceu)\nusb ligar|desligar\to ajuste: os 5V do conector e a pilha USB"
-msgstr ""
+msgstr "usb\tthe device, the negotiated speed and the flash drive at /usb\nusb ler <file>\treads the whole file from the flash drive and measures KB/s\nusb espaco\tsize and free space (may take a while)\nusb ejetar\tunmounts so it can be removed safely (after writing to it)\nusb medidas [zerar]\teach step from 5V to /usb mounted (why it was not recognized)\nusb ligar|desligar\tthe setting: the connector 5V and the USB stack"
 
 msgid "Pendrive FAT32 ou exFAT monta sozinho em /usb (NTFS e os do Mac nao).\nA Musica toca dele: 'musica lista /usb', 'musica tocar 0 /usb'."
 msgstr "FAT32 or exFAT flash drives mount by themselves at /usb (NTFS and Mac ones do not).\nMusic plays from it: 'music list /usb', 'music play 0 /usb'."
@@ -434,7 +2138,7 @@ msgid "espaco livre e o conteudo de cada pasta de app"
 msgstr "free space and the content of each app folder"
 
 msgid "cartao\tespaco, gravador do sistema e ate 10 arquivos por pasta\ncartao medidas [zerar]\tespera/posse do controlador SDMMC, montagens, kHz e erros\ncartao ocioso [segundos]\tquanto o cartao fica montado sem uso (5-240 s, padrao 30)"
-msgstr ""
+msgstr "cartao\tspace, system writer and up to 10 files per folder\ncartao medidas [zerar]\tSDMMC controller wait/ownership, mounts, kHz and errors\ncartao ocioso [segundos]\thow long the card stays mounted unused (5-240 s, default 30)"
 
 msgid "O panorama do SD. Para uma pasta especifica, use 'lista'."
 msgstr "The SD overview. For a specific folder, use 'list'."
@@ -509,7 +2213,7 @@ msgid "wifi\testado: rede, IP, sinal\nwifi redes\tprocura as redes em volta, sem
 msgstr "wifi\tstatus: network, IP, signal\nwifi networks\tsearches the networks around, without dropping the current one\nwifi save <ssid> [password]\tsaves the network (no password = open)\nwifi connect <ssid>\tswitches to an already saved network\nwifi forget <ssid>\tremoves the network from wifi.txt\nwifi ligar | desligar\tturns Wi-Fi on or off (as in Settings)"
 
 msgid "Use \"aspas\" se o nome ou a senha tiver espaco. A senha e gravada cifrada.\nGravar so com 'wifi gravar' (palavra desconhecida e recusada). 'wifi redes' e a mesma procura\nde Ajustes > Wi-Fi e exige o WiFi ligado ao menos uma vez neste boot."
-msgstr ""
+msgstr "Use \"quotes\" if the name or password has a space. The password is stored encrypted.\nSave only with 'wifi gravar' (an unknown word is refused). 'wifi redes' is the same scan\nas Settings > Wi-Fi and needs Wi-Fi turned on at least once this boot."
 
 msgid "wifi\testou conectado? em que rede?\nwifi redes\tquais redes estao em volta\nwifi gravar \"Casa 2G\" minhasenha\tguarda uma rede com espaco no nome\nwifi conectar \"Casa 2G\"\ttroca para ela agora"
 msgstr "wifi\tam I connected? to which network?\nwifi networks\twhich networks are around\nwifi save \"Home 2G\" mypassword\tsaves a network with a space in the name\nwifi connect \"Home 2G\"\tswitches to it now"
@@ -530,10 +2234,10 @@ msgid "ESP-NOW: estado, canal e envio de teste"
 msgstr "ESP-NOW: status, channel and test send"
 
 msgid "espnow\tfirmware do C6, canal real, MAC e contadores\nespnow canal <0-13>\t0 = segue o roteador; 1-13 = fixo\nespnow enviar <texto>\tdifunde uma mensagem\nespnow para <MAC> <texto>\tmanda DIRETO para um aparelho\nespnow todos [<MAC>] <texto>\tmanda em todos os canais (1-13)\nespnow visita <canal> [ms] [texto]\tvisita um canal e volta (sem texto, so escuta)\nespnow ronda\tescuta os canais 1-13 sem soltar o Wi-Fi\nespnow msgs [n]\tas ultimas n mensagens, com os bytes em hexa"
-msgstr ""
+msgstr "espnow\tC6 firmware, real channel, MAC and counters\nespnow canal <0-13>\t0 = follows the router; 1-13 = fixed\nespnow enviar <text>\tbroadcasts a message\nespnow para <MAC> <text>\tsends DIRECTLY to a device\nespnow todos [<MAC>] <text>\tsends on all channels (1-13)\nespnow visita <channel> [ms] [text]\tvisits a channel and returns (without text, listen only)\nespnow ronda\tlistens to channels 1-13 without dropping Wi-Fi\nespnow msgs [n]\tthe last n messages, with the bytes in hex"
 
 msgid "Dois aparelhos so se ouvem no mesmo canal. O canal mostrado e lido do C6\nagora, nao o que o servico acha. Exige o firmware proprio do C6.\n'espnow todos' so solta o roteador se nao der para visitar (C6 v4, conectado,\nsem canal fixo): ai o Wi-Fi cai durante a varredura e volta sozinho."
-msgstr ""
+msgstr "Two devices only hear each other on the same channel. The channel shown is read from the C6\nnow, not what the service believes. Requires the C6's own firmware.\n'espnow todos' only drops the router if visiting is not possible (C6 v4, connected,\nno fixed channel): then Wi-Fi drops during the sweep and comes back by itself."
 
 msgid "espnow canal 1\tfixa no canal 1 (o mesmo do outro aparelho)\nespnow enviar ola Cardputer\tmensagem de teste\nespnow para AA:BB:CC:DD:EE:01 ola\tmensagem direta\nespnow todos ola\tdifunde em todos os canais\nespnow msgs 5\tas ultimas 5 recebidas/enviadas"
 msgstr "espnow channel 1\tlocks to channel 1 (the same as the other device)\nespnow send hello Cardputer\ttest message\nespnow to AA:BB:CC:DD:EE:01 hello\tdirect message\nespnow all hello\tbroadcasts on all channels\nespnow msgs 5\tthe last 5 received/sent"
@@ -541,8 +2245,8 @@ msgstr "espnow channel 1\tlocks to channel 1 (the same as the other device)\nesp
 msgid "coprocessador C6: firmware, MAC e gravacao pelo enlace"
 msgstr "C6 coprocessor: firmware, MAC and flashing over the link"
 
-msgid "c6\tversao do firmware e MACs\nc6 gravar\tcomo gravar firmware novo no C6 pelo enlace (sem abrir)\nc6 gravar sim\tgrava apps/Sistema/tab5_c6.bin no C6\nc6 dormir\tdesmonta o enlace e deixa o C6 dormir associado (prova; Bluetooth desligado)\nc6 acordar\ttraz o enlace de volta pela linha CMD\nc6 teste falhar\tteste: dorme e religa com o C6 preso em reset (connect falha, nova tentativa, deinit sem INIT); depois solta\nc6 sono\to estado e os contadores dos dois lados\nc6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\nc6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\nc6 travas\tas travas de PM do C6 (quem impede o light sleep dele)\nc6 laco <N>\tteste: dorme e acorda N vezes com esperas sorteadas"
-msgstr ""
+msgid "c6\tversao do firmware e MACs\nc6 gravar\tcomo gravar firmware novo no C6 pelo enlace (sem abrir)\nc6 gravar sim\tgrava apps/Sistema/tab5_c6.bin no C6\nc6 dormir\tdesmonta o enlace e deixa o C6 dormir associado (prova; Bluetooth desligado)\nc6 acordar\ttraz o enlace de volta pela linha CMD\nc6 teste falhar\tteste: dorme e religa com o C6 preso em reset (connect falha, nova tentativa, deinit sem INIT); depois solta\nc6 sono\to estado e os contadores dos dois lados\nc6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\nc6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\nc6 rastreio\tonde o bring-up do C6 parou (passo, trava do SDIO, eventos); com o enlace de pe\nc6 travas\tas travas de PM do C6 (quem impede o light sleep dele)\nc6 laco <N>\tteste: dorme e acorda N vezes com esperas sorteadas"
+msgstr "c6\tfirmware version and MACs\nc6 gravar\thow to flash new firmware to the C6 over the link (without opening it)\nc6 gravar sim\tflashes apps/Sistema/tab5_c6.bin to the C6\nc6 dormir\ttears down the link and lets the C6 sleep associated (test; Bluetooth off)\nc6 acordar\tbrings the link back via the CMD line\nc6 teste falhar\ttest: sleeps and wakes with the C6 held in reset (connect fails, new attempt, deinit without INIT); then releases it\nc6 sono\tthe state and the counters on both sides\nc6 sono auto ligar|desligar\tthe C6 sleeps by itself with the screen off (saved)\nc6 janela <intervalo> <janela>\thow long ESP-NOW keeps the C6 radio awake (ms)\nc6 rastreio\twhere the C6 bring-up stopped (step, SDIO lock, events); needs the link up\nc6 travas\tthe C6 PM locks (who prevents its light sleep)\nc6 laco <N>\ttest: sleeps and wakes N times with random waits"
 
 msgid "Exige o WiFi ligado. A gravacao confere a imagem antes, e o C6 volta\nsozinho para a anterior se a nova nao for confirmada."
 msgstr "Needs Wi-Fi on. Flashing checks the image first, and the C6 goes back\nto the previous one by itself if the new one is not confirmed."
@@ -710,7 +2414,7 @@ msgid "Meshtastic: enlace, nos, mensagens e envio"
 msgstr "Meshtastic: link, nodes, messages and sending"
 
 msgid "mesh\tficha completa: enlace, saude, nos e mensagens\nmesh nos\tlista curta: numero e nome de cada no\nmesh msgs [N]\tultimas N mensagens de todas as conversas\nmesh envios\ta tabela de envios: na fila, enviando, entregue, falhou\nmesh enviar <texto>\tdifunde no canal principal (LongFast)\nmesh enviar canal <N> <texto>\tdifunde no canal N (0 a 7)\nmesh enviar para <no> <texto>\tmensagem direta (numero hex ou nome curto)\nmesh casa [lat lon]\tmostra ou grava a posicao de referencia\nmesh pausar\tpara de falar com o radio (o 5V continua)\nmesh retomar\tvolta a falar com ele"
-msgstr ""
+msgstr "mesh\tfull sheet: link, health, nodes and messages\nmesh nos\tshort list: number and name of each node\nmesh msgs [N]\tlast N messages from all conversations\nmesh envios\tthe send table: queued, sending, delivered, failed\nmesh enviar <text>\tbroadcasts on the main channel (LongFast)\nmesh enviar canal <N> <text>\tbroadcasts on channel N (0 to 7)\nmesh enviar para <node> <text>\tdirect message (hex number or short name)\nmesh casa [lat lon]\tshows or saves the reference position\nmesh pausar\tstops talking to the radio (5V stays on)\nmesh retomar\tresumes talking to it"
 
 msgid "Atalhos: 'nos' e 'enviar ...' funcionam sem o 'mesh' na frente. 'msgs'\nmostra o tamanho em bytes de cada texto, para separar mensagem cortada na\ncaptura de cortada no desenho. 'pausar' isola se um problema vem do\nsoftware ou da posicao do modulo. Mensagem direta para no que veio pela\ninternet (via MQTT) e recusada: por la so vai mensagem de canal."
 msgstr "Shortcuts: 'nodes' and 'send ...' work without 'mesh' in front. 'msgs'\nshows the size in bytes of each text, to tell a message cut at\ncapture from one cut when drawn. 'pause' isolates whether a problem comes from\nthe software or from the module's position. A direct message to a node that came\nfrom the internet (via MQTT) is refused: only channel messages go that way."
@@ -730,14 +2434,23 @@ msgstr "'grove' only reports: probing with Mesh up would scramble the UART. 'swi
 msgid "grove cru 9600\tum GPS esta falando no cabo?\ngrove trocar\tdepois de plugar outro modulo"
 msgstr "grove raw 9600\tis a GPS talking on the cable?\ngrove switch\tafter plugging in another module"
 
+msgid "mapa dos GPIOs: quem do sistema usa cada um e o que o app liga nos livres"
+msgstr "GPIO map: which part of the system uses each one and what the app runs on the free ones"
+
+msgid "pinos\tos 55 pinos (G0-G54), o dono de cada um e o uso atual"
+msgstr "pinos\tthe 55 pins (G0-G54), the owner of each and its current use"
+
+msgid "Os livres sao os do modulo Berry 'pinos'. O mapa mora em hal/tab5_pinos.cpp:\num driver novo que pegar um pino entra la e o pino sai da lista do usuario."
+msgstr "The free ones are those of the Berry 'pinos' module. The map lives in hal/tab5_pinos.cpp:\na new driver that takes a pin goes there and the pin leaves the user list."
+
 msgid "procura dispositivos I2C num par de pinos"
 msgstr "looks for I2C devices on a pair of pins"
 
 msgid "i2c <sda> <scl>\tvarre os enderecos (ex.: i2c 49 50)\ni2c medidas [zerar]\tI2C interno: trilhos por tarefa, divergencias, tempo do M5.update\ni2c trilhos\tregistradores dos dois expansores e os bits da saida\ni2c tortura [N]\tduas tarefas mexem nos trilhos ao mesmo tempo (sem nada no USB-A)"
-msgstr ""
+msgstr "i2c <sda> <scl>\tscans the addresses (e.g.: i2c 49 50)\ni2c medidas [zerar]\tinternal I2C: rails per task, mismatches, M5.update time\ni2c trilhos\tregisters of the two expanders and the output bits\ni2c tortura [N]\ttwo tasks toggle the rails at the same time (nothing on USB-A)"
 
 msgid "Para identificar hardware novo. Teste o par nos dois sentidos (49 50 e\n50 49). So roda na tela inicial: o barramento externo e o mesmo do GPS e\ndo teclado. 'medidas', 'trilhos' e 'tortura' sao do barramento INTERNO\n(ADR-003) e so medem; a tortura alterna o 5V do USB-A: tire o que estiver nele."
-msgstr ""
+msgstr "To identify new hardware. Try the pair both ways (49 50 and\n50 49). Only runs on the home screen: the external bus is the same as the GPS and\nkeyboard. 'medidas', 'trilhos' and 'tortura' are for the INTERNAL bus\n(ADR-003) and only measure; the stress test toggles the USB-A 5V: unplug anything on it."
 
 msgid "i2c 49 50\tprocura no conector lateral\ni2c 50 49\to mesmo par, invertido"
 msgstr "i2c 49 50\tsearches the side connector\ni2c 50 49\tthe same pair, reversed"
@@ -791,73 +2504,73 @@ msgid "simulacao iniciar\tdepois abra apps de verdade e compare"
 msgstr "simulation start\tthen open real apps and compare"
 
 msgid "M5tabOS %s - %s\n\n"
-msgstr ""
+msgstr "M5tabOS %s - %s\n\n"
 
 msgid "terminal"
-msgstr ""
+msgstr "terminal"
 
 msgid "THE USUAL COMMANDS (as in Linux)"
-msgstr ""
+msgstr "THE USUAL COMMANDS (as in Linux)"
 
 msgid "OS COMANDOS DE SEMPRE (como no Linux)"
-msgstr ""
+msgstr "THE USUAL COMMANDS (as in Linux)"
 
 msgid "MORE"
-msgstr ""
+msgstr "MORE"
 
 msgid "MAIS"
-msgstr ""
+msgstr "MORE"
 
 msgid "help system"
-msgstr ""
+msgstr "help system"
 
 msgid "help sistema"
-msgstr ""
+msgstr "help sistema"
 
 msgid "M5tabOS commands: display, card, network, Mesh, power..."
-msgstr ""
+msgstr "M5tabOS commands: display, card, network, Mesh, power..."
 
 msgid "os comandos do M5tabOS: tela, cartao, rede, Mesh, energia..."
-msgstr ""
+msgstr "M5tabOS commands: display, card, network, Mesh, power..."
 
 msgid "app commands"
-msgstr ""
+msgstr "app commands"
 
 msgid "os comandos dos apps"
-msgstr ""
+msgstr "app commands"
 
 msgid "help <command>"
-msgstr ""
+msgstr "help <command>"
 
 msgid "help <comando>"
-msgstr ""
+msgstr "help <command>"
 
 msgid "what it is for, with examples"
-msgstr ""
+msgstr "what it is for, with examples"
 
 msgid "para que serve, com exemplos"
-msgstr ""
+msgstr "what it is for, with examples"
 
 msgid "help all"
-msgstr ""
+msgstr "help all"
 
 msgid "help tudo"
-msgstr ""
+msgstr "help tudo"
 
 msgid "everything, explained"
-msgstr ""
+msgstr "everything, explained"
 
 msgid "tudo, explicado"
-msgstr ""
+msgstr "everything, explained"
 
 msgid "Case does not matter."
-msgstr ""
+msgstr "Case does not matter."
 
 msgid "Maiusculas tanto faz."
-msgstr ""
+msgstr "Case does not matter."
 
 msgid "M5tabOS %s - %s\n"
-msgstr ""
+msgstr "M5tabOS %s - %s\n"
 
 msgid "ocupado no console %s\n"
 msgstr "busy in console %s\n"
@@ -866,7 +2579,7 @@ msgid "\nconsole pronto - digite help\nm5tab> "
 msgstr "\nconsole ready - type help\nm5tab>"
 
 msgid "m5tab> "
-msgstr ""
+msgstr "m5tab> "
 
 msgid "%lu h %02lu min"
 msgstr "%lu h %02lu min"
@@ -973,9 +2686,6 @@ msgstr "Eject"
 msgid "Lixeira"
 msgstr "Trash"
 
-msgid "de %s"
-msgstr "from %s"
-
 msgid "origem desconhecida"
 msgstr "unknown origin"
 
@@ -1009,9 +2719,6 @@ msgstr "Restore"
 msgid "Excluir de vez"
 msgstr "Delete for good"
 
-msgid "Cancelar"
-msgstr "Cancel"
-
 msgid "Mandar %d item(s) para a lixeira?"
 msgstr "Send %d item(s) to the trash?"
 
@@ -1030,17 +2737,11 @@ msgstr "Permanently delete %d item(s) from the trash (%s)?"
 msgid "Total: %s. Apaga de vez, sem recuperação."
 msgstr "Total: %s. Deletes for good, no recovery."
 
-msgid "Apagar"
-msgstr "Delete"
-
 msgid "Excluir"
 msgstr "Delete"
 
 msgid "Esvaziar"
 msgstr "Empty"
-
-msgid "Copiar"
-msgstr "Copy"
 
 msgid "Recortar"
 msgstr "Cut"
@@ -1100,16 +2801,10 @@ msgid "Instalar"
 msgstr "Install"
 
 msgid "Data"
-msgstr ""
+msgstr "Date"
 
 msgid "Tamanho"
-msgstr ""
-
-msgid "Nome"
-msgstr ""
-
-msgid "Todos"
-msgstr "All"
+msgstr "Size"
 
 msgid "+ Pasta"
 msgstr "+ Folder"
@@ -1198,6 +2893,141 @@ msgstr "copy"
 msgid "Caminho longo demais."
 msgstr "Path too long."
 
+msgid "SEM FIX"
+msgstr "NO FIX"
+
+msgid "FIX FRACO"
+msgstr "WEAK FIX"
+
+msgid "L"
+msgstr "E"
+
+msgid "O"
+msgstr "W"
+
+msgid "PARAR GRAVAÇÃO"
+msgstr "STOP REC"
+
+msgid "GRAVAR"
+msgstr "RECORD"
+
+msgid "sem memória para o gráfico"
+msgstr "out of memory for the chart"
+
+msgid "GPS indisponivel"
+msgstr "GPS unavailable"
+
+msgid "O Grove está sem energia.               "
+msgstr "The Grove has no power.                 "
+
+msgid "Ligue em Ajustes > Grove 5V para o      "
+msgstr "Turn on in Settings > Grove 5V so the   "
+
+msgid "sistema achar o GPS.                    "
+msgstr "system can find the GPS.                "
+
+msgid "O Grove está com o serviço Meshtastic. "
+msgstr "Grove is used by the Meshtastic service."
+
+msgid "Cabe um dispositivo de cada vez.       "
+msgstr "Only one device fits at a time.        "
+
+msgid "O histórico continua funcionando.      "
+msgstr "History keeps working.                 "
+
+msgid "Nenhum GPS reconhecido no Grove.        "
+msgstr "No GPS recognized on the Grove.         "
+
+msgid "Verifique o cabo, ou troque o modulo    "
+msgstr "Check the cable, or swap the module     "
+
+msgid "para usar o mapa ao vivo.               "
+msgstr "to use the live map.                    "
+
+msgid "HISTÓRICO"
+msgstr "HISTORY"
+
+msgid "nenhum satélite ouvido ainda"
+msgstr "no satellite heard yet"
+
+msgid "GPS sem dados"
+msgstr "GPS no data"
+
+msgid "céu aberto acelera muito"
+msgstr "open sky speeds it up a lot"
+
+msgid "ouvindo %d satélite%s, %d com sinal"
+msgstr "hearing %d satellite%s, %d with signal"
+
+msgid "aguardando a posição no céu (início a frio)"
+msgstr "waiting for the sky position (cold start)"
+
+msgid "+%d sem posição"
+msgstr "+%d no position"
+
+msgid "sem posição (sem fix)"
+msgstr "no position (no fix)"
+
+msgid "HDOP %.1f - %u sats"
+msgstr "HDOP %.1f - %u sats"
+
+msgid "%lu linhas"
+msgstr "%lu lines"
+
+msgid "sem cartão"
+msgstr "no SD card"
+
+msgid "toque GRAVAR"
+msgstr "tap RECORD"
+
+msgid "FIX"
+msgstr "FIX"
+
+msgid "CÉU"
+msgstr "SKY"
+
+msgid "no mapa/ouvidos"
+msgstr "on map/heard"
+
+msgid "ALTITUDE"
+msgstr "ALTITUDE"
+
+msgid "GRAVAÇÃO"
+msgstr "RECORDING"
+
+msgid "SIM"
+msgstr "YES"
+
+msgid "NÃO"
+msgstr "NO"
+
+msgid "ESCOLHA O DIA"
+msgstr "PICK THE DAY"
+
+msgid "nenhum dia gravado ainda"
+msgstr "no day recorded yet"
+
+msgid "%d dia(s) - toque para ver os rastros"
+msgstr "%d day(s) - tap to see the tracks"
+
+msgid "MAPA"
+msgstr "MAP"
+
+msgid "%s: nenhuma posição          "
+msgstr "%s: no position              "
+
+msgid "%s %s-%s | %lu linhas, %lu pixels        "
+msgstr "%s %s-%s | %lu lines, %lu pixels         "
+
+msgid "SNR médio %d dB   elevação máx %d°"
+msgstr "mean SNR %d dB   max elev %d°"
+
+msgid "DIAS"
+msgstr "DAYS"
+
+msgid "TODOS"
+msgstr "ALL"
+
 msgid "Azimutal"
 msgstr "Azimuthal"
 
@@ -1221,6 +3051,66 @@ msgstr "FAILED"
 
 msgid "Camera"
 msgstr "Camera"
+
+msgid "PAUSA"
+msgstr "PAUSED"
+
+msgid "a tela toda e o controle - nao ha botao"
+msgstr "the whole screen is the control - no button"
+
+msgid "toque na faixa do lado para onde quer ir"
+msgstr "tap the strip on the side you want to go"
+
+msgid "RECORDE"
+msgstr "BEST"
+
+msgid "SALVOS"
+msgstr "SAVED"
+
+msgid "BARRADOS"
+msgstr "BLOCKED"
+
+msgid "COMBO"
+msgstr "COMBO"
+
+msgid "GIROS"
+msgstr "TURNS"
+
+msgid "ZONAS"
+msgstr "ZONES"
+
+msgid "DESENHO"
+msgstr "DRAWING"
+
+msgid "IGUAIS"
+msgstr "EQUAL"
+
+msgid "POLEGAR"
+msgstr "THUMB"
+
+msgid "MECANICAS"
+msgstr "MECHANICS"
+
+msgid "VER ZONAS"
+msgstr "SHOW ZONES"
+
+msgid "GIRO"
+msgstr "GYRO"
+
+msgid "CORRER"
+msgstr "RUN"
+
+msgid "REINICIAR"
+msgstr "RESTART"
+
+msgid "CONTINUAR"
+msgstr "CONTINUE"
+
+msgid "JOGAR"
+msgstr "PLAY"
+
+msgid "a barra de baixo fecha o app"
+msgstr "the bottom bar closes the app"
 
 msgid "CreazySnake"
 msgstr "CreazySnake"
@@ -1254,9 +3144,6 @@ msgstr "Grove 5V"
 
 msgid "USB (pendrive)"
 msgstr "USB (flash drive)"
-
-msgid "Acesso pelo PC"
-msgstr "PC access"
 
 msgid "Sobre"
 msgstr "About"
@@ -1296,12 +3183,6 @@ msgstr "Did not connect"
 
 msgid "Solto do roteador"
 msgstr "Released from the router"
-
-msgid "Desligado"
-msgstr "Off"
-
-msgid "Conectando..."
-msgstr "Connecting..."
 
 msgid "Ligado"
 msgstr "On"
@@ -1492,14 +3373,23 @@ msgstr "APPEARANCE"
 msgid "Papel de parede do início"
 msgstr "Home wallpaper"
 
+msgid "Cartões"
+msgstr "Cards"
+
+msgid "Minimalista"
+msgstr "Minimal"
+
+msgid "Estilo do bloqueio"
+msgstr "Lock screen style"
+
 msgid "AVANÇADO"
 msgstr "ADVANCED"
 
 msgid "Relógio do painel"
 msgstr "Panel clock"
 
-msgid "60 MHz é o padrão"
-msgstr "60 MHz is the default"
+msgid "80 MHz é o padrão"
+msgstr "80 MHz is the default"
 
 msgid "Menor economiza bateria (menos leitura da memória pelo painel), mas reduz os quadros por segundo."
 msgstr "Lower saves battery (less memory reading by the panel), but reduces frames per second."
@@ -1540,14 +3430,8 @@ msgstr "System"
 msgid "Compilado em"
 msgstr "Built on"
 
-msgid "Ligado há"
-msgstr "On for"
-
 msgid "MEMÓRIA"
 msgstr "MEMORY"
-
-msgid "Memória interna"
-msgstr "Internal memory"
 
 msgid "ainda não lido (Wi-Fi desligado)"
 msgstr "not read yet (Wi-Fi off)"
@@ -1792,9 +3676,6 @@ msgstr "Tap Search for networks"
 msgid "REDES POR PERTO"
 msgstr "NEARBY NETWORKS"
 
-msgid "conectando a %s..."
-msgstr "connecting to %s..."
-
 msgid "Tela apagada: Wi-Fi desliga; volta ao acender (sem Mesh pela internet)"
 msgstr "Screen off: Wi-Fi turns off; back when it turns on (no Mesh over the internet)"
 
@@ -1813,20 +3694,14 @@ msgstr "%s forgotten"
 msgid "Conectada. Toque de novo para esquecer"
 msgstr "Connected. Tap again to forget"
 
-msgid "Rastreador"
-msgstr "Tracker"
-
 msgid "Beacon"
 msgstr "Beacon"
-
-msgid "(sem nome)"
-msgstr "(no name)"
 
 msgid "Procurar aparelhos"
 msgstr "Search for devices"
 
 msgid "Para usar um nó Meshtastic (verde), escolha em Mesh > Configurar > Via"
-msgstr ""
+msgstr "To use a Meshtastic node (green), choose it in Mesh > Configure > Via"
 
 msgid "Nenhum aparelho visto ainda"
 msgstr "No device seen yet"
@@ -1835,7 +3710,7 @@ msgid "APARELHOS"
 msgstr "DEVICES"
 
 msgid "%s a %s: nó Meshtastic - escolha em Mesh > Configurar > Via"
-msgstr ""
+msgstr "%s to %s: Meshtastic node - choose it in Mesh > Configure > Via"
 
 msgid "%s (%s) a %s - só leitura"
 msgstr "%s (%s) at %s - read only"
@@ -1861,8 +3736,11 @@ msgstr "The radio stays on one channel at a time. On the router channel Wi-Fi an
 msgid "não salvou (cartão?)"
 msgstr "not saved (card?)"
 
-msgid "sem cartão"
-msgstr "no SD card"
+msgid "? Ajuda"
+msgstr "? Help"
+
+msgid "funções do sistema e exemplos"
+msgstr "system functions and examples"
 
 msgid "%d scripts em apps/Berry"
 msgstr "%d scripts in apps/Berry"
@@ -1882,14 +3760,8 @@ msgstr "no memory"
 msgid "Editor no PC"
 msgstr "Editor on PC"
 
-msgid "Salvar"
-msgstr "Save"
-
 msgid "Rodar"
 msgstr "Run"
-
-msgid "Verificar"
-msgstr "Check"
 
 msgid "trabalhando..."
 msgstr "working..."
@@ -1903,17 +3775,8 @@ msgstr "Too big to edit (over 32 KB)"
 msgid "Não abriu"
 msgstr "Could not open"
 
-msgid "salvo"
-msgstr "saved"
-
-msgid "verificado: sem erros de sintaxe"
-msgstr "checked: no syntax errors"
-
 msgid "salvo - o app novo aparece na tela inicial (toque nele para rodar)"
 msgstr "saved - the new app shows up on the home screen (tap it to run)"
-
-msgid "Editor"
-msgstr "Editor"
 
 msgid "Nível da bateria (%)"
 msgstr "Battery level (%)"
@@ -1929,9 +3792,6 @@ msgstr "Voltage (V)"
 
 msgid "Temperatura P4 (°C)"
 msgstr "P4 temperature (°C)"
-
-msgid "Bateria"
-msgstr "Battery"
 
 msgid "Corrente"
 msgstr "Current"
@@ -1980,9 +3840,6 @@ msgstr "-30 min"
 
 msgid "-15 min"
 msgstr "-15 min"
-
-msgid "agora"
-msgstr "now"
 
 msgid "30 MIN"
 msgstr "30 MIN"
@@ -2039,7 +3896,7 @@ msgid "tela acesa %s   toque numa barra para ver a hora"
 msgstr "screen on %s   tap a bar to see the hour"
 
 msgid "Espressif"
-msgstr ""
+msgstr "Espressif"
 
 msgid "esp-now Espressif"
 msgstr "esp-now Espressif"
@@ -2048,7 +3905,7 @@ msgid "texto puro"
 msgstr "plain text"
 
 msgid "%s, canal %u"
-msgstr ""
+msgstr "%s, channel %u"
 
 msgid "rádio C6 de fábrica: ESP-NOW pede atualização (opcional)"
 msgstr "factory C6 radio: ESP-NOW needs an update (optional)"
@@ -2212,26 +4069,11 @@ msgstr "tilt the device"
 msgid "IMU"
 msgstr "IMU"
 
-msgid "Redes em volta"
-msgstr "Nearby networks"
-
-msgid "Aparelhos"
-msgstr "Devices"
-
 msgid "Nomes"
 msgstr "Names"
 
-msgid "IP público"
-msgstr "public IP"
-
 msgid "Salvando"
 msgstr "Saving"
-
-msgid "Serviços"
-msgstr "Services"
-
-msgid "Portas"
-msgstr "Ports"
 
 msgid "Ping"
 msgstr "Ping"
@@ -2245,17 +4087,8 @@ msgstr "Traceroute"
 msgid "Velocidade"
 msgstr "Speed"
 
-msgid "Resumo"
-msgstr "Summary"
-
-msgid "Verificando portas"
-msgstr "Checking ports"
-
 msgid "Testando qualidade"
 msgstr "Testing quality"
-
-msgid "Analisando"
-msgstr "Analyzing"
 
 msgid "Pronta"
 msgstr "Done"
@@ -2284,23 +4117,8 @@ msgstr "(guest, business or phone network)."
 msgid "Esta rede"
 msgstr "This network"
 
-msgid "Rede"
-msgstr "Network"
-
 msgid "BSSID"
 msgstr "BSSID"
-
-msgid "Canal"
-msgstr "Channel"
-
-msgid "Sinal"
-msgstr "Signal"
-
-msgid "Segurança"
-msgstr "Security"
-
-msgid "Padrão"
-msgstr "Standard"
 
 msgid "IP / máscara"
 msgstr "IP / mask"
@@ -2356,14 +4174,8 @@ msgstr "none (100% loss)"
 msgid "mín %.1f · méd %.1f · máx %.1f ms"
 msgstr "min %.1f · avg %.1f · max %.1f ms"
 
-msgid "Tempo"
-msgstr "Time"
-
 msgid "Jitter"
 msgstr "Jitter"
-
-msgid "Perda"
-msgstr "Loss"
 
 msgid "Roteador (gateway)"
 msgstr "Router (gateway)"
@@ -2373,9 +4185,6 @@ msgstr "Internet (%s)"
 
 msgid "mediana %d ms · máx %d ms"
 msgstr "median %d ms · max %d ms"
-
-msgid "falhou"
-msgstr "failed"
 
 msgid "Download"
 msgstr "Download"
@@ -2395,14 +4204,8 @@ msgstr "This is the most the Tab5 receives (2.4 GHz Wi-Fi via the C6);"
 msgid "não é a velocidade do seu plano."
 msgstr "it is not your plan's speed."
 
-msgid "Caminho até a internet"
-msgstr "Path to the internet"
-
 msgid "Salto %d"
 msgstr "Hop %d"
-
-msgid "sem resposta"
-msgstr "no reply"
 
 msgid "Nenhum salto medido."
 msgstr "No hop measured."
@@ -2424,9 +4227,6 @@ msgstr "First analysis of this network: nothing to compare."
 
 msgid "Novos (%d)"
 msgstr "New (%d)"
-
-msgid "Nenhum."
-msgstr "None."
 
 msgid "Sumiram (%d)"
 msgstr "Gone (%d)"
@@ -2455,26 +4255,8 @@ msgstr "%d devices"
 msgid "NOVO"
 msgstr "NEW"
 
-msgid "MAC privado"
-msgstr "private MAC"
-
 msgid "mudou de IP (antes %s)"
 msgstr "changed IP (was %s)"
-
-msgid "telnet aberto (inseguro)"
-msgstr "telnet open (insecure)"
-
-msgid "Analisar"
-msgstr "Analyze"
-
-msgid "Topologia"
-msgstr "Topology"
-
-msgid "Qualidade"
-msgstr "Quality"
-
-msgid "Histórico"
-msgstr "History"
 
 msgid "A análise olha a rede Wi-Fi em que o Tab5 está:"
 msgstr "The analysis looks at the Wi-Fi network the Tab5 is on:"
@@ -2502,12 +4284,6 @@ msgstr "Nothing found yet."
 
 msgid "Confirmar"
 msgstr "Confirm"
-
-msgid "Verificar portas"
-msgstr "Check ports"
-
-msgid "Testar qualidade"
-msgstr "Test quality"
 
 msgid "Analise a rede primeiro"
 msgstr "Analyze the network first"
@@ -2554,20 +4330,11 @@ msgstr "Tap Confirm within 3 seconds."
 msgid "+%d mais"
 msgstr "+%d more"
 
-msgid "Internet"
-msgstr "Internet"
-
-msgid "Roteador"
-msgstr "Router"
-
 msgid "Este Tab5"
 msgstr "This Tab5"
 
 msgid "Nenhum outro aparelho achado."
 msgstr "No other device found."
-
-msgid "Analise só redes suas ou com permissão."
-msgstr "Only analyze networks you own or have permission for."
 
 msgid "Analise a rede primeiro."
 msgstr "Analyze the network first."
@@ -2591,55 +4358,31 @@ msgid "Mesh"
 msgstr "Mesh"
 
 msgid "Conexão do Tab5"
-msgstr ""
+msgstr "Tab5 connection"
 
 msgid "Rádio (gravado no nó)"
-msgstr ""
-
-msgid "Módulos"
-msgstr ""
+msgstr "Radio (saved on the node)"
 
 msgid "Tab5"
-msgstr ""
+msgstr "Tab5"
 
 msgid "Manutenção"
 msgstr "Maintenance"
 
 msgid "Via"
-msgstr ""
+msgstr "Via"
 
 msgid "Usuário"
 msgstr "User"
 
-msgid "Canais"
-msgstr ""
-
 msgid "Dispositivo"
-msgstr ""
-
-msgid "Posição"
-msgstr ""
-
-msgid "LoRa"
-msgstr ""
-
-msgid "Bluetooth do nó"
-msgstr "node Bluetooth"
-
-msgid "Tela do nó"
-msgstr ""
-
-msgid "MQTT do nó"
-msgstr "node MQTT"
-
-msgid "Telemetria"
-msgstr ""
+msgstr "Device"
 
 msgid "Servidores MQTT"
-msgstr ""
+msgstr "MQTT servers"
 
 msgid "Som de aviso"
-msgstr ""
+msgstr "Alert sound"
 
 msgid "No navegador do PC"
 msgstr "In the PC browser"
@@ -2651,58 +4394,61 @@ msgid "conectado ao nó"
 msgstr "connected to the node"
 
 msgid "sem o nó - só o que é do Tab5"
-msgstr ""
+msgstr "without the node - Tab5 settings only"
 
 msgid "Configurar"
-msgstr ""
+msgstr "Configure"
 
 msgid "1 alteração pendente"
-msgstr ""
+msgstr "1 pending change"
 
 msgid "%d alterações pendentes"
-msgstr ""
+msgstr "%d pending changes"
 
 msgid "Descartar"
-msgstr ""
+msgstr "Discard"
 
 msgid "Gravar no nó"
-msgstr ""
+msgstr "Save to node"
+
+msgid "Cabo USB-A"
+msgstr "USB-A cable"
 
 msgid "Cabo Grove"
 msgstr "Grove cable"
 
 msgid "NÓ BLUETOOTH"
-msgstr ""
+msgstr "BLUETOOTH NODE"
 
 msgid "Nó escolhido"
-msgstr ""
+msgstr "Chosen node"
 
 msgid "o primeiro que aparecer"
 msgstr "the first one that shows up"
 
 msgid "Procurar nó Bluetooth"
-msgstr ""
+msgstr "Scan for Bluetooth node"
 
 msgid "Esquecer o nó Bluetooth"
 msgstr "Forget the Bluetooth node"
 
 msgid "O Bluetooth do Tab5 não está pronto (ligue em Ajustes > Bluetooth)."
-msgstr ""
+msgstr "The Tab5's Bluetooth is not ready (turn it on in Settings > Bluetooth)."
 
 msgid "Toque num nó para usar."
-msgstr ""
+msgstr "Tap a node to use it."
 
 msgid "Nenhum nó Meshtastic visto ainda: toque em Procurar."
-msgstr ""
+msgstr "No Meshtastic node seen yet: tap Scan."
 
 msgid "NÓS ENCONTRADOS"
-msgstr ""
+msgstr "NODES FOUND"
 
 msgid "PIN DO PAREAMENTO"
-msgstr ""
+msgstr "PAIRING PIN"
 
 msgid "Digitar o PIN que o nó mostra"
-msgstr ""
+msgstr "Enter the PIN the node shows"
 
 msgid "PIN"
 msgstr "PIN"
@@ -2711,13 +4457,19 @@ msgid "Alterar"
 msgstr "Change"
 
 msgid "É o PIN fixo do nó (123456 nos sem tela). Se o nó mostra um PIN novo a cada conexão, o Tab5 pergunta na hora."
-msgstr ""
+msgstr "This is the node's fixed PIN (123456 on nodes without a screen). If the node shows a new PIN on each connection, the Tab5 asks at that moment."
 
 msgid "FALAR COM A MALHA POR"
 msgstr "TALK TO THE MESH VIA"
 
 msgid "O Grove tem prioridade"
 msgstr "Grove has priority"
+
+msgid "C6L na USB-A"
+msgstr "C6L on USB-A"
+
+msgid "nada na USB-A"
+msgstr "nothing on USB-A"
 
 msgid "Enlace"
 msgstr "Link"
@@ -2734,47 +4486,23 @@ msgstr "on"
 msgid "desligada"
 msgstr "off"
 
-msgid "Com o nó no Bluetooth o cabo Grove fica livre para o GPS."
-msgstr ""
+msgid "Com o nó no Bluetooth ou na USB-A o cabo Grove fica livre para o GPS."
+msgstr "With the node on Bluetooth or USB-A, the Grove cable is free for the GPS."
 
 msgid "Bluetooth ocupado, tente de novo em instantes"
-msgstr ""
+msgstr "Bluetooth busy, try again in a moment"
 
 msgid "PIN fixo do nó (123456 nos sem tela)"
-msgstr ""
+msgstr "Node's fixed PIN (123456 on nodes without a screen)"
 
 msgid "PIN que o nó mostra (30 s)"
-msgstr ""
+msgstr "PIN the node shows (30 s)"
 
 msgid "o PIN só tem números"
-msgstr ""
+msgstr "the PIN has digits only"
 
 msgid "o nó não está mais pedindo o PIN"
-msgstr ""
-
-msgid "cliente"
-msgstr "client"
-
-msgid "cliente mudo (não repete)"
-msgstr "client mute (does not relay)"
-
-msgid "cliente oculto"
-msgstr "client hidden"
-
-msgid "rastreador"
-msgstr "tracker"
-
-msgid "sensor"
-msgstr "sensor"
-
-msgid "roteador"
-msgstr "router"
-
-msgid "roteador tardio"
-msgstr "router late"
-
-msgid "máximo da região"
-msgstr "region maximum"
+msgstr "the node is no longer asking for the PIN"
 
 msgid "10 dBm"
 msgstr "10 dBm"
@@ -2784,24 +4512,6 @@ msgstr "14 dBm"
 
 msgid "17 dBm"
 msgstr "17 dBm"
-
-msgid "não compartilhar"
-msgstr "do not share"
-
-msgid "exata"
-msgstr "exact"
-
-msgid "aproximada (~90 m)"
-msgstr "approximate (~90 m)"
-
-msgid "aproximada (~360 m)"
-msgstr "approximate (~360 m)"
-
-msgid "aproximada (~1,5 km)"
-msgstr "approximate (~1.5 km)"
-
-msgid "só a cidade (~6 km)"
-msgstr "city only (~6 km)"
 
 msgid "não usar"
 msgstr "do not use"
@@ -2818,9 +4528,6 @@ msgstr "every 30 min"
 msgid "a cada 1 h"
 msgstr "every 1 h"
 
-msgid "padrão (15 min)"
-msgstr "default (15 min)"
-
 msgid "5 min"
 msgstr "5 min"
 
@@ -2830,47 +4537,17 @@ msgstr "15 min"
 msgid "30 min"
 msgstr "30 min"
 
-msgid "padrão (3 h)"
-msgstr "default (3 h)"
-
-msgid "padrão (30 min)"
-msgstr "default (30 min)"
-
-msgid "padrão (10 min)"
-msgstr "default (10 min)"
-
 msgid "aproximada (~%lu km)"
 msgstr "approximate (~%lu km)"
 
 msgid "aproximada (~%lu m)"
 msgstr "approximate (~%lu m)"
 
-msgid "não definida"
-msgstr "not set"
-
-msgid "outra"
-msgstr "other"
-
-msgid "outro"
-msgstr "other"
-
 msgid "não deu para gravar - veja o log"
 msgstr "could not save - see the log"
 
-msgid "nome longo"
-msgstr "long name"
-
-msgid "nome curto"
-msgstr "short name"
-
-msgid "papel na malha"
-msgstr "role in the mesh"
-
 msgid "papel %ld"
 msgstr "role %ld"
-
-msgid "saltos (hop limit)"
-msgstr "hops (hop limit)"
 
 msgid "3 (padrão)"
 msgstr "3 (default)"
@@ -2878,14 +4555,8 @@ msgstr "3 (default)"
 msgid "%ld"
 msgstr "%ld"
 
-msgid "potência de transmissão"
-msgstr "transmit power"
-
 msgid "%ld dBm"
 msgstr "%ld dBm"
-
-msgid "compartilhar a localização"
-msgstr "share the location"
 
 msgid "GPS do Tab5 para o nó"
 msgstr "Tab5 GPS for the node"
@@ -2902,47 +4573,11 @@ msgstr "the fixed position"
 msgid "o GPS dele"
 msgstr "its own GPS"
 
-msgid "enviar a posição a cada"
-msgstr "send the position every"
-
-msgid "enviar também ao se mover"
-msgstr "also send when moving"
-
-msgid "ligado"
-msgstr "on"
-
-msgid "desligado"
-msgstr "off"
-
-msgid "GPS do próprio nó"
-msgstr "the node's own GPS"
-
-msgid "a placa não tem GPS"
-msgstr "the board has no GPS"
-
-msgid "posição fixa do nó"
-msgstr "node fixed position"
-
 msgid "fixa - tocar para soltar"
 msgstr "fixed - tap to release"
 
 msgid "tocar para fixar no GPS do Tab5"
 msgstr "tap to fix at the Tab5 GPS"
-
-msgid "GPS do Tab5 sem sinal"
-msgstr "Tab5 GPS without signal"
-
-msgid "apresentar o nó a cada"
-msgstr "introduce the node every"
-
-msgid "tela do nó apaga em"
-msgstr "node screen turns off after"
-
-msgid "mandar ao MQTT o que recebe"
-msgstr "send what it receives to MQTT"
-
-msgid "minhas mensagens no MQTT"
-msgstr "my messages on MQTT"
 
 msgid "autorizadas"
 msgstr "allowed"
@@ -2950,11 +4585,11 @@ msgstr "allowed"
 msgid "não autorizadas"
 msgstr "not allowed"
 
-msgid "telemetria a cada"
-msgstr "telemetry every"
+msgid "UTC"
+msgstr "UTC"
 
-msgid "internet do Tab5 (proxy)"
-msgstr "Tab5 internet (proxy)"
+msgid "4 h (padrão)"
+msgstr "4 h (default)"
 
 msgid "ligado  ·  %s"
 msgstr "on  ·  %s"
@@ -2965,62 +4600,35 @@ msgstr " (in use by the Tab5)"
 msgid "região / modem"
 msgstr "region / modem"
 
-msgid "personalizado"
-msgstr "custom"
-
 msgid "%d canais"
-msgstr ""
+msgstr "%d channels"
 
 msgid "aguardando o nó"
-msgstr ""
-
-msgid "manda a posição também quando o nó se move"
-msgstr ""
-
-msgid "o nó usa o GPS dele"
-msgstr ""
+msgstr "waiting for the node"
 
 msgid "em uso pelo Tab5"
-msgstr ""
+msgstr "in use by the Tab5"
 
-msgid "pareamento do rádio do nó"
-msgstr ""
+msgid "manda a lista de vizinhos também pelo rádio"
+msgstr "also sends the neighbor list over the radio"
 
-msgid "o nó fala com o servidor MQTT"
-msgstr ""
-
-msgid "o que o nó recebe pelo rádio sobe ao MQTT"
-msgstr ""
-
-msgid "autoriza o MQTT a levar as mensagens deste nó"
-msgstr ""
-
-msgid "o Tab5 empresta a internet ao nó"
-msgstr ""
-
-msgid "Canal 0 (principal)"
-msgstr ""
+msgid "última leitura"
+msgstr "last reading"
 
 msgid "Canal %d"
-msgstr ""
-
-msgid "sem nome"
-msgstr ""
-
-msgid "A edição de canais chega numa próxima etapa."
-msgstr ""
+msgstr "Channel %d"
 
 msgid "Sem o nó do outro lado (cabo ou Bluetooth) só dá para ver. Para mudar, conecte o nó."
-msgstr ""
+msgstr "Without the node on the other end (cable or Bluetooth) you can only view. To change, connect the node."
 
 msgid "Sem compartilhar a localização o nó não manda posição nenhuma. O GPS do Tab5 vale só quando o nó não tem posição fixa nem GPS próprio."
-msgstr ""
+msgstr "Without sharing location the node sends no position at all. The Tab5's GPS applies only when the node has neither a fixed position nor its own GPS."
 
 msgid "Região e predefinição só se mudam no app do celular ou no PC: aqui são só leitura."
-msgstr ""
+msgstr "Region and preset can only be changed in the phone app or on the PC: here they are read-only."
 
 msgid "O servidor MQTT que o Tab5 usa fica em Servidores MQTT."
-msgstr ""
+msgstr "The MQTT server the Tab5 uses is under MQTT servers."
 
 msgid "o canal principal do nó ainda não chegou"
 msgstr "the node's main channel has not arrived yet"
@@ -3036,15 +4644,6 @@ msgstr "node long name (up to 39 letters)"
 
 msgid "nome curto do nó (até 4 letras)"
 msgstr "node short name (up to 4 letters)"
-
-msgid "posição fixa removida"
-msgstr "fixed position removed"
-
-msgid "não deu para remover"
-msgstr "could not remove"
-
-msgid "posição do GPS enviada ao nó"
-msgstr "GPS position sent to the node"
 
 msgid "ligar em %s"
 msgstr "turn on at %s"
@@ -3067,41 +4666,35 @@ msgstr "will %s on save - the node restarts"
 msgid " em "
 msgstr " on "
 
-msgid "Wi-Fi do nó"
-msgstr ""
-
 msgid "Ligue o Wi-Fi e grave: depois de reiniciar, as redes aparecem aqui."
-msgstr ""
+msgstr "Turn on Wi-Fi and save: after the restart, the networks appear here."
 
 msgid "REDES GUARDADAS (toque para escolher)"
-msgstr ""
+msgstr "SAVED NETWORKS (tap to choose)"
 
 msgid "Nenhuma rede guardada: use Nova rede ou Trazer as redes do Tab5."
-msgstr ""
+msgstr "No saved networks: use New network or Bring Tab5 networks."
 
 msgid "escolhida: grave para aplicar"
-msgstr ""
+msgstr "chosen: save to apply"
 
 msgid "no nó agora"
-msgstr ""
+msgstr "on the node now"
 
 msgid "AÇÕES"
 msgstr "ACTIONS"
 
 msgid "Nova rede"
-msgstr ""
+msgstr "New network"
 
 msgid "Trazer as redes do Tab5"
-msgstr ""
+msgstr "Bring Tab5 networks"
 
 msgid "ESQUECER UMA REDE"
-msgstr ""
+msgstr "FORGET A NETWORK"
 
 msgid "Esquecer \"%s\""
-msgstr ""
-
-msgid "rede Wi-Fi do nó (até 32 letras)"
-msgstr "node Wi-Fi network (up to 32 letters)"
+msgstr "Forget \"%s\""
 
 msgid "o Tab5 não tem redes carregadas (ligue o Wi-Fi do Tab5 uma vez)"
 msgstr "the Tab5 has no networks loaded (turn on the Tab5 Wi-Fi once)"
@@ -3116,13 +4709,13 @@ msgid "\"%s\" esquecida"
 msgstr "\"%s\" forgotten"
 
 msgid "\"%s\" escolhida - toque em Gravar no nó (o nó reinicia)"
-msgstr ""
+msgstr "\"%s\" chosen - tap Save to node (the node restarts)"
 
 msgid "a senha do Wi-Fi precisa de 8 letras ou mais"
 msgstr "the Wi-Fi password needs 8 letters or more"
 
 msgid "rede nova pronta - toque em Gravar no nó (o nó reinicia)"
-msgstr ""
+msgstr "new network ready - tap Save to node (the node restarts)"
 
 msgid "senha da rede \"%s\" (8 a 64 letras)"
 msgstr "password for network \"%s\" (8 to 64 letters)"
@@ -3141,9 +4734,6 @@ msgstr "Name (as shown in the list)"
 
 msgid "Endereço (host ou host:porta)"
 msgstr "Address (host or host:port)"
-
-msgid "Senha"
-msgstr "Password"
 
 msgid "Raiz dos tópicos (ex.: msh/EU_868)"
 msgstr "Topic root (e.g. msh/EU_868)"
@@ -3182,7 +4772,7 @@ msgid "MQTT pelo Wi-Fi"
 msgstr "MQTT over Wi-Fi"
 
 msgid "SERVIDOR EM USO"
-msgstr ""
+msgstr "SERVER IN USE"
 
 msgid "O que o nó ensinou, ou o brasileiro"
 msgstr "What the node taught, or the Brazilian one"
@@ -3200,25 +4790,25 @@ msgid "Adicionar servidor"
 msgstr "Add server"
 
 msgid "Som das notificações"
-msgstr ""
+msgstr "Notification sound"
 
 msgid "toca quando chega mensagem"
-msgstr ""
+msgstr "plays when a message arrives"
 
 msgid "É do Tab5: vale com ou sem o nó."
-msgstr ""
+msgstr "This is a Tab5 setting: it works with or without the node."
 
 msgid "Voltar à manutenção"
-msgstr ""
+msgstr "Back to maintenance"
 
 msgid "Toque de novo para limpar"
-msgstr ""
+msgstr "Tap again to clear"
 
 msgid "Limpar o diário"
-msgstr ""
+msgstr "Clear the log"
 
 msgid "Nenhum reinício anotado ainda."
-msgstr ""
+msgstr "No restarts logged yet."
 
 msgid "Tab5 ligado há %s"
 msgstr "Tab5 on for %s"
@@ -3242,22 +4832,22 @@ msgid "%sbateria %.2f V %ld mA"
 msgstr "%sbattery %.2f V %ld mA"
 
 msgid "O motivo exato só aparece no log USB do nó; aqui é dedução. Os mais antigos ficam no cartão (Meshtastic/reinicios.txt)."
-msgstr ""
+msgstr "The exact reason only appears in the node's USB log; here it is inferred. The oldest ones stay on the card (Meshtastic/reinicios.txt)."
 
 msgid "AÇÕES NO NÓ"
-msgstr ""
+msgstr "NODE ACTIONS"
 
 msgid "Acertar o relógio do nó com o Tab5"
-msgstr ""
+msgstr "Set the node's clock from the Tab5"
 
 msgid "Toque de novo para confirmar"
-msgstr ""
+msgstr "Tap again to confirm"
 
 msgid "Reiniciar o nó"
-msgstr ""
+msgstr "Restart node"
 
 msgid "O QUE O NÓ INFORMA"
-msgstr ""
+msgstr "WHAT THE NODE REPORTS"
 
 msgid "firmware / placa"
 msgstr "firmware / board"
@@ -3275,7 +4865,7 @@ msgid "último aviso do nó"
 msgstr "node's last notice"
 
 msgid "%lu  ·  ver o diário"
-msgstr ""
+msgstr "%lu  ·  view the log"
 
 msgid "reinícios do nó"
 msgstr "node restarts"
@@ -3283,20 +4873,20 @@ msgstr "node restarts"
 msgid "hora do nó acertada"
 msgstr "node time set"
 
-msgid "o Tab5 ainda não sabe a hora"
-msgstr "the Tab5 does not know the time yet"
-
-msgid "não deu para reiniciar"
-msgstr "could not restart"
+msgid "Você"
+msgstr "You"
 
 msgid "%u salto%s"
 msgstr "%u hop%s"
 
+msgid "Não foi possível enviar"
+msgstr "Could not send"
+
 msgid "Não foi possível reenviar"
-msgstr ""
+msgstr "Could not resend"
 
 msgid "Reenviando"
-msgstr ""
+msgstr "Resending"
 
 msgid "escolha uma conversa"
 msgstr "choose a conversation"
@@ -3304,83 +4894,83 @@ msgstr "choose a conversation"
 msgid "sem nó Meshtastic - só consulta"
 msgstr "no Meshtastic node - view only"
 
-msgid "Conversas"
-msgstr ""
-
-msgid "Nós"
-msgstr ""
-
 msgid "Malha"
-msgstr ""
+msgstr "Mesh"
 
-msgid "Você"
-msgstr ""
+msgid "Só pela internet (sem o rádio)"
+msgstr "Internet only (no radio)"
+
+msgid "Rádio fora da USB-A — o que aparece é da última vez"
+msgstr "Radio not on USB-A - what you see is from the last time"
+
+msgid "Esperando o rádio..."
+msgstr "Waiting for the radio..."
+
+msgid "Rádio sem falar há %s — o que aparece é da última vez"
+msgstr "Radio silent for %s - what you see is from the last time"
+
+msgid "Mesh parado"
+msgstr "Mesh stopped"
 
 msgid "canal %u · abrir"
-msgstr ""
+msgstr "channel %u · open"
 
 msgid "canal %u · %u nó ouvindo"
-msgstr ""
+msgstr "channel %u · %u node listening"
 
 msgid "canal %u · %u nós ouvindo"
-msgstr ""
+msgstr "channel %u · %u nodes listening"
 
 msgid "canal %u"
-msgstr ""
+msgstr "channel %u"
 
 msgid "direta"
-msgstr ""
+msgstr "direct"
 
 msgid "vizinho direto"
-msgstr ""
+msgstr "direct neighbor"
 
 msgid "%u salto"
-msgstr ""
+msgstr "%u hop"
 
 msgid "%u saltos"
-msgstr ""
+msgstr "%u hops"
 
 msgid "visto agora"
-msgstr ""
+msgstr "seen now"
 
 msgid "visto há %s"
-msgstr ""
+msgstr "seen %s ago"
 
 msgid "Diretas"
-msgstr ""
+msgstr "Direct"
 
 msgid "sem conversas"
 msgstr "no conversations"
 
-msgid "Favoritos"
-msgstr ""
-
 msgid "Pelo ar"
-msgstr ""
+msgstr "Over the air"
 
 msgid "MQTT"
-msgstr ""
+msgstr "MQTT"
 
 msgid "modelo %u"
 msgstr "model %u"
 
 msgid "direto · %+.1f dB"
-msgstr ""
-
-msgid "direto"
-msgstr ""
+msgstr "direct · %+.1f dB"
 
 msgid "%u salto%s%s"
-msgstr ""
+msgstr "%u hop%s%s"
 
 msgid "%u saltos%s%s"
-msgstr ""
+msgstr "%u hops%s%s"
 
 msgid "%d de %d"
-msgstr ""
+msgstr "%d of %d"
 
 msgid "%d nós"
-msgstr ""
+msgstr "%d nodes"
 
 msgid "nome, curto ou !id"
 msgstr "name, short or !id"
@@ -3389,13 +4979,10 @@ msgid "MAC"
 msgstr "MAC"
 
 msgid "Modelo"
-msgstr ""
-
-msgid "Visto"
-msgstr ""
+msgstr "Model"
 
 msgid "%s · saiu da tabela ao vivo"
-msgstr ""
+msgstr "%s · left the live table"
 
 msgid "não informado"
 msgstr "not reported"
@@ -3404,61 +4991,58 @@ msgid "SNR %+.1f dB%s"
 msgstr "SNR %+.1f dB%s"
 
 msgid " (do gateway)"
-msgstr ""
+msgstr " (from gateway)"
 
 msgid "pela internet (MQTT)"
 msgstr "over the internet (MQTT)"
-
-msgid "na tomada"
-msgstr "plugged in"
 
 msgid "não ouvido nesta sessão"
 msgstr "not heard in this session"
 
 msgid "há %s"
-msgstr ""
+msgstr "%s ago"
 
 msgid "toque num nó para ver os detalhes"
-msgstr ""
+msgstr "tap a node to see details"
 
 msgid "este é o seu nó"
 msgstr "this is your node"
 
-msgid "Favorito"
-msgstr ""
-
 msgid "Favoritar"
-msgstr ""
+msgstr "Favorite"
 
 msgid "Conversar"
-msgstr ""
+msgstr "Chat"
 
 msgid "Detalhes do nó"
-msgstr ""
+msgstr "Node details"
 
 msgid "nenhum nó encontrado"
-msgstr ""
+msgstr "no nodes found"
 
 msgid "de %u · do rádio"
-msgstr ""
+msgstr "of %u · from the radio"
 
 msgid "de %d · últimas 2 h"
-msgstr ""
+msgstr "of %d · last 2 h"
 
 msgid "Nós online"
-msgstr ""
+msgstr "Nodes online"
 
 msgid "Uso do canal"
-msgstr ""
+msgstr "Channel usage"
 
 msgid "Airtime TX"
-msgstr ""
+msgstr "Airtime TX"
 
 msgid "limite de 10 % por hora"
-msgstr ""
+msgstr "limit of 10 % per hour"
 
 msgid "Parado"
-msgstr ""
+msgstr "Stopped"
+
+msgid "USB-A"
+msgstr "USB-A"
 
 msgid "Grove"
 msgstr "Grove"
@@ -3467,211 +5051,22 @@ msgid "sem quadro"
 msgstr "no frame"
 
 msgid "Pacotes recebidos / enviados"
-msgstr ""
+msgstr "Packets received / sent"
 
 msgid "Pacotes ruins · repetidos"
-msgstr ""
+msgstr "Bad packets · repeated"
 
 msgid "Vizinhos diretos (2 h)"
-msgstr ""
+msgstr "Direct neighbors (2 h)"
 
 msgid "Último nó ouvido"
-msgstr ""
+msgstr "Last node heard"
 
 msgid "ainda não apresentado"
-msgstr ""
+msgstr "not introduced yet"
 
 msgid "%s · firmware %s"
-msgstr ""
-
-msgid "Internet do Tab5 (MQTT)"
-msgstr "Tab5 internet (MQTT)"
-
-msgid "Nome e papel"
-msgstr "Name and role"
-
-msgid "Localização"
-msgstr "Location"
-
-msgid "Rádio LoRa"
-msgstr "LoRa radio"
-
-msgid "Conexões e internet"
-msgstr "Connections and internet"
-
-msgid "Avisos e tela"
-msgstr "Alerts and screen"
-
-msgid "som das notificações"
-msgstr "notification sound"
-
-msgid "relógio do nó"
-msgstr "node clock"
-
-msgid "tocar para acertar com o Tab5"
-msgstr "tap to set from the Tab5"
-
-msgid "reiniciar o nó"
-msgstr "restart the node"
-
-msgid "toque de novo para confirmar"
-msgstr "tap again to confirm"
-
-msgid "tocar para reiniciar"
-msgstr "tap to restart"
-
-msgid "%lu  ·  tocar para ver o diário"
-msgstr "%lu  ·  tap to see the log"
-
-msgid "conversar pelo PC"
-msgstr "chat from the PC"
-
-msgid "não compartilhada"
-msgstr "not shared"
-
-msgid " e ao se mover"
-msgstr " and when moving"
-
-msgid "%s / %s  ·  %s saltos"
-msgstr "%s / %s  ·  %s hops"
-
-msgid "Wi-Fi %s"
-msgstr "Wi-Fi %s"
-
-msgid "sem Wi-Fi"
-msgstr "no Wi-Fi"
-
-msgid "Bluetooth %s  ·  %s  ·  MQTT %s"
-msgstr "Bluetooth %s  ·  %s  ·  MQTT %s"
-
-msgid "sim"
-msgstr "yes"
-
-msgid "não"
-msgstr "no"
-
-msgid "pelo Tab5"
-msgstr "through the Tab5"
-
-msgid "som %s  ·  telemetria %s"
-msgstr "sound %s  ·  telemetry %s"
-
-msgid "%s  ·  %lu reinícios"
-msgstr "%s  ·  %lu restarts"
-
-msgid "VOLTAR"
-msgstr "BACK"
-
-msgid "Reinícios do nó"
-msgstr "Node restarts"
-
-msgid "nenhum reinício anotado ainda"
-msgstr "no restart logged yet"
-
-msgid "TOQUE DE NOVO"
-msgstr "TAP AGAIN"
-
-msgid "LIMPAR DIÁRIO"
-msgstr "CLEAR LOG"
-
-msgid "+%d mais antigos (no cartão: Meshtastic/reinicios.txt)"
-msgstr "+%d older (on the card: Meshtastic/reinicios.txt)"
-
-msgid "o motivo exato só aparece no log USB do nó; aqui é dedução"
-msgstr "the exact reason only shows in the node's USB log; this is a deduction"
-
-msgid "• escolhida"
-msgstr "• chosen"
-
-msgid "● no nó agora"
-msgstr "● on the node now"
-
-msgid "REDES  (toque para escolher)"
-msgstr "NETWORKS  (tap to choose)"
-
-msgid "nenhuma rede guardada - use NOVA REDE ou TRAZER DO TAB5"
-msgstr "no saved network - use NEW NETWORK or BRING FROM TAB5"
-
-msgid "ligue o Wi-Fi e grave: depois de reiniciar, as redes aparecem aqui"
-msgstr "turn on Wi-Fi and save: after the restart, the networks show up here"
-
-msgid "GRAVAR NO NÓ"
-msgstr "SAVE TO NODE"
-
-msgid "DESCARTAR"
-msgstr "DISCARD"
-
-msgid "NOVA REDE"
-msgstr "NEW NETWORK"
-
-msgid "TRAZER DO TAB5"
-msgstr "BRING FROM TAB5"
-
-msgid "nome (como aparece na lista)"
-msgstr "name (as shown in the list)"
-
-msgid "endereço do servidor (host ou host:porta)"
-msgstr "server address (host or host:port)"
-
-msgid "usuário"
-msgstr "user"
-
-msgid "senha"
-msgstr "password"
-
-msgid "raiz dos tópicos (ex.: msh/EU_868)"
-msgstr "topic root (e.g. msh/EU_868)"
-
-msgid "Internet do Tab5"
-msgstr "Tab5 internet"
-
-msgid "Editar servidor"
-msgstr "Edit server"
-
-msgid "Novo servidor"
-msgstr "New server"
-
-msgid "(vazio - tocar para editar)"
-msgstr "(empty - tap to edit)"
-
-msgid "USAR"
-msgstr "USE"
-
-msgid "MODELO: %s"
-msgstr "TEMPLATE: %s"
-
-msgid "CONFIRMAR"
-msgstr "CONFIRM"
-
-msgid "APAGAR"
-msgstr "DELETE"
-
-msgid "SERVIDOR MQTT  (toque para usar)"
-msgstr "MQTT SERVER  (tap to use)"
-
-msgid "+ adicionar servidor"
-msgstr "+ add server"
-
-msgid "editar"
-msgstr "edit"
-
-msgid "senha do Wi-Fi do nó (8 a 64 letras)"
-msgstr "node Wi-Fi password (8 to 64 letters)"
-
-msgid "sem o nó (cabo ou Bluetooth) - só o que é do Tab5"
-msgstr "no node (cable or Bluetooth) - Tab5 settings only"
-
-msgid "Configurar o nó"
-msgstr "Configure the node"
-
-msgid "o nó grava e reinicia"
-msgstr "the node saves and restarts"
-
-msgid "rede nova pronta - toque GRAVAR NO NÓ (o nó reinicia)"
-msgstr "new network ready - tap SAVE TO NODE (the node restarts)"
-
-msgid "\"%s\" escolhida - toque GRAVAR NO NÓ (o nó reinicia)"
-msgstr "\"%s\" chosen - tap SAVE TO NODE (the node restarts)"
+msgstr "%s · firmware %s"
 
 msgid "Tirada das Favoritas"
 msgstr "Removed from Favorites"
@@ -3742,9 +5137,6 @@ msgstr "%s  ·  USB-A"
 msgid "Pasta"
 msgstr "Folder"
 
-msgid "Tocando"
-msgstr "Playing"
-
 msgid "Biblioteca"
 msgstr "Library"
 
@@ -3762,9 +5154,6 @@ msgstr "%d song%s"
 
 msgid "Suas playlists"
 msgstr "Your playlists"
-
-msgid "Tocar"
-msgstr "Play"
 
 msgid "Aleatório"
 msgstr "Shuffle"
@@ -3850,77 +5239,251 @@ msgstr "New note"
 msgid "< Notas"
 msgstr "< Notes"
 
-msgid "Copiado"
-msgstr "Copied"
-
 msgid "Não copiou"
 msgstr "Not copied"
 
 msgid "Notas"
 msgstr "Notes"
 
+msgid "calibração: gire ao menos 1 volta inteira"
+msgstr "calibration: turn at least 1 full lap"
+
+msgid "calibração recusada: %.0f° não fecha %d volta%s"
+msgstr "calibration rejected: %.0f° does not close %d lap%s"
+
+msgid "eixo %c: escala %.4f (%+.1f%%), %d volta%s"
+msgstr "axis %c: scale %.4f (%+.1f%%), %d lap%s"
+
+msgid "movimento: WiFi pausado"
+msgstr "motion: WiFi paused"
+
+msgid "movimento: sem roteador"
+msgstr "motion: no router"
+
+msgid "movimento: apoie o Tab5"
+msgstr "motion: rest the Tab5"
+
+msgid "movimento: aprendendo..."
+msgstr "motion: learning..."
+
+msgid "movimento: sem CSI"
+msgstr "motion: no CSI"
+
+msgid "parado"
+msgstr "stopped"
+
+msgid "leve"
+msgstr "light"
+
+msgid "FORTE"
+msgstr "STRONG"
+
+msgid "movimento: %s  x%.1f"
+msgstr "motion: %s  x%.1f"
+
+msgid "de frente"
+msgstr "ahead"
+
+msgid "atrás"
+msgstr "behind"
+
+msgid "%d° à direita"
+msgstr "%d° to the right"
+
+msgid "%d° à esquerda"
+msgstr "%d° to the left"
+
+msgid "WiFi roteador"
+msgstr "WiFi router"
+
+msgid "WiFi procurando rede"
+msgstr "WiFi looking for network"
+
+msgid "WiFi aparelho"
+msgstr "WiFi device"
+
+msgid " (MAC aleat.)"
+msgstr " (random MAC)"
+
+msgid "Bluetooth falhou"
+msgstr "Bluetooth failed"
+
+msgid "o C6 não entregou o controlador"
+msgstr "the C6 did not deliver the controller"
+
+msgid "Busca: ande e siga o bip"
+msgstr "Search: walk and follow the beep"
+
+msgid "%u pac/s   esquentou = mais perto"
+msgstr "%u pkt/s   warmer = closer"
+
+msgid "Calibrar giro: apoiado e parado..."
+msgstr "Calibrate gyro: resting and still..."
+
+msgid "medindo o vies  %d%%   (toque aqui cancela)"
+msgstr "measuring the bias  %d%%   (tap here to cancel)"
+
+msgid "Gire voltas inteiras e volte à marca"
+msgstr "Turn full laps and return to the mark"
+
+msgid "girado %d°   ·   na marca, toque PRONTO"
+msgstr "turned %d°   ·   at the mark, tap DONE"
+
+msgid "Segure o Tab5 à frente, braço esticado"
+msgstr "Hold the Tab5 in front, arm stretched out"
+
+msgid "COMEÇAR e fique parado 2 s · aqui: calibrar giro"
+msgstr "START and stay still 2 s · here: calibrate gyro"
+
+msgid "Fique parado..."
+msgstr "Stay still..."
+
+msgid "medindo o giroscópio  %d%%"
+msgstr "measuring the gyro  %d%%"
+
+msgid "Ligando o Bluetooth..."
+msgstr "Turning on Bluetooth..."
+
+msgid "Mais devagar!"
+msgstr "Slower!"
+
+msgid "Gire devagar no lugar (1 volta ≈ 20 s)"
+msgstr "Turn slowly in place (1 lap ≈ 20 s)"
+
+msgid "cobertura %d%%  giro %d°/s  %u pac/s%s"
+msgstr "coverage %d%%  gyro %d°/s  %u pkt/s%s"
+
+msgid "  (IMU sem FIFO)"
+msgstr "  (IMU without FIFO)"
+
+msgid "início"
+msgstr "start"
+
+msgid "alvo"
+msgstr "target"
+
+msgid "esperando o primeiro pacote..."
+msgstr "waiting for the first packet..."
+
+msgid "estável"
+msgstr "steady"
+
+msgid "sem sinal há %d s"
+msgstr "no signal for %d s"
+
+msgid "esquentando ↑"
+msgstr "warming up ↑"
+
+msgid "esfriando ↓"
+msgstr "cooling down ↓"
+
+msgid "%s   ·   máximo %d dBm"
+msgstr "%s   ·   max %d dBm"
+
+msgid "gire uma volta no radar para ter a seta"
+msgstr "turn one lap on the radar to get the arrow"
+
+msgid "COMEÇAR"
+msgstr "START"
+
+msgid "PARADO..."
+msgstr "STILL..."
+
+msgid "PRONTO"
+msgstr "DONE"
+
+msgid "REFAZER"
+msgstr "REDO"
+
+msgid "SÓ TAGS"
+msgstr "TAGS ONLY"
+
+msgid "SÓ WiFi"
+msgstr "WiFi ONLY"
+
+msgid "VOLTAR"
+msgstr "BACK"
+
+msgid "BUSCAR"
+msgstr "SEARCH"
+
+msgid "sem WiFi"
+msgstr "no WiFi"
+
+msgid "%s ±%d° · %s · %d dBm"
+msgstr "%s ±%d° · %s · %d dBm"
+
+msgid "medindo · %u amostras · cobertura %d%%"
+msgstr "measuring · %u samples · coverage %d%%"
+
+msgid "nenhum aparelho ainda - gire devagar"
+msgstr "no device yet - turn slowly"
+
+msgid "os aparelhos aparecem aqui"
+msgstr "devices show up here"
+
+msgid "sem memória para o radar"
+msgstr "out of memory for the radar"
+
 msgid "Radar"
 msgstr "Radar"
 
 msgid "há %u s"
-msgstr ""
+msgstr "%u s ago"
 
 msgid "há %u min"
-msgstr ""
+msgstr "%u min ago"
 
 msgid "há %u h %02u"
-msgstr ""
+msgstr "%u h %02u ago"
 
 msgid "Tarefas"
 msgstr "Tasks"
 
 msgid "Memória"
-msgstr ""
+msgstr "Memory"
 
 msgid "Eventos"
-msgstr ""
+msgstr "Events"
 
 msgid "monitor ainda sem a primeira amostra..."
 msgstr "monitor has no sample yet..."
 
 msgid "monitor sem amostra há %u s"
-msgstr ""
+msgstr "monitor has had no sample for %u s"
 
 msgid "%lu desde o boot"
-msgstr ""
+msgstr "%lu since boot"
 
 msgid "Nenhum evento — tudo dentro dos limites"
-msgstr ""
+msgstr "No events — everything within limits"
 
 msgid "Todas"
-msgstr ""
-
-msgid "Apps"
-msgstr ""
+msgstr "All"
 
 msgid "CPU"
 msgstr "CPU"
 
 msgid "Pilha"
-msgstr ""
+msgstr "Stack"
 
 msgid "Ordem: %s"
-msgstr ""
+msgstr "Order: %s"
 
 msgid "toque de novo"
-msgstr ""
+msgstr "tap again"
 
 msgid "Zerar picos"
-msgstr ""
+msgstr "Reset peaks"
 
 msgid "App"
-msgstr ""
+msgstr "App"
 
 msgid "App em fundo"
-msgstr ""
+msgstr "Background app"
 
 msgid "Serviço"
-msgstr ""
+msgstr "Service"
 
 msgid "rodando"
 msgstr "running"
@@ -3929,94 +5492,94 @@ msgid "pronta"
 msgstr "ready"
 
 msgid "esperando"
-msgstr ""
+msgstr "waiting"
 
 msgid "suspensa"
-msgstr ""
+msgstr "suspended"
 
 msgid "apagada"
-msgstr ""
+msgstr "deleted"
 
 msgid "qualquer"
-msgstr ""
+msgstr "any"
 
 msgid "%s · núcleo %s · prioridade %u"
-msgstr ""
+msgstr "%s · core %s · priority %u"
 
 msgid "agora %.1f%%"
-msgstr ""
+msgstr "now %.1f%%"
 
 msgid "pico %.1f%%"
-msgstr ""
+msgstr "peak %.1f%%"
 
 msgid "últimos 60 s"
-msgstr ""
+msgstr "last 60 s"
 
 msgid "Pilha: menor folga já vista"
-msgstr ""
+msgstr "Stack: lowest headroom ever seen"
 
 msgid "Dono"
-msgstr ""
+msgstr "Owner"
 
 msgid "Pilha em"
-msgstr ""
+msgstr "Stack in"
 
 msgid "Zerar pico desta tarefa"
-msgstr ""
+msgstr "Reset this task's peak"
 
 msgid "a tarefa terminou"
-msgstr ""
+msgstr "the task has ended"
 
 msgid "Escolha uma tarefa"
-msgstr ""
+msgstr "Choose a task"
 
 msgid "Tarefa"
-msgstr ""
+msgstr "Task"
 
 msgid "livre de %s"
-msgstr ""
+msgstr "free of %s"
 
 msgid "Maior bloco"
-msgstr ""
+msgstr "Largest block"
 
 msgid "Menor já vista"
-msgstr ""
+msgstr "Lowest ever seen"
 
 msgid "Programa (flash)"
-msgstr ""
+msgstr "Program (flash)"
 
 msgid "usado de %s"
-msgstr ""
+msgstr "used of %s"
 
 msgid "Folga"
-msgstr ""
+msgstr "Headroom"
 
 msgid "crítico"
-msgstr ""
+msgstr "critical"
 
 msgid "atenção"
-msgstr ""
+msgstr "warning"
 
 msgid "normal"
 msgstr "normal"
 
 msgid "RAM interna"
-msgstr ""
+msgstr "Internal RAM"
 
 msgid "PSRAM"
 msgstr "PSRAM"
 
 msgid "RAM interna livre · 5 min"
-msgstr ""
+msgstr "Free internal RAM · 5 min"
 
 msgid "CPU agora"
-msgstr ""
+msgstr "CPU now"
 
 msgid "Pilha mais justa"
-msgstr ""
+msgstr "Tightest stack"
 
 msgid "na tela"
-msgstr ""
+msgstr "on screen"
 
 msgid "na fila"
 msgstr "queued"
@@ -4031,46 +5594,61 @@ msgid "sem uso há %us"
 msgstr "unused for %us"
 
 msgid "fundo"
-msgstr ""
+msgstr "background"
 
 msgid "%s · no PC"
-msgstr ""
+msgstr "%s · on PC"
 
 msgid "Eventos recentes"
-msgstr ""
+msgstr "Recent events"
 
 msgid "ver todos"
-msgstr ""
+msgstr "see all"
 
 msgid "no ar %s · %d tarefas"
-msgstr ""
+msgstr "up %s · %d tasks"
 
 msgid "RAM interna livre"
-msgstr ""
+msgstr "Free internal RAM"
 
 msgid "PSRAM livre"
-msgstr ""
+msgstr "Free PSRAM"
 
 msgid "Apps abertos"
-msgstr ""
+msgstr "Open apps"
 
 msgid "Segurando o sono"
-msgstr ""
+msgstr "Holding off sleep"
 
 msgid "nenhum"
 msgstr "none"
 
-msgid "Parar"
-msgstr "Stop"
+msgid "Voltar ao SSH: %s@%s"
+msgstr "Back to SSH: %s@%s"
 
-msgid "fim"
-msgstr "ended"
-
-msgid "Terminal"
-msgstr "Terminal"
+msgid "↓ fim"
+msgstr "↓ end"
 
 msgid "%dx%d (do PC) - digite para ajustar"
 msgstr "%dx%d (from the PC) - type to fit"
+
+msgid "A autenticidade do servidor '%s:%d' não pode ser confirmada."
+msgstr "The authenticity of host '%s:%d' can't be established."
+
+msgid "A impressão digital da chave é %s."
+msgstr "Key fingerprint is %s."
+
+msgid "Continuar conectando (sim/não)? "
+msgstr "Are you sure you want to continue connecting (yes/no)? "
+
+msgid "Permissão negada, tente de novo."
+msgstr "Permission denied, please try again."
+
+msgid "senha de %s@%s: "
+msgstr "%s@%s's password: "
+
+msgid "Local"
+msgstr "Local"
 
 msgid "Encerrar?"
 msgstr "End?"
@@ -4078,20 +5656,77 @@ msgstr "End?"
 msgid "Encerrar"
 msgstr "End"
 
-msgid "conectando..."
-msgstr "connecting..."
+msgid "sem tracado ainda"
+msgstr "no trace yet"
 
-msgid "Servidor novo - confira a impressão digital"
-msgstr "New server - check the fingerprint"
+msgid "GRAVANDO"
+msgstr "RECORDING"
 
-msgid "Recusar"
-msgstr "Reject"
+msgid "PARADO"
+msgstr "STOPPED"
 
-msgid "Aceitar"
-msgstr "Accept"
+msgid "trilha #%04lu  "
+msgstr "track #%04lu   "
 
-msgid "senha de %s@%s"
-msgstr "password for %s@%s"
+msgid "hoje: trilha #%04lu, desde %02d:%02d  "
+msgstr "today: track #%04lu, since %02d:%02d  "
+
+msgid "nenhuma trilha hoje ainda      "
+msgstr "no track today yet             "
+
+msgid "pontos: %lu      "
+msgstr "points: %lu      "
+
+msgid "sem modulo GPS no Grove"
+msgstr "no GPS module on the Grove"
+
+msgid "GPS sem fix - aguardando"
+msgstr "GPS no fix - waiting"
+
+msgid "GPS com fix"
+msgstr "GPS has fix"
+
+msgid "gps: %s"
+msgstr "gps: %s"
+
+msgid "VER HISTORICO"
+msgstr "HISTORY"
+
+msgid "AVISO: LIGADO"
+msgstr "ALERT: ON"
+
+msgid "AVISO: MUDO"
+msgstr "ALERT: MUTE"
+
+msgid "continuar segue no mesmo arquivo; nova manda esta para o histórico"
+msgstr "continue keeps the same file; new sends this one to history"
+
+msgid "fechar este app NÃO afeta a gravação - só o botão liga/desliga"
+msgstr "closing this app does NOT affect recording - only the on/off button"
+
+msgid "CONTINUAR HOJE"
+msgstr "CONTINUE TODAY"
+
+msgid "NOVA TRILHA"
+msgstr "NEW TRACK"
+
+msgid "INICIAR GRAVAÇÃO"
+msgstr "START REC"
+
+msgid "TRILHA #%04lu"
+msgstr "TRACK #%04lu"
+
+msgid "Escolha uma sessão"
+msgstr "Pick a session"
+
+msgid "nenhuma sessão gravada ainda"
+msgstr "no session recorded yet"
+
+msgid "%lu pontos no arquivo (mostrando %lu)"
+msgstr "%lu points in the file (showing %lu)"
+
+msgid "%lu pontos"
+msgstr "%lu points"
 
 msgid "Trilha"
 msgstr "Trail"
@@ -4135,14 +5770,8 @@ msgstr "  (no sound)"
 msgid "De novo"
 msgstr "Again"
 
-msgid "Pausar"
-msgstr "Pause"
-
 msgid "Vídeo"
 msgstr "Video"
-
-msgid "Mais tocadas"
-msgstr "Most played"
 
 msgid "Pop"
 msgstr "Pop"
@@ -4156,38 +5785,11 @@ msgstr "Jazz"
 msgid "MPB"
 msgstr "MPB"
 
-msgid "Sertanejo"
-msgstr "Sertanejo"
-
-msgid "Notícias"
-msgstr "News"
-
 msgid "Gospel"
 msgstr "Gospel"
 
-msgid "Clássica"
-msgstr "Classical"
-
 msgid "%u,%u kHz"
 msgstr "%u.%u kHz"
-
-msgid "Pausada"
-msgstr "Paused"
-
-msgid "Reconectando..."
-msgstr "Reconnecting..."
-
-msgid "Parada"
-msgstr "Stopped"
-
-msgid "Rádio"
-msgstr "Radio"
-
-msgid "Favoritas"
-msgstr "Favorites"
-
-msgid "Buscar"
-msgstr "Search"
 
 msgid "Nenhuma favorita ainda."
 msgstr "No favorites yet."
@@ -4195,20 +5797,8 @@ msgstr "No favorites yet."
 msgid "Busque uma rádio e toque na estrela."
 msgstr "Search for a station and tap the star."
 
-msgid "Nome da rádio"
-msgstr "Station name"
-
-msgid "Buscando..."
-msgstr "Searching..."
-
-msgid "Nada encontrado."
-msgstr "Nothing found."
-
 msgid "Escolha um estilo ou digite o nome da rádio."
 msgstr "Pick a genre or type the station name."
-
-msgid "Buscas e cliques vão ao Radio Browser (radio-browser.info)."
-msgstr "Searches and clicks go to Radio Browser (radio-browser.info)."
 
 msgid "Buscar rádio"
 msgstr "Search radio"
@@ -4238,61 +5828,70 @@ msgid "Favoritas ainda carregando"
 msgstr "Favorites still loading"
 
 msgid "medidas do I2C interno zeradas: janela nova\n"
-msgstr ""
+msgstr "internal I2C measurements reset: new window\n"
 
 msgid "--- I2C interno: janela de %lu s ---\n"
-msgstr ""
+msgstr "--- internal I2C: %lu s window ---\n"
 
 msgid "trilho %-6s: %lu chamada(s), %lu de fora da ui (ultima: %s)\n"
-msgstr ""
+msgstr "rail %-6s: %lu call(s), %lu from outside the ui (last: %s)\n"
 
 msgid "divergencias (bit relido != pedido): %lu"
-msgstr ""
+msgstr "mismatches (bit read back != requested): %lu"
 
 msgid " (ultima: trilho %s, tarefa %s)"
-msgstr ""
+msgstr " (last: rail %s, task %s)"
 
 msgid "; leituras que falharam: %lu\n"
-msgstr ""
+msgstr "; failed reads: %lu\n"
 
 msgid "M5.update (tarefa ui): %lu medido(s); ultimo %.2f ms, maior %.2f ms, p99 ate %lu ms\n"
-msgstr ""
+msgstr "M5.update (ui task): %lu measured; last %.2f ms, max %.2f ms, p99 up to %lu ms\n"
 
 msgid "trava do I2C: %lu vez(es) pega; maior espera %.2f ms (%s, %s); maior posse %.2f ms (%s, %s)\n"
-msgstr ""
+msgstr "I2C lock: taken %lu time(s); longest wait %.2f ms (%s, %s); longest hold %.2f ms (%s, %s)\n"
 
 msgid "  0x%02x %-13s = (falhou a leitura)\n"
-msgstr ""
+msgstr "  0x%02x %-13s = (read failed)\n"
 
 msgid "a tortura ja esta rodando\n"
-msgstr ""
+msgstr "the stress test is already running\n"
 
 msgid "nao consegui ler os expansores: tortura cancelada\n"
-msgstr ""
+msgstr "could not read the expanders: stress test cancelled\n"
 
 msgid "tortura: %d volta(s); sem nada plugado no USB-A, por favor\n"
-msgstr ""
+msgstr "stress test: %d turn(s); with nothing plugged into USB-A, please\n"
 
 msgid "nao consegui criar as tarefas\n"
-msgstr ""
+msgstr "could not create the tasks\n"
 
 msgid "tortura %s: divergencias do USB-A %lu; bits alheios alterados %lu; leituras que falharam %lu\n"
-msgstr ""
+msgstr "stress test %s: USB-A mismatches %lu; foreign bits changed %lu; failed reads %lu\n"
 
 msgid "(prazo de 60 s estourou)"
-msgstr ""
+msgstr "(60 s deadline expired)"
 
 msgid "terminou"
-msgstr ""
+msgstr "finished"
 
 msgid "uso: i2c tortura <voltas 1-100000>\n"
-msgstr ""
+msgstr "usage: i2c tortura <turns 1-100000>\n"
 
 msgid "uso: i2c <sda> <scl>   (ex: i2c 49 50)\n"
 msgstr "usage: i2c <sda> <scl>   (ex: i2c 49 50)\n"
 
 msgid "nao da para varrer o I2C com '%s' aberto - ele pode estar usando\no mesmo barramento externo. Volte para a tela inicial e tente de novo.\n"
 msgstr "cannot scan I2C with '%s' open - it may be using\nthe same external bus. Go back to the home screen and try again.\n"
+
+msgid "G%d e do sistema (%s) - veja 'pinos'\n"
+msgstr "G%d belongs to the system (%s) - see 'pinos'\n"
+
+msgid "G%d esta em uso por um app Berry (%s) - veja 'pinos'\n"
+msgstr "G%d is in use by a Berry app (%s) - see 'pinos'\n"
+
+msgid "o Grove esta em uso pelo %s\n"
+msgstr "the Grove is in use by %s\n"
 
 msgid "nao da para varrer o I2C com o teclado conectado - ele usa o\nbarramento externo. Desconecte o teclado e tente de novo.\n"
 msgstr "cannot scan I2C with the keyboard connected - it uses the\nexternal bus. Disconnect the keyboard and try again.\n"
@@ -4405,6 +6004,15 @@ msgstr "magenta in white : %.2f%% of the frame\n"
 msgid "nao veio quadro para medir\n"
 msgstr "no frame came to measure\n"
 
+msgid "livre"
+msgstr "free"
+
+msgid "app"
+msgstr "app"
+
+msgid "dono do Grove agora: "
+msgstr "Grove owner now: "
+
 msgid "pedido feito - a interface sonda no proximo ciclo (uns 4s).\nrode 'grove' depois para ver o que achou.\n"
 msgstr "request made - the interface probes on the next cycle (about 4s).\nrun 'grove' afterwards to see what it found.\n"
 
@@ -4420,9 +6028,6 @@ msgstr "  power   : %s\n"
 msgid "  porta   : %s\n"
 msgstr "  port    : %s\n"
 
-msgid "livre"
-msgstr "free"
-
 msgid "  sondagem em andamento...\n"
 msgstr "  probing...\n"
 
@@ -4430,49 +6035,49 @@ msgid "\ntrocou o modulo do cabo? use 'grove trocar'\n"
 msgstr "\nchanged the module on the cable? use 'grove switch'\n"
 
 msgid "medidas zeradas: janela nova\n"
-msgstr ""
+msgstr "measurements reset: new window\n"
 
 msgid "--- controlador SDMMC: janela de %lu s ---\n"
-msgstr ""
+msgstr "--- SDMMC controller: %lu s window ---\n"
 
 msgid "cartao: pede %d kHz; real agora %d kHz%s\n"
-msgstr ""
+msgstr "card: requests %d kHz; actual now %d kHz%s\n"
 
 msgid " (desmontado)"
-msgstr ""
+msgstr " (unmounted)"
 
 msgid "montagens: %lu (%lu falha(s)), %.1f por hora, media %lu ms, maior %lu ms; passageiras %lu; falhas seguidas em 40 MHz %d\n"
-msgstr ""
+msgstr "mounts: %lu (%lu failure(s)), %.1f per hour, average %lu ms, max %lu ms; transient %lu; consecutive failures at 40 MHz %d\n"
 
 msgid "tabela de drives do FatFs: %lu posse(s); maior espera %lu ms; maior posse %lu ms (%s)\n"
-msgstr ""
+msgstr "FatFs drive table: %lu hold(s); longest wait %lu ms; longest hold %lu ms (%s)\n"
 
 msgid "slot %d (%s): %lu comando(s), %.1f MB; espera media %.2f ms, maior %.1f ms (%s), > 20 ms: %lu; maior posse %.1f ms (%s)\n"
-msgstr ""
+msgstr "slot %d (%s): %lu command(s), %.1f MB; average wait %.2f ms, max %.1f ms (%s), > 20 ms: %lu; longest hold %.1f ms (%s)\n"
 
 msgid "  erros: prazo %lu, crc %lu, resposta %lu, tamanho %lu, sem cartao %lu, estado %lu, outro %lu; recuperacoes %lu, prazos sem preso %lu; acima de 32 KB %lu\n"
-msgstr ""
+msgstr "  errors: timeout %lu, crc %lu, response %lu, size %lu, no card %lu, state %lu, other %lu; recoveries %lu, timeouts without stuck %lu; above 32 KB %lu\n"
 
 msgid "slot %d: %s, %lu kHz pedidos, %d bit(s)%s\n"
-msgstr ""
+msgstr "slot %d: %s, %lu kHz requested, %d bit(s)%s\n"
 
 msgid "de pe"
-msgstr ""
+msgstr "up"
 
 msgid "fora"
-msgstr ""
+msgstr "down"
 
 msgid " (subindo)"
-msgstr ""
+msgstr " (coming up)"
 
 msgid "IDF: host %s, %d slot(s) contados\n"
-msgstr ""
+msgstr "IDF: host %s, %d slot(s) counted\n"
 
 msgid "reinicios preventivos: %lu pedido(s), %lu feito(s) (controlador preso); recusas %lu, ressincronias %lu, host reerguido %lu; ultimo motivo '%s'\n"
-msgstr ""
+msgstr "preventive resets: %lu requested, %lu done (controller stuck); refusals %lu, resyncs %lu, host rebuilt %lu; last reason '%s'\n"
 
 msgid "cartao ocioso: %lu s (faixa %d-%d; vale no proximo uso)\n"
-msgstr ""
+msgstr "card idle: %lu s (range %d-%d; applies on next use)\n"
 
 msgid "gravador: %lu B esperando, %lu linha(s) gravadas, %lu perdida(s) desde o boot\n"
 msgstr "writer: %lu B waiting, %lu line(s) written, %lu lost since boot\n"
@@ -4649,7 +6254,7 @@ msgid " (recortados)"
 msgstr " (cut)"
 
 msgid "sem memoria para a lista\n"
-msgstr ""
+msgstr "out of memory for the list\n"
 
 msgid "erro: cartao nao montou (%s)\n"
 msgstr "error: card did not mount (%s)\n"
@@ -4660,14 +6265,8 @@ msgstr "analyzing"
 msgid "cancelada"
 msgstr "cancelled"
 
-msgid "erro"
-msgstr "error"
-
 msgid "parada"
 msgstr "stopped"
-
-msgid "portas"
-msgstr "ports"
 
 msgid "qualidade"
 msgstr "quality"
@@ -4792,9 +6391,6 @@ msgstr "no quality test yet ('lan qualidade')\n"
 msgid "gateway"
 msgstr "gateway"
 
-msgid "internet"
-msgstr "internet"
-
 msgid "  DNS         %d ms (maior %d ms)\n"
 msgstr "  DNS         %d ms (max %d ms)\n"
 
@@ -4853,13 +6449,13 @@ msgid "falhou (enlace mudo?) %08lX\n"
 msgstr "failed (link silent?) %08lX\n"
 
 msgid "canal vai de 0 a 7\n"
-msgstr ""
+msgstr "channel ranges from 0 to 7\n"
 
 msgid "enviado no canal %d\n"
-msgstr ""
+msgstr "sent on channel %d\n"
 
 msgid "falhou no canal %d\n"
-msgstr ""
+msgstr "failed on channel %d\n"
 
 msgid "enviado\n"
 msgstr "sent\n"
@@ -4942,20 +6538,14 @@ msgstr "\n%d message(s), %d unread:\n"
 msgid "  de %08lX (snr %.1f, %s): %s%s\n"
 msgstr "  from %08lX (snr %.1f, %s): %s%s\n"
 
-msgid "enviando"
-msgstr ""
-
-msgid "entregue"
-msgstr ""
-
 msgid "ouvido"
-msgstr ""
+msgstr "heard"
 
 msgid "sem eco"
-msgstr ""
+msgstr "no echo"
 
 msgid "%d de 32 vagas ocupadas\n"
-msgstr ""
+msgstr "%d of 32 slots used\n"
 
 msgid "rastro do Grove %s\n"
 msgstr "Grove trace %s\n"
@@ -5111,7 +6701,7 @@ msgid "'%s' nao estava guardada\n"
 msgstr "'%s' was not saved\n"
 
 msgid "'%s' nao e um subcomando do wifi - nada foi gravado.\n  para guardar uma rede com esse nome: wifi gravar \"%s\" <senha>\n"
-msgstr ""
+msgstr "'%s' is not a wifi subcommand - nothing was saved.\n  to save a network with that name: wifi gravar \"%s\" <password>\n"
 
 msgid "varrendo por 6 s... rode 'ble' depois\n"
 msgstr "scanning for 6 s... run 'ble' afterwards\n"
@@ -5159,22 +6749,22 @@ msgid "recusado: '%s'\n"
 msgstr "refused: '%s'\n"
 
 msgid "na fila, nos canais 1-13 sem soltar o Wi-Fi: '%s'\n"
-msgstr ""
+msgstr "queued, on channels 1-13 without dropping Wi-Fi: '%s'\n"
 
 msgid "na fila, varrendo os canais 1-13 (o Wi-Fi cai por alguns segundos): '%s'\n"
 msgstr "queued, sweeping channels 1-13 (Wi-Fi drops for a few seconds): '%s'\n"
 
 msgid "ronda so conectado ao roteador e sem canal fixo\n"
-msgstr ""
+msgstr "ronda only when connected to the router and without a fixed channel\n"
 
 msgid "ronda pedida: escutando os canais 1-13 (resultado em 'espnow')\n"
-msgstr ""
+msgstr "ronda requested: listening on channels 1-13 (result in 'espnow')\n"
 
 msgid "visita pedida: canal %d, %d ms (resultado no log)\n"
-msgstr ""
+msgstr "visita requested: channel %d, %d ms (result in the log)\n"
 
 msgid "recusado (canal %d, %d ms)\n"
-msgstr ""
+msgstr "refused (channel %d, %d ms)\n"
 
 msgid "nenhuma mensagem guardada\n"
 msgstr "no message stored\n"
@@ -5204,10 +6794,10 @@ msgid "meu MAC: %02X:%02X:%02X:%02X:%02X:%02X   msgs: %d   ouvidos: %d\n"
 msgstr "my MAC: %02X:%02X:%02X:%02X:%02X:%02X   msgs: %d   heard: %d\n"
 
 msgid "outros canais sem soltar o Wi-Fi: %s   visitas: %lu ok, %lu falha(s)\n"
-msgstr ""
+msgstr "other channels without dropping Wi-Fi: %s   visits: %lu ok, %lu failure(s)\n"
 
 msgid "  %02X:%02X:%02X:%02X:%02X:%02X  canal %s  %d dBm  ha %lu s\n"
-msgstr ""
+msgstr "  %02X:%02X:%02X:%02X:%02X:%02X  channel %s  %d dBm  %lu s ago\n"
 
 msgid "imagem %s, %ld bytes - gravando no slot livre do C6\n"
 msgstr "image %s, %ld bytes - writing to the free C6 slot\n"
@@ -5252,25 +6842,25 @@ msgid "  ultima remontagem %lu ms; tempo desmontado %lu s\n"
 msgstr "  last remount %lu ms; time torn down %lu s\n"
 
 msgid "  controlador SDMMC: recuperacoes %u, prazos sem trava %u\n"
-msgstr ""
+msgstr "  SDMMC controller: recoveries %u, timeouts without lock %u\n"
 
 msgid "  pacotes STA no P4: tx aceitos %lu, enviados %lu, perdidos %lu | rx lidos %lu, entregues %lu\n"
 msgstr "  STA packets on the P4: tx accepted %lu, sent %lu, lost %lu | rx read %lu, delivered %lu\n"
 
 msgid "  tx do P4 por tipo/porta: %s\n"
-msgstr ""
+msgstr "  P4 tx by type/port: %s\n"
 
 msgid "  sono automatico: %s; ultimo bloqueio: %s\n"
-msgstr ""
+msgstr "  automatic sleep: %s; last block: %s\n"
 
 msgid "  ultimo pedido para religar: %s\n"
-msgstr ""
+msgstr "  last request to reconnect: %s\n"
 
 msgid "  ARP gratuito descartado dormindo: %lu\n"
-msgstr ""
+msgstr "  gratuitous ARP dropped while asleep: %lu\n"
 
 msgid "  gerente do enlace: %s\n"
-msgstr ""
+msgstr "  link manager: %s\n"
 
 msgid "  (o C6 nao respondeu ao INFO)\n"
 msgstr "  (the C6 did not answer INFO)\n"
@@ -5291,13 +6881,13 @@ msgid "  filtro do C6 (P4 dormindo): %lu ARP respondido(s), %lu descartado(s), %
 msgstr "  C6 filter (P4 asleep): %lu ARP answered, %lu dropped, %lu frame(s) woke the P4\n"
 
 msgid "  C6 antigo, sem motivos\n"
-msgstr ""
+msgstr "  old C6, no reasons\n"
 
 msgid "  despertares por: IP %u, ESP-NOW %u, guardados vencidos %u, mensagem %u, P4 %u, outro %u\n"
-msgstr ""
+msgstr "  wake-ups by: IP %u, ESP-NOW %u, expired stored %u, message %u, P4 %u, other %u\n"
 
 msgid "  filtrados: %lu IPv4 de outro IP, %lu IPv6 de grupo; guardados e entregues depois %u (perdidos %u)\n"
-msgstr ""
+msgstr "  filtered: %lu IPv4 for another IP, %lu IPv6 multicast; stored and delivered later %u (lost %u)\n"
 
 msgid "janela pedida\n"
 msgstr "window requested\n"
@@ -5320,6 +6910,9 @@ msgstr "OFF"
 msgid "laco: %d ok, %d recusado(s), %d falha(s)\n"
 msgstr "loop: %d ok, %d refused, %d failed\n"
 
+msgid "enlace nao esta de pe: 'c6 acordar' antes\n"
+msgstr "link is not up: run 'c6 acordar' first\n"
+
 msgid "o C6 nao respondeu (firmware antigo?)\n"
 msgstr "the C6 did not answer (old firmware?)\n"
 
@@ -5336,16 +6929,16 @@ msgid "o enlace NAO voltou - 'wifi desligar' e 'wifi ligar'\n"
 msgstr "the link did NOT come back - 'wifi off' and 'wifi on'\n"
 
 msgid "TESTE armado: o C6 fica preso em reset no religar; o enlace vai FALHAR e o Wi-Fi volta sozinho (~50 s)\n"
-msgstr ""
+msgstr "TEST armed: the C6 stays stuck in reset on reconnect; the link will FAIL and Wi-Fi comes back by itself (~50 s)\n"
 
 msgid "nao dormiu (%s): rode 'c6 acordar' para disparar o religar\n"
-msgstr ""
+msgstr "did not sleep (%s): run 'c6 acordar' to trigger the reconnect\n"
 
 msgid "enlace de pe (o teste nao falhou?)\n"
-msgstr ""
+msgstr "link up (did the test not fail?)\n"
 
 msgid "o religar falhou como esperado\n"
-msgstr ""
+msgstr "the reconnect failed as expected\n"
 
 msgid "C6 dormindo no repouso: %s\n"
 msgstr "C6 sleeping while idle: %s\n"
@@ -5463,9 +7056,6 @@ msgstr "no router connected\n"
 
 msgid "FTM contra %02X:%02X:%02X:%02X:%02X:%02X (canal %u, FTM %s no anuncio)...\n"
 msgstr "FTM against %02X:%02X:%02X:%02X:%02X:%02X (channel %u, FTM %s in the beacon)...\n"
-
-msgid "SIM"
-msgstr "YES"
 
 msgid "sem resposta do C6 em 5 s\n"
 msgstr "no answer from the C6 in 5 s\n"
@@ -5612,7 +7202,7 @@ msgid "sem internet: %s\n"
 msgstr "no internet: %s\n"
 
 msgid "%s\n\n%s\n\n(%s)\n"
-msgstr ""
+msgstr "%s\n\n%s\n\n(%s)\n"
 
 msgid "nada encontrado para '%s'\n"
 msgstr "nothing found for '%s'\n"
@@ -5723,7 +7313,7 @@ msgid "\n  CPU%% do aparelho (os dois nucleos somam 100%%): um nucleo cheio = 50
 msgstr "\n  device CPU%% (both cores add up to 100%%): one full core = 50%%.\n"
 
 msgid "  Tarefas do enlace com o C6 (sdio_*, eh_*) criadas/encerradas neste boot: %lu (ciclo de sono, nao logadas).\n"
-msgstr ""
+msgstr "  C6 link tasks (sdio_*, eh_*) created/ended this boot: %lu (sleep cycle, not logged).\n"
 
 msgid "--- memoria ---\n"
 msgstr "--- memory ---\n"
@@ -5828,16 +7418,16 @@ msgid "CONFIG_PM_ENABLE desligado: nao ha travas para mostrar\n"
 msgstr "CONFIG_PM_ENABLE is off: there are no locks to show\n"
 
 msgid "ja esta em repouso - 'tocar 360 640' acorda\n"
-msgstr ""
+msgstr "already idle - 'tocar 360 640' wakes it\n"
 
 msgid "repouso confirmado (modo REPOUSO). 'energia quem' mostra o estado.\n"
-msgstr ""
+msgstr "idle confirmed (REPOUSO mode). 'energia quem' shows the state.\n"
 
 msgid "o repouso nao aconteceu em 3 s - ver o log de 'power'/'energia'\n"
-msgstr ""
+msgstr "idle did not happen within 3 s - see the 'power'/'energia' log\n"
 
 msgid "teto aceito - a tela continua ligada, de olho em underrun/piscada azul\nagora. Se der problema, 'energia teto %d' desfaz na hora.\n"
-msgstr ""
+msgstr "cap accepted - the screen stays on, watch for underrun/blue flicker\nnow. If there is a problem, 'energia teto %d' undoes it at once.\n"
 
 msgid "RECUSADO - o log de erro acima ('power') explica o motivo.\n"
 msgstr "REFUSED - the error log above ('power') explains why.\n"
@@ -5847,9 +7437,6 @@ msgstr "--- power ---\n"
 
 msgid "  agora    : %.2f V   %.0f mA   %.0f mW   %d%%   CPU %d MHz\n"
 msgstr "  now      : %.2f V   %.0f mA   %.0f mW   %d%%   CPU %d MHz\n"
-
-msgid "carregando"
-msgstr "charging"
 
 msgid "na bateria"
 msgstr "on battery"
@@ -5990,37 +7577,37 @@ msgid "CORROMPIDO - o endereco esta acima; o log do sistema guarda a linha\n"
 msgstr "CORRUPTED - the address is above; the system log keeps the line\n"
 
 msgid "modo: %s ha %lu s (sono leve %s)\n"
-msgstr ""
+msgstr "mode: %s for %lu s (light sleep %s)\n"
 
 msgid "ultima transicao: %s -> %s ha %lu s (%s)\n"
-msgstr ""
+msgstr "last transition: %s -> %s %lu s ago (%s)\n"
 
 msgid "por que nao dormiu: %s\n"
-msgstr ""
+msgstr "why it did not sleep: %s\n"
 
 msgid "nada barrou"
-msgstr ""
+msgstr "nothing blocked"
 
 msgid "%d pedido(s) de energia:\n"
-msgstr ""
+msgstr "%d power request(s):\n"
 
 msgid "  %-10s %-22s ha %lu s, vence em %ld s\n"
-msgstr ""
+msgstr "  %-10s %-22s for %lu s, expires in %ld s\n"
 
 msgid "  %-10s %-22s ha %lu s\n"
-msgstr ""
+msgstr "  %-10s %-22s for %lu s\n"
 
 msgid "ouvintes (ultimo/maior ms):"
-msgstr ""
+msgstr "listeners (last/max ms):"
 
 msgid "travas do gerente: sem_sono %s, cpu_max %s\n"
-msgstr ""
+msgstr "manager locks: sem_sono %s, cpu_max %s\n"
 
 msgid "PEGA"
-msgstr ""
+msgstr "HELD"
 
 msgid "solta"
-msgstr ""
+msgstr "free"
 
 msgid "%d recurso(s) em uso (com a tela apagada o clock vai de 40 a 180 MHz)\n"
 msgstr "%d resource(s) in use (with the screen off the clock runs 40 to 180 MHz)\n"
@@ -6029,13 +7616,13 @@ msgid "  %-16s %-20s ha %lu s\n"
 msgstr "  %-16s %-20s for %lu s\n"
 
 msgid "medidas de energia zeradas: janela nova\n"
-msgstr ""
+msgstr "power measurements reset: new window\n"
 
 msgid "tortura: OK\n"
-msgstr ""
+msgstr "stress test: OK\n"
 
 msgid "tortura: FALHOU\n"
-msgstr ""
+msgstr "stress test: FAILED\n"
 
 msgid "sono leve em repouso: %s (vale no proximo repouso)\n"
 msgstr "light sleep while idle: %s (applies on the next sleep)\n"
@@ -6050,7 +7637,7 @@ msgid "soltou"
 msgstr "released"
 
 msgid "sono leve: ajuste %s, agora %s\nrecursos em uso: %s\n"
-msgstr ""
+msgstr "light sleep: setting %s, now %s\nresources in use: %s\n"
 
 msgid "DORMINDO entre eventos"
 msgstr "SLEEPING between events"
@@ -6059,10 +7646,10 @@ msgid "acordado"
 msgstr "awake"
 
 msgid "seguram o sono:"
-msgstr ""
+msgstr "holding sleep:"
 
 msgid " ninguem"
-msgstr ""
+msgstr " nobody"
 
 msgid "com o cabo USB ligado o console impede o sono - meca na bateria ('energia ensaio')\n"
 msgstr "with the USB cable plugged in the console prevents sleep - measure on battery ('power trial')\n"
@@ -6156,9 +7743,6 @@ msgstr "playing"
 
 msgid "pausado"
 msgstr "paused"
-
-msgid "parado"
-msgstr "stopped"
 
 msgid "blocos %lu de %lu ms | fila secou %lu vez(es) | decodificar: media %lu us, pior %lu us\n"
 msgstr "blocks %lu of %lu ms | queue ran dry %lu time(s) | decode: average %lu us, worst %lu us\n"
@@ -6296,25 +7880,25 @@ msgid "desligado - os 5V do conector cortados"
 msgstr "off - the connector's 5V cut"
 
 msgid "medidas do USB-A zeradas: janela nova\n"
-msgstr ""
+msgstr "USB-A measurements reset: new window\n"
 
 msgid "--- USB-A: janela de %lu s ---\n"
-msgstr ""
+msgstr "--- USB-A: %lu s window ---\n"
 
 msgid "5V ligados %lu; chegaram ao descritor %lu (com sono leve liberado %lu); aparelhos %lu; discos %lu; montados %lu\n"
-msgstr ""
+msgstr "5V on %lu; reached the descriptor %lu (with light sleep released %lu); devices %lu; disks %lu; mounted %lu\n"
 
 msgid "falhas: abrir %lu; instalar %lu (%s); montar %lu (%s); sem drive livre %lu\n"
-msgstr ""
+msgstr "failures: open %lu; install %lu (%s); mount %lu (%s); no free drive %lu\n"
 
 msgid "ignorados: aparelho ocupado %lu, disco ocupado %lu; eventos perdidos %lu; saidas %lu\n"
-msgstr ""
+msgstr "ignored: device busy %lu, disk busy %lu; lost events %lu; exits %lu\n"
 
 msgid "5V -> aparelho: ultimo %ld ms, maior %ld ms; 5V -> /usb: ultimo %ld ms, maior %ld ms; espetados com a porta ligada %lu\n"
-msgstr ""
+msgstr "5V -> device: last %ld ms, max %ld ms; 5V -> /usb: last %ld ms, max %ld ms; plugged in with the port on %lu\n"
 
 msgid "porta segurou o sono %lu vez(es); prazo vencido sem aparelho %lu; corte dos 5V adiado %lu\n"
-msgstr ""
+msgstr "port held sleep %lu time(s); deadline expired with no device %lu; 5V cut postponed %lu\n"
 
 msgid "sem o disco de %s\n"
 msgstr "no disk from %s\n"
@@ -6362,19 +7946,19 @@ msgid "medida zerada - use o aparelho (role, abra apps) e rode 'tela'\n"
 msgstr "measurement reset - use the device (scroll, open apps) and run 'display'\n"
 
 msgid "  quem sujou (areas por etapa da interface):\n"
-msgstr ""
+msgstr "  who dirtied (areas per UI stage):\n"
 
 msgid "    %-40.40s %7lu areas %8.1f MB\n"
-msgstr ""
+msgstr "    %-40.40s %7lu areas %8.1f MB\n"
 
 msgid "    (nada)\n"
-msgstr ""
+msgstr "    (nothing)\n"
 
 msgid "  pedidos de redesenho      : parcial %lu (%.1f/s)  completo %lu (%.1f/s)  relogio do app %lu (%.1f/s)\n"
-msgstr ""
+msgstr "  redraw requests           : partial %lu (%.1f/s)  full %lu (%.1f/s)  app clock %lu (%.1f/s)\n"
 
 msgid "  avisos de servico (voltas):"
-msgstr ""
+msgstr "  service notices (turns):"
 
 msgid "\n  (rode 'tela medir' para abrir uma janela de medida)\n"
 msgstr "\n  (run 'display measure' to open a measurement window)\n"
@@ -6402,9 +7986,6 @@ msgstr "  draw per pass             : full %.2f ms (%lu)  partial %.2f ms (%lu)\
 
 msgid "  passada completa por app (desde o boot, ms medios):\n"
 msgstr "  full pass per app (since boot, average ms):\n"
-
-msgid "app"
-msgstr "app"
 
 msgid "vezes"
 msgstr "times"
@@ -6578,10 +8159,10 @@ msgid "piscada: %lums - reaplicando o perfil inteiro (trilhos + brilho + pm)\n"
 msgstr "flicker: %lums - reapplying the whole profile (rails + brightness + pm)\n"
 
 msgid "piscada: %lums - esp_pm_configure de novo (pela ui)\n"
-msgstr ""
+msgstr "flicker: %lums - esp_pm_configure again (by the ui)\n"
 
 msgid "RECUSADO - ver o log de 'power' (sono leve ligado?)\n"
-msgstr ""
+msgstr "REFUSED - see the 'power' log (light sleep on?)\n"
 
 msgid "piscada: %lums - 5V do Grove OFF, 1s, ON (o C6L reinicia)\n"
 msgstr "flicker: %lums - Grove 5V OFF, 1s, ON (the C6L restarts)\n"
@@ -6650,7 +8231,7 @@ msgid "ja esta rodando\n"
 msgstr "already running\n"
 
 msgid "os 3 anteriores ainda estao parando - tente de novo em 1 s\n"
-msgstr ""
+msgstr "the previous 3 are still stopping - try again in 1 s\n"
 
 msgid "3 apps de mentira no ar: app-mapa (GPS/200ms), app-nivel (IMU/o mais rapido\npossivel), app-log (GPS+IMU/1s). Abra apps de verdade agora e compare.\n'simulacao parar' quando terminar.\n"
 msgstr "3 fake apps up: app-map (GPS/200ms), app-level (IMU/as fast as\npossible), app-log (GPS+IMU/1s). Open real apps now and compare.\n'simulation stop' when you are done.\n"
@@ -6757,6 +8338,9 @@ msgstr "turning off"
 msgid "servico Meshtastic"
 msgstr "Meshtastic service"
 
+msgid "app Berry (pinos)"
+msgstr "Berry app (pins)"
+
 msgid "ninguem"
 msgstr "nobody"
 
@@ -6766,11 +8350,68 @@ msgstr "GPS (NMEA)"
 msgid "Meshtastic (C6L)"
 msgstr "Meshtastic (C6L)"
 
-msgid "desconhecido"
-msgstr "unknown"
-
 msgid "nada"
 msgstr "nothing"
+
+msgid "teclado (I2C externo)"
+msgstr "keyboard (external I2C)"
+
+msgid "C6 (SDIO)"
+msgstr "C6 (SDIO)"
+
+msgid "RS485"
+msgstr "RS485"
+
+msgid "luz da tela"
+msgstr "screen backlight"
+
+msgid "toque (interrupcao)"
+msgstr "touch (interrupt)"
+
+msgid "USB (console)"
+msgstr "USB (console)"
+
+msgid "som (I2S)"
+msgstr "sound (I2S)"
+
+msgid "I2C interno"
+msgstr "internal I2C"
+
+msgid "sem ligacao"
+msgstr "not connected"
+
+msgid "camera"
+msgstr "camera"
+
+msgid "console (UART0)"
+msgstr "console (UART0)"
+
+msgid "cartao SD"
+msgstr "SD card"
+
+msgid "conector do teclado"
+msgstr "keyboard connector"
+
+msgid "teclado (interrupcao)"
+msgstr "keyboard (interrupt)"
+
+msgid "saida"
+msgstr "output"
+
+msgid "entrada"
+msgstr "input"
+
+msgid "analogico"
+msgstr "analog"
+
+msgid "PWM"
+msgstr "PWM"
+
+msgid "I2C"
+msgstr "I2C"
+
+msgid "serial"
+msgstr "serial"
 
 msgid "no computador (USB)"
 msgstr "on the computer (USB)"
@@ -6851,22 +8492,28 @@ msgid "[ conectado ]"
 msgstr "[ connected ]"
 
 msgid "Hoje"
-msgstr ""
+msgstr "Today"
 
 msgid "HOJE"
 msgstr "TODAY"
 
 msgid "Ontem"
-msgstr ""
+msgstr "Yesterday"
 
 msgid "ONTEM"
 msgstr "YESTERDAY"
 
 msgid "ontem"
-msgstr ""
+msgstr "yesterday"
 
 msgid "reenviar"
-msgstr ""
+msgstr "resend"
+
+msgid "%d mensagens novas"
+msgstr "%d new messages"
+
+msgid "Respondendo a"
+msgstr "Replying to"
 
 msgid "nenhuma mensagem ainda"
 msgstr "no messages yet"
@@ -6900,9 +8547,6 @@ msgstr "Word"
 
 msgid "Linha"
 msgstr "Line"
-
-msgid "Tudo"
-msgstr "All"
 
 msgid "Palavra copiada"
 msgstr "Word copied"
@@ -6946,9 +8590,6 @@ msgstr "Also open on the PC: %s"
 msgid "Roda de fundo; desliga sozinho após 10 min sem uso."
 msgstr "Runs in the background; turns off after 10 min unused."
 
-msgid "Desligar"
-msgstr "Turn off"
-
 msgid "Usar pelo navegador do PC"
 msgstr "Use from the PC browser"
 
@@ -6960,12 +8601,6 @@ msgstr "Only on when you ask; turns off after 10 min unused."
 
 msgid "Já abertos no PC: %s (a mesma senha)"
 msgstr "Already open on the PC: %s (same password)"
-
-msgid "Ligar"
-msgstr "Turn on"
-
-msgid "camera"
-msgstr "camera"
 
 msgid "som"
 msgstr "sound"
@@ -6982,23 +8617,23 @@ msgstr "radio"
 msgid "serial do Grove"
 msgstr "Grove serial"
 
-msgid "USB-A"
-msgstr "USB-A"
-
 msgid "cartao"
 msgstr "SD card"
 
-msgid "tomada"
-msgstr "wall power"
+msgid "pinos"
+msgstr "pins"
+
+msgid "Em segundo plano"
+msgstr "In the background"
 
 msgid "Parar?"
 msgstr "Stop?"
 
+msgid "Nenhum app aberto ainda"
+msgstr "No app opened yet"
+
 msgid "Música"
 msgstr "Music"
-
-msgid "Em segundo plano"
-msgstr "In the background"
 
 msgid "Avisos"
 msgstr "Notifications"
@@ -7014,9 +8649,6 @@ msgstr "%d above - drag"
 
 msgid "%d abaixo - arraste"
 msgstr "%d below - drag"
-
-msgid "Início"
-msgstr "Home"
 
 msgid "P4 · méd %.0f°"
 msgstr "P4 · avg %.0f°"
@@ -7069,8 +8701,8 @@ msgstr "Remove"
 msgid "espaço"
 msgstr "space"
 
-msgid "BUSCAR"
-msgstr "SEARCH"
+msgid "O script parou com um erro:"
+msgstr "The script stopped with an error:"
 
 msgid "domingo"
 msgstr "Sunday"
@@ -7135,6 +8767,12 @@ msgstr "{dia}, {mes} {n}"
 msgid "Esvaziando a lixeira"
 msgstr "Emptying the trash"
 
+msgid "%s: %d arquivo(s)"
+msgstr "%s: %d file(s)"
+
+msgid "Movido"
+msgstr "Moved"
+
 msgid "Mover falhou"
 msgstr "Move failed"
 
@@ -7168,32 +8806,17 @@ msgstr "the disk refused"
 msgid "Lixeira: %s, %s"
 msgstr "Trash: %s, %s"
 
-msgid "resumo"
-msgstr "summary"
+msgid "Bateria vazia"
+msgstr "Battery empty"
 
-msgid "redes em volta"
-msgstr "nearby networks"
-
-msgid "aparelhos"
-msgstr "devices"
-
-msgid "nomes"
-msgstr "names"
-
-msgid "salvando"
-msgstr "saving"
-
-msgid "serviços"
-msgstr "services"
+msgid "desligando - ligue na tomada"
+msgstr "shutting down - plug in the charger"
 
 msgid "ping"
 msgstr "ping"
 
 msgid "traceroute"
 msgstr "traceroute"
-
-msgid "velocidade"
-msgstr "speed"
 
 msgid "o Wi-Fi caiu ou a rede mudou"
 msgstr "Wi-Fi dropped or the network changed"
@@ -7228,35 +8851,17 @@ msgstr "%d new devices on network %s"
 msgid "este aparelho"
 msgstr "this device"
 
-msgid "equip. de rede"
-msgstr "network gear"
-
-msgid "celular"
-msgstr "phone"
-
-msgid "computador"
-msgstr "computer"
-
 msgid "TV"
 msgstr "TV"
 
-msgid "impressora"
-msgstr "printer"
+msgid "USB-A, sem o nó espetado"
+msgstr "USB-A, no node plugged in"
 
-msgid "câmera"
-msgstr "camera"
+msgid "cabo USB-A, conversando"
+msgstr "USB-A cable, talking"
 
-msgid "casa inteligente"
-msgstr "smart home"
-
-msgid "videogame"
-msgstr "game console"
-
-msgid "caixa de som"
-msgstr "speaker"
-
-msgid "armazenamento"
-msgstr "storage"
+msgid "cabo USB-A, esperando o nó"
+msgstr "USB-A cable, waiting for the node"
 
 msgid "cabo Grove, conversando"
 msgstr "Grove cable, talking"
@@ -7269,9 +8874,6 @@ msgstr "Internet chosen: waiting for Wi-Fi to connect"
 
 msgid "Internet escolhida: vai conectar em instantes"
 msgstr "Internet chosen: will connect in a moment"
-
-msgid "Desligada"
-msgstr "Off"
 
 msgid "Em espera: o nó no Grove tem prioridade"
 msgstr "Standing by: the node on the Grove has priority"
@@ -7375,6 +8977,21 @@ msgstr "USB drive"
 msgid "sem vaga para o rádio"
 msgstr "no slot for the radio"
 
+msgid "pouca memória"
+msgstr "low memory"
+
+msgid "sem memória para a rede"
+msgstr "no memory for the network"
+
+msgid "a rede parou"
+msgstr "the network stopped"
+
+msgid "alto-falante ocupado"
+msgstr "speaker busy"
+
+msgid "sem Wi-Fi"
+msgstr "no Wi-Fi"
+
 msgid "resposta grande demais"
 msgstr "response too large"
 
@@ -7384,6 +9001,239 @@ msgstr "no response from the catalog"
 msgid "resposta inválida do catálogo"
 msgstr "invalid response from the catalog"
 
+msgid "certificado inválido"
+msgstr "invalid certificate"
+
+msgid "sem conexão"
+msgstr "no connection"
+
+msgid "redirecionamentos demais"
+msgstr "too many redirects"
+
+msgid "redirecionamento inválido"
+msgstr "invalid redirect"
+
+msgid "servidor indisponível"
+msgstr "server unavailable"
+
+msgid "HLS não suportado"
+msgstr "HLS not supported"
+
+msgid "playlist inválida"
+msgstr "invalid playlist"
+
+msgid "formato não suportado"
+msgstr "unsupported format"
+
+msgid "estação fora do ar"
+msgstr "station off the air"
+
+#~ msgid "sem o nó (cabo, Bluetooth ou internet)"
+#~ msgstr "without the node (cable, Bluetooth or internet)"
+
+#~ msgid "Com o nó no Bluetooth o cabo Grove fica livre para o GPS."
+#~ msgstr "With the node on Bluetooth, the Grove cable is free for the GPS."
+
+#~ msgid "Servidor novo - confira a impressão digital"
+#~ msgstr "New server - check the fingerprint"
+
+#~ msgid "Aceitar"
+#~ msgstr "Accept"
+
+#~ msgid "senha de %s@%s"
+#~ msgstr "password for %s@%s"
+
+#~ msgid "só pelo rádio"
+#~ msgstr "radio only"
+
+#~ msgid "só favoritos"
+#~ msgstr "favorites only"
+
+#~ msgid "Nome longo"
+#~ msgstr "Long name"
+
+#~ msgid "%1 de %2 nós"
+#~ msgstr "%1 of %2 nodes"
+
+#~ msgid "60 MHz é o padrão"
+#~ msgstr "60 MHz is the default"
+
+#~ msgid "Internet do Tab5 (MQTT)"
+#~ msgstr "Tab5 internet (MQTT)"
+
+#~ msgid "Nome e papel"
+#~ msgstr "Name and role"
+
+#~ msgid "Localização"
+#~ msgstr "Location"
+
+#~ msgid "Rádio LoRa"
+#~ msgstr "LoRa radio"
+
+#~ msgid "Conexões e internet"
+#~ msgstr "Connections and internet"
+
+#~ msgid "Avisos e tela"
+#~ msgstr "Alerts and screen"
+
+#~ msgid "som das notificações"
+#~ msgstr "notification sound"
+
+#~ msgid "relógio do nó"
+#~ msgstr "node clock"
+
+#~ msgid "tocar para acertar com o Tab5"
+#~ msgstr "tap to set from the Tab5"
+
+#~ msgid "reiniciar o nó"
+#~ msgstr "restart the node"
+
+#~ msgid "toque de novo para confirmar"
+#~ msgstr "tap again to confirm"
+
+#~ msgid "tocar para reiniciar"
+#~ msgstr "tap to restart"
+
+#~ msgid "%lu  ·  tocar para ver o diário"
+#~ msgstr "%lu  ·  tap to see the log"
+
+#~ msgid "conversar pelo PC"
+#~ msgstr "chat from the PC"
+
+#~ msgid "não compartilhada"
+#~ msgstr "not shared"
+
+#~ msgid " e ao se mover"
+#~ msgstr " and when moving"
+
+#~ msgid "%s / %s  ·  %s saltos"
+#~ msgstr "%s / %s  ·  %s hops"
+
+#~ msgid "Wi-Fi %s"
+#~ msgstr "Wi-Fi %s"
+
+#~ msgid "Bluetooth %s  ·  %s  ·  MQTT %s"
+#~ msgstr "Bluetooth %s  ·  %s  ·  MQTT %s"
+
+#~ msgid "não"
+#~ msgstr "no"
+
+#~ msgid "pelo Tab5"
+#~ msgstr "through the Tab5"
+
+#~ msgid "som %s  ·  telemetria %s"
+#~ msgstr "sound %s  ·  telemetry %s"
+
+#~ msgid "%s  ·  %lu reinícios"
+#~ msgstr "%s  ·  %lu restarts"
+
+#~ msgid "Reinícios do nó"
+#~ msgstr "Node restarts"
+
+#~ msgid "nenhum reinício anotado ainda"
+#~ msgstr "no restart logged yet"
+
+#~ msgid "TOQUE DE NOVO"
+#~ msgstr "TAP AGAIN"
+
+#~ msgid "LIMPAR DIÁRIO"
+#~ msgstr "CLEAR LOG"
+
+#~ msgid "+%d mais antigos (no cartão: Meshtastic/reinicios.txt)"
+#~ msgstr "+%d older (on the card: Meshtastic/reinicios.txt)"
+
+#~ msgid "o motivo exato só aparece no log USB do nó; aqui é dedução"
+#~ msgstr "the exact reason only shows in the node's USB log; this is a deduction"
+
+#~ msgid "• escolhida"
+#~ msgstr "• chosen"
+
+#~ msgid "● no nó agora"
+#~ msgstr "● on the node now"
+
+#~ msgid "REDES  (toque para escolher)"
+#~ msgstr "NETWORKS  (tap to choose)"
+
+#~ msgid "nenhuma rede guardada - use NOVA REDE ou TRAZER DO TAB5"
+#~ msgstr "no saved network - use NEW NETWORK or BRING FROM TAB5"
+
+#~ msgid "ligue o Wi-Fi e grave: depois de reiniciar, as redes aparecem aqui"
+#~ msgstr "turn on Wi-Fi and save: after the restart, the networks show up here"
+
+#~ msgid "GRAVAR NO NÓ"
+#~ msgstr "SAVE TO NODE"
+
+#~ msgid "DESCARTAR"
+#~ msgstr "DISCARD"
+
+#~ msgid "NOVA REDE"
+#~ msgstr "NEW NETWORK"
+
+#~ msgid "TRAZER DO TAB5"
+#~ msgstr "BRING FROM TAB5"
+
+#~ msgid "nome (como aparece na lista)"
+#~ msgstr "name (as shown in the list)"
+
+#~ msgid "endereço do servidor (host ou host:porta)"
+#~ msgstr "server address (host or host:port)"
+
+#~ msgid "usuário"
+#~ msgstr "user"
+
+#~ msgid "raiz dos tópicos (ex.: msh/EU_868)"
+#~ msgstr "topic root (e.g. msh/EU_868)"
+
+#~ msgid "Internet do Tab5"
+#~ msgstr "Tab5 internet"
+
+#~ msgid "Editar servidor"
+#~ msgstr "Edit server"
+
+#~ msgid "Novo servidor"
+#~ msgstr "New server"
+
+#~ msgid "(vazio - tocar para editar)"
+#~ msgstr "(empty - tap to edit)"
+
+#~ msgid "USAR"
+#~ msgstr "USE"
+
+#~ msgid "MODELO: %s"
+#~ msgstr "TEMPLATE: %s"
+
+#~ msgid "CONFIRMAR"
+#~ msgstr "CONFIRM"
+
+#~ msgid "APAGAR"
+#~ msgstr "DELETE"
+
+#~ msgid "SERVIDOR MQTT  (toque para usar)"
+#~ msgstr "MQTT SERVER  (tap to use)"
+
+#~ msgid "+ adicionar servidor"
+#~ msgstr "+ add server"
+
+#~ msgid "editar"
+#~ msgstr "edit"
+
+#~ msgid "senha do Wi-Fi do nó (8 a 64 letras)"
+#~ msgstr "node Wi-Fi password (8 to 64 letters)"
+
+#~ msgid "sem o nó (cabo ou Bluetooth) - só o que é do Tab5"
+#~ msgstr "no node (cable or Bluetooth) - Tab5 settings only"
+
+#~ msgid "Configurar o nó"
+#~ msgstr "Configure the node"
+
+#~ msgid "o nó grava e reinicia"
+#~ msgstr "the node saves and restarts"
+
+#~ msgid "rede nova pronta - toque GRAVAR NO NÓ (o nó reinicia)"
+#~ msgstr "new network ready - tap SAVE TO NODE (the node restarts)"
+
+#~ msgid "\"%s\" escolhida - toque GRAVAR NO NÓ (o nó reinicia)"
+#~ msgstr "\"%s\" chosen - tap SAVE TO NODE (the node restarts)"
 
 #~ msgid "energia\ttensao, corrente, % e historico por minuto\nenergia quem\tos recursos em uso: quem segura a suspensao e por que\nenergia travas [seg]\tquem impede o light sleep (espera seg antes)\nenergia repouso <mhz>\tforca o repouso agora nesse clock\nenergia teto <mhz>\tlimita o CPU com a tela acesa (o maximo desfaz)\nenergia sono [on|off]\tsono leve do P4 em repouso (contrato de economia)\nenergia ensaio comecar [min] [fases]\tmede na bateria quanto cada servico gasta em repouso (fases 1 = so a base)\nenergia ensaio [parar]\to resultado do ensaio (ou para e devolve os ajustes)"
 #~ msgstr "power\tvoltage, current, % and per-minute history\npower who\tresources in use: who holds off sleep and why\npower locks [sec]\twho prevents light sleep (waits sec first)\npower idle <mhz>\tforces sleep now at that clock\npower ceiling <mhz>\tlimits the CPU with the screen on (the maximum undoes it)\npower sleep [on|off]\tP4 light sleep while idle (power-saving contract)\npower trial start [min] [phases]\tmeasures on battery how much each service uses while idle (phases 1 = base only)\npower trial [stop]\tthe trial result (or stops it and restores the settings)"
@@ -7933,9 +9783,6 @@ msgstr "invalid response from the catalog"
 
 #~ msgid "usuário@servidor (ou usuário@servidor:porta)"
 #~ msgstr "user@server (or user@server:port)"
-
-#~ msgid "Conectar"
-#~ msgstr "Connect"
 
 #~ msgid "A sessão continua no PC: toque em No PC"
 #~ msgstr "The session continues on the PC: tap On PC"

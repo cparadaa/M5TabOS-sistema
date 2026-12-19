@@ -70,7 +70,7 @@ static void pa_fonte(lgfx::LovyanGFX& d, bool negrito, int px)
   d.setTextSize(1);
 }
 
-static const app_t* app_por_nome(const char* nome)
+const app_t* app_por_nome(const char* nome)
 {
   if (!nome) { return nullptr; }
   for (int i = 0; i < SISTEMA_NUM_APPS; ++i) {

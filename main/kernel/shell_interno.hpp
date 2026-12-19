@@ -46,6 +46,7 @@ extern const app_t* s_remover_app;   // esperando o "Remover" da confirmacao
 // ---------------------------------------------------------------------------
 // shell_barra.cpp:
 uint16_t cor_do_nivel(notif_nivel_t n);   // a cor de cada gravidade: barra, central e bloqueio
+const app_t* app_por_nome(const char* nome);   // o app pelo nome (nullptr = nenhum): central e bloqueio
 void hora_agora(char* out, size_t n);     // a hora da barra de cima (e da tela de bloqueio)
 
 // shell_home.cpp:
@@ -60,3 +61,6 @@ void home_remover_tocar(int tx, int ty);
 // shell_avisos.cpp:
 bool painel_avisos_rolar(int y0, int dy);
 void painel_avisos_tocar(const area_t& a, int tx, int ty);
+
+// core_desenho.cpp: px do topo que o app aberto reservou (app_t.reserva_topo)
+int reserva_topo_app(void);

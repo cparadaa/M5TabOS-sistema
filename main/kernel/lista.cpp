@@ -22,6 +22,7 @@ void lista_definir(lista_t* l, uint8_t ancoragem, int n,
   l->janela_ant = { 0, 0, 0, 0 };
   l->no_ar = false;
   l->sujo_de = 1; l->sujo_ate = 0;
+  l->sobreposto = false;
 }
 
 static int somar(const lista_t* l)
@@ -82,6 +83,52 @@ static int y_do_primeiro(const lista_t* l, const area_t& j)
     y0 = j.y - l->rol.atual;
   }
   return y0 + l->topo;
+}
+
+// Os itens que aparecem na janela do ultimo desenho (a janela vem dela).
+bool lista_visiveis(const lista_t* l, int* primeiro, int* ultimo)
+{
+  const area_t& j = l->janela_ant;
+  if (!l->no_ar || l->n <= 0) { return false; }
+  int y = y_do_primeiro(l, j) - j.y;
+  int p = -1, u = -1;
+  for (int i = 0; i < l->n && y < j.altura; ++i) {
+    y += l->altura(i, l->ctx);
+    if (y <= 0) { continue; }   // ainda acima da janela
+    if (p < 0) { p = i; }
+    u = i;
+  }
+  if (p < 0) { return false; }
+  *primeiro = p; *ultimo = u;
+  return true;
+}
+
+int lista_item_do_topo(const lista_t* l, int* dy)
+{
+  const area_t& j = l->janela_ant;
+  if (!l->no_ar) { return -1; }
+  int y = y_do_primeiro(l, j) - j.y;
+  for (int i = 0; i < l->n; ++i) {
+    const int h = l->altura(i, l->ctx);
+    if (y + h > 0) { *dy = y; return i; }
+    y += h;
+  }
+  return -1;
+}
+
+void lista_fixar_item(lista_t* l, int i, int dy)
+{
+  if (!l->medida_ok) { lista_itens_mudaram(l, l->n); }
+  const int alt = l->janela_ant.altura;
+  if (i < 0 || i >= l->n || alt <= 0) { return; }
+  int antes = l->topo;   // a soma das alturas ate o item i
+  for (int k = 0; k < i; ++k) { antes += l->altura(k, l->ctx); }
+  // A conta inversa de y_do_primeiro: o topo do item na janela = dy.
+  int atual = (l->rol.ancoragem == ROLAGEM_FIM) ? dy + l->total - alt - antes : antes - dy;
+  const int max = std::max(0, l->total - alt);
+  atual = std::min(std::max(atual, 0), max);
+  l->rol.atual = l->rol.no_visor = atual;
+  l->tudo = true;
 }
 
 static int largura_item(const area_t& j) { return j.largura - BARRA_MARGEM - BARRA_LARG; }
@@ -174,9 +221,9 @@ bool lista_desenhar(lista_t* l, lgfx::LovyanGFX& d, const area_t& j, uint16_t fu
     desenhar_faixa(l, d, j, j, fundo);
     rolagem_sincronizar(&l->rol);
     l->sujo_de = 1; l->sujo_ate = 0;   // a janela inteira ja cobriu os marcados
-  } else if (rolagem_pendente(&l->rol) && !dentro_do_recorte(d, j)) {
+  } else if (rolagem_pendente(&l->rol) && (l->sobreposto || !dentro_do_recorte(d, j))) {
     // Mover pixels da janela levaria junto o que esta fora do recorte (as
-    // barras): desenha de novo, recortado.
+    // barras) ou o que o app pintou por cima (sobreposto): desenha de novo, recortado.
     desenhar_faixa(l, d, j, j, fundo);
     rolagem_sincronizar(&l->rol);
     tudo = true;

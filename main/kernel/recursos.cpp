@@ -33,6 +33,7 @@ static const politica_t POLITICA[RECURSO_N] = {
   /* CARTAO          */ { N_("cartao"),          true,  false, false, false },   // gravacao longa: sem pausas
   /* ENERGIA_EXTERNA */ { N_("tomada"),          true,  false, false, false },   // na tomada a resposta vale mais que a economia
   /* TELA_ACESA      */ { N_("tela acesa"),      false, false, false, true  },
+  /* PINOS           */ { N_("pinos"),           true,  false, false, false },   // a serial perde bytes e o PWM para no sono leve
 };
 
 // Na PSRAM (R2): so tarefas leem e escrevem (sob o s_mux), nenhuma ISR nem

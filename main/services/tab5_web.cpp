@@ -13,6 +13,7 @@
 #include <unistd.h>   // close (o socket que o httpd entrega no close_fn)
 #include "mbedtls/base64.h"
 #include "app.h"
+#include "idioma.h"
 #include "notificacao.h"
 #include "pool_tarefas.h"
 #include "tab5_donos.hpp"
@@ -635,16 +636,68 @@ bool tab5_web_ws_enviar(int fd, const void* d, size_t n, bool texto)
   return httpd_ws_send_data(srv, fd, &q) == ESP_OK;
 }
 
+// ---- Traducao das paginas -------------------------------------------------
+// Nas paginas e no janelas.js, texto marcado {{assim}} sai como tr("assim"): o
+// mesmo en.po do aparelho (ferramentas/idiomas.py extrai os marcadores). Junta a
+// saida num buffer e manda em blocos (cada send_chunk e uma escrita no socket).
+// Estatico: so a tarefa unica do httpd chama tab5_web_pagina.
+struct saida_t { httpd_req_t* req; char buf[1024]; size_t n; esp_err_t err; };
+
+static void sai(saida_t* s, const char* p, size_t n)
+{
+  while (n && s->err == ESP_OK) {
+    if (s->n == sizeof(s->buf)) { s->err = httpd_resp_send_chunk(s->req, s->buf, s->n); s->n = 0; }
+    const size_t k = n < sizeof(s->buf) - s->n ? n : sizeof(s->buf) - s->n;
+    memcpy(s->buf + s->n, p, k);
+    s->n += k; p += k; n -= k;
+  }
+}
+
+// O texto traduzido cai tanto no HTML quanto dentro de strings do JS: aspas,
+// barra invertida e '<' viram equivalentes que nao fecham a string nem abrem tag.
+static void sai_traduzido(saida_t* s, const char* t)
+{
+  for (; *t; t++) {
+    if      (*t == '\'') { sai(s, "\xe2\x80\x99", 3); }   // ’
+    else if (*t == '"')  { sai(s, "\xe2\x80\x9d", 3); }   // ”
+    else if (*t == '<')  { sai(s, "\xe2\x80\xb9", 3); }   // ‹
+    else if (*t == '\\') { sai(s, "/", 1); }
+    else                 { sai(s, t, 1); }
+  }
+}
+
+static esp_err_t enviar_traduzido(httpd_req_t* req, const char* p, const char* fim)
+{
+  static saida_t s;
+  static char chave[256];
+  s.req = req; s.n = 0; s.err = ESP_OK;
+  while (p < fim) {
+    const char* a = strstr(p, "{{");   // a pagina termina em '\0' (TEXT)
+    const char* b = a ? strstr(a + 2, "}}") : nullptr;
+    if (!a || !b || b >= fim) { sai(&s, p, fim - p); break; }
+    sai(&s, p, a - p);
+    const size_t n = b - (a + 2);
+    if (n < sizeof(chave)) { memcpy(chave, a + 2, n); chave[n] = 0; sai_traduzido(&s, tr(chave)); }
+    else                   { sai(&s, a + 2, n); }   // longo demais para ser um texto: sai como esta
+    p = b + 2;
+  }
+  if (s.err == ESP_OK && s.n) { s.err = httpd_resp_send_chunk(req, s.buf, s.n); }
+  if (s.err == ESP_OK)        { s.err = httpd_resp_send_chunk(req, nullptr, 0); }
+  return s.err;
+}
+
 esp_err_t tab5_web_pagina(httpd_req_t* req, const char* inicio, const char* fim, const char* tipo)
 {
-  // O ETag muda a cada build (o hash do ELF cobre as paginas embutidas); calculado
-  // uma vez. Fica em memoria estatica: o httpd guarda o ponteiro ate enviar.
-  static char etag[24];
-  if (!etag[0]) {
+  // O ETag muda a cada build (o hash do ELF cobre as paginas embutidas) e com o
+  // idioma (a pagina sai traduzida). Fica em memoria estatica: o httpd guarda o
+  // ponteiro ate enviar.
+  static char hash[20], etag[32];
+  if (!hash[0]) {
     const uint8_t* h = esp_app_get_description()->app_elf_sha256;
-    snprintf(etag, sizeof(etag), "\"%02x%02x%02x%02x%02x%02x%02x%02x\"",
+    snprintf(hash, sizeof(hash), "%02x%02x%02x%02x%02x%02x%02x%02x",
              h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
   }
+  snprintf(etag, sizeof(etag), "\"%s-%s\"", hash, idioma_codigo(idioma_atual()));
   httpd_resp_set_type(req, tipo);
   httpd_resp_set_hdr(req, "ETag", etag);
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");   // guarda, mas revalida a cada abertura
@@ -653,7 +706,9 @@ esp_err_t tab5_web_pagina(httpd_req_t* req, const char* inicio, const char* fim,
     httpd_resp_set_status(req, "304 Not Modified");   // o navegador ja tem esta versao
     return httpd_resp_send(req, nullptr, 0);
   }
-  return httpd_resp_send(req, inicio, fim - inicio - 1);   // TEXT poe um '\0' no fim
+  fim -= 1;   // TEXT poe um '\0' no fim
+  if (!strstr(inicio, "{{")) { return httpd_resp_send(req, inicio, fim - inicio); }   // nada a traduzir (o tema)
+  return enviar_traduzido(req, inicio, fim);
 }
 
 int tab5_web_corpo(httpd_req_t* req, char* buf, size_t tam)
@@ -663,9 +718,13 @@ int tab5_web_corpo(httpd_req_t* req, char* buf, size_t tam)
     return -1;
   }
   size_t lido = 0;
+  int esperas = 0;   // o httpd tem UMA tarefa: quem promete corpo e nao manda nao pode prende-la
   while (lido < req->content_len) {
     const int r = httpd_req_recv(req, buf + lido, req->content_len - lido);
-    if (r == HTTPD_SOCK_ERR_TIMEOUT) { continue; }
+    if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+      if (++esperas > 3) { httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "o corpo nao chegou"); return -1; }
+      continue;
+    }
     if (r <= 0) { return -1; }
     lido += r;
   }
@@ -683,7 +742,9 @@ static int hex(char c)
 
 bool tab5_web_param(httpd_req_t* req, const char* nome, char* out, size_t n)
 {
-  char q[256], v[192];
+  // Do tamanho da URI do httpd (a URL de uma radio passa de 190). Estaticos: o
+  // httpd tem uma tarefa so, e 1 KB a mais na pilha dela (8 KB) pesaria.
+  static char q[CONFIG_HTTPD_MAX_URI_LEN + 1], v[CONFIG_HTTPD_MAX_URI_LEN + 1];
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) != ESP_OK) { return false; }
   if (httpd_query_key_value(q, nome, v, sizeof(v)) != ESP_OK) { return false; }
   size_t k = 0;

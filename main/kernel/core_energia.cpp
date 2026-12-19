@@ -70,14 +70,6 @@ void sistema_manter_acordado(uint32_t motivo, bool sim)
     }
   }
 }
-uint32_t sistema_acordado_bits(void)
-{
-  uint32_t r = 0;
-  if (energia_tem_prefixo(ENERGIA_TELA_ACESA, ENERGIA_DONO_APP)) { r |= SISTEMA_ACORDADO_APP; }
-  if (energia_tem(ENERGIA_TELA_ACESA, ENERGIA_DONO_RECURSOS))  { r |= SISTEMA_ACORDADO_RECURSOS; }
-  if (energia_tem(ENERGIA_TELA_ACESA, ENERGIA_DONO_NAVEGADOR)) { r |= SISTEMA_ACORDADO_NAVEGADOR; }
-  return r;
-}
 
 // TROCA DO RELOGIO DO PAINEL SO NA TAREFA DE INTERFACE. Trocar o relogio
 // destroi e recria o painel - e as paginas junto. No modo direto a interface

@@ -23,14 +23,10 @@ bool tab5_codec_cb(void* args, bool enabled);
 
 // Volume 0..255 (0 = mudo). Nao fala I2C: so guarda; a interface aplica.
 void tab5_codec_volume(uint8_t v);
-uint8_t tab5_codec_volume_atual(void);
 
 // Chamar so da tarefa de interface, a cada ciclo: aplica o volume novo e
 // vigia o fone (alto-falante ligado: a cada 500 ms; parado: a cada 5 s).
 void tab5_codec_vigiar(uint32_t agora_ms);
-
-// Ha fone no conector (ultima leitura)?
-bool tab5_codec_fone(void);
 
 // Texto curto com o estado, para o comando "som".
 void tab5_codec_estado(char* txt, size_t n);

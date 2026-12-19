@@ -13,6 +13,7 @@ static recurso_t recurso_de(tab5_uso_t u)
   switch (u) {
     case TAB5_USO_CAMERA:       return RECURSO_CAMERA;
     case TAB5_USO_SERIAL_GROVE: return RECURSO_SERIAL_GROVE;
+    case TAB5_USO_PINOS:        return RECURSO_PINOS;
     default:                    return RECURSO_N;
   }
 }

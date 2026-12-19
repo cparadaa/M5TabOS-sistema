@@ -6,7 +6,9 @@
                                   cria idiomas/fr.po com todos os textos vazios
 
 O que entra: todo tr("...") e N_("...") do main/ (literais vizinhos se
-juntam, como no C) e o .nome de cada app_t (o nome desenhado e tr(app->nome)).
+juntam, como no C), o .nome de cada app_t (o nome desenhado e tr(app->nome)) e
+os marcadores {{texto}} das paginas web de main/services (*.html, *.js): o
+servidor troca cada um por tr("texto") ao mandar a pagina (tab5_web_pagina).
 
 idiomas/M5tabOS.pot e o modelo. Em cada .po: a traducao que ja existe fica;
 texto novo entra com msgstr vazio; texto que saiu do codigo vai para o fim
@@ -27,6 +29,7 @@ POT = os.path.join(PASTA, "M5tabOS.pot")
 LIT = r'"(?:[^"\\\n]|\\.)*"'
 CHAMADA = re.compile(r'\b(?:tr|N_)\(\s*((?:' + LIT + r'\s*)+)\)')
 NOME_APP = re.compile(r'\.nome\s*=\s*(' + LIT + r')')
+MARCA_WEB = re.compile(r'\{\{([^{}\n]+?)\}\}')   # {{texto}} nas paginas web
 
 
 def sem_comentarios(c):
@@ -53,6 +56,19 @@ def juntar(literais):
 
 def extrair():
     textos = {}   # texto -> [arquivos], na ordem em que aparecem
+    # As paginas web: sem aspas nem barra invertida no marcador (o .po as escaparia
+    # e a chave nao bateria com o texto da pagina).
+    servicos = os.path.join(MAIN, 'services')
+    for a in sorted(os.listdir(servicos)):
+        if not a.endswith(('.html', '.js')):
+            continue
+        rel = os.path.relpath(os.path.join(servicos, a), RAIZ)
+        for m in MARCA_WEB.finditer(open(os.path.join(servicos, a), encoding='utf-8').read()):
+            t = m.group(1)
+            if '"' in t or '\\' in t:
+                sys.exit(f'{rel}: marcador com aspas ou barra invertida: {{{{{t}}}}}')
+            if rel not in textos.setdefault(t, []):
+                textos[t].append(rel)
     for pasta, _, arqs in sorted(os.walk(MAIN)):
         for a in sorted(arqs):
             if not a.endswith(('.cpp', '.hpp', '.h')) or a in ('fontes_suaves.cpp', 'tab5_emoji_dados.cpp'):

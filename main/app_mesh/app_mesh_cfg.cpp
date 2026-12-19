@@ -66,6 +66,7 @@ static const secao_def_t SECOES[SEC_N] = {
   { N_("Tela do nó"),         IC_TELA,        G_RADIO,      DO_RADIO },
   { N_("MQTT do nó"),         IC_MQTT,        G_MODULOS,    DO_RADIO },
   { N_("Telemetria"),         IC_TELEMETRIA,  G_MODULOS,    DO_RADIO },
+  { N_("Vizinhos"),           IC_VIZINHOS,    G_MODULOS,    DO_RADIO },
   { N_("Servidores MQTT"),    IC_SERVIDORES,  G_TAB5,       DO_TAB5  },
   { N_("Som de aviso"),       IC_SOM,         G_TAB5,       DO_TAB5  },
   { N_("No navegador do PC"), IC_PC,          G_TAB5,       DO_TAB5  },

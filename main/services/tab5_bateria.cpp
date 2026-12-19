@@ -8,6 +8,7 @@
 #include "ajustes.h"
 #include "trabalho.hpp"
 #include "app.h"
+#include "idioma.h"
 
 #include <M5Unified.h>
 #include <atomic>
@@ -111,8 +112,8 @@ static void comecar_desligamento(const tab5_medida_t& m, float aberto)
     M5.Display.fillScreen(TFT_BLACK);
     M5.Display.setTextColor(TFT_WHITE, TFT_BLACK);
     M5.Display.setTextDatum(middle_center);
-    M5.Display.drawString("Bateria vazia", M5.Display.width() / 2, M5.Display.height() / 2 - 30);
-    M5.Display.drawString("desligando - ligue na tomada", M5.Display.width() / 2, M5.Display.height() / 2 + 30);
+    M5.Display.drawString(tr("Bateria vazia"), M5.Display.width() / 2, M5.Display.height() / 2 - 30);
+    M5.Display.drawString(tr("desligando - ligue na tomada"), M5.Display.width() / 2, M5.Display.height() / 2 + 30);
     M5.Display.setTextDatum(top_left);
   }
   if (!sistema_trabalho_solto(gravar_tudo, nullptr)) { s_gravou = true; }

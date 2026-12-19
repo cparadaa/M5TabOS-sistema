@@ -56,6 +56,9 @@ typedef struct {
   area_t  janela_ant;    // para perceber que a janela mudou (teclado abriu)
   bool    no_ar;         // desenhada nesta tela (janela_ant vale para o toque)
   int     sujo_de, sujo_ate;   // itens a redesenhar sozinhos; de > ate = nenhum
+  // O app pinta algo POR CIMA da janela (um botao flutuante): rolar nao pode
+  // deslocar pixels (o que esta por cima iria junto) - a janela e repintada inteira.
+  bool    sobreposto;
 } lista_t;
 
 // Prepara a lista. ROLAGEM_INICIO = lida do topo; ROLAGEM_FIM = ancorada no
@@ -71,6 +74,18 @@ void lista_itens_mudaram(lista_t* l, int n);
 // Um item mudou de VALOR sem mudar de altura (idade de um no, contador de nao
 // lidas). So ele e redesenhado na proxima passada - e so se estiver visivel.
 void lista_item_mudou(lista_t* l, int i);
+
+// OS ITENS NA JANELA do ultimo desenho: o primeiro e o ultimo que aparecem (ainda
+// que cortados). false = a lista nao foi desenhada ou esta vazia.
+bool lista_visiveis(const lista_t* l, int* primeiro, int* ultimo);
+
+// A ANCORA para trocar os itens sem a tela pular (a janela de uma conversa que
+// desliza pelo historico): lista_item_do_topo diz qual item esta no topo da janela
+// e onde (*dy, em px abaixo do topo da janela; negativo = cortado em cima). Depois
+// de os itens mudarem (lista_itens_mudaram), lista_fixar_item poe o item 'i' de
+// volta nesse mesmo lugar. -1 = sem item.
+int  lista_item_do_topo(const lista_t* l, int* dy);
+void lista_fixar_item(lista_t* l, int i, int dy);
 
 // Volta para a origem (topo, ou o fim numa lista ancorada no fim).
 void lista_ao_inicio(lista_t* l);

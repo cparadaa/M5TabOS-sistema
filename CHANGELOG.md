@@ -7,6 +7,55 @@ lançar uma versão (`ferramentas/lancar.sh`), estão em `docs/VERSIONAMENTO.md`
 
 ## [Não lançado]
 
+## [0.9.5] - 2026-12-19
+
+### Adicionado
+- **Sistema em inglês**: apps, console, avisos dos serviços e páginas web
+  traduzidos (Ajustes > Idioma). README, guia do Berry e guia de apps também
+  em inglês (`README.en.md`, `docs/*.en.md`).
+- **Mesh**:
+  - C6L ligado no **USB-A** do Tab5 (via "Cabo USB-A"), que sobe sozinha no
+    boot e ao espetar o cabo; o Grove fica livre (para o GPS, por exemplo);
+  - reações com emoji e respostas;
+  - conversas sem limite, com faixa de mensagens novas e botão para descer;
+  - faixa de estado do rádio no topo e telas que atualizam ao vivo;
+  - mais ajustes do nó: repetir, LED, bipe, fuso, posição inteligente,
+    tela, ignorar MQTT e vizinhos;
+  - na web: aba Rádio (configuração do C6L, Wi-Fi do nó, posição fixa,
+    canais) e nós com avatar, distância, papel e sinal.
+- **Terminal / SSH**: sessão que rola com o dedo (histórico), botões
+  Local/Voltar, tamanho da tela certo e a linha do cursor visível com o
+  teclado aberto; tamanho de letra e entrelinha; senha pedida na própria tela.
+- **Berry**:
+  - página de Ajuda no Editor (no aparelho e no navegador), com índice,
+    busca e exemplos com cor;
+  - nomes da API também em inglês;
+  - módulo `pinos` (GPIO, analógico, PWM, I2C e serial nos pinos livres);
+  - `tela.imagem` e ícone com imagem na tela inicial;
+  - painel de apps (recentes e em segundo plano).
+- **Mapa dos pinos**: dono de cada um dos 55 GPIOs, e o comando `pinos` no
+  console.
+- **Tela de bloqueio** em dois estilos (cartões ou minimalista), escolhidos
+  em Ajustes.
+
+### Mudado
+- Editor de código: rolagem lenta sem tremor e acentos sem quadrado.
+- Câmera: cor melhor e sem ficar presa no escuro em pouca luz.
+- Rádio na web: o som sai num lugar só (tocar no navegador para o Tab5 e
+  vice-versa).
+
+### Corrigido
+- **C6 (Wi-Fi)**: a falha rara ao acordar não trava mais o rádio (trava do
+  envio recriada a cada desmontagem); se falhar, volta em ~7 s. A correção
+  está no firmware do C6, que o M5Burner não grava: o C6 se atualiza à
+  parte (ver `docs/RADIO_C6.md`).
+- **Bluetooth**: desligar não reinicia mais o Tab5.
+- Mesh: pede a configuração do nó de novo quando ela não chega inteira.
+- Conversa: a hora do rodapé não fica mais enorme depois de alguns símbolos.
+
+### Removido
+- Código e documentos que não eram mais usados.
+
 ## [0.9.2] - 2026-12-04
 
 ### Adicionado

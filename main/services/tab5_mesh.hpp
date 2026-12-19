@@ -121,6 +121,15 @@ typedef struct {
 
   // Estrela - derivado na copia (tab5_mesh_no), a lista mora no servico.
   bool     favorito;
+
+  // NO FIM DE PROPOSITO: o nodedb.bin gravado antes deles e um prefixo deste
+  // registro e continua sendo lido (ver carregar_nodedb).
+  // User.role (enum Config.DeviceConfig.Role): 0 = CLIENT (o comum).
+  uint8_t  papel;
+  // User.public_key veio com 32 bytes: aceita mensagem direta cifrada (PKI).
+  bool     tem_chave;
+  // rx_rssi (dBm) do ultimo pacote ouvido DIRETO pelo radio; 0 = nunca.
+  int16_t  rssi;
 } mesh_no_t;
 
 // ---------------------------------------------------------------------------
@@ -203,11 +212,22 @@ typedef struct {
   // que chega depois. 0 quando nao e nossa.
   uint32_t id;
 
+  // RESPOSTA E REACAO (Data.reply_id = 7 e Data.emoji = 8 do Meshtastic).
+  // resposta = id da mensagem a que esta responde (0 = nenhuma). reacao =
+  // o texto e um emoji de reacao a 'resposta' (o "tapback" do app oficial):
+  // a tela agrupa embaixo da mensagem original em vez de mostrar um balao.
+  uint32_t resposta;
+  bool     reacao;
+
   // Campos DERIVADOS, preenchidos na copia a partir do id - nao ficam no
   // cartao. O estado vive so em RAM: gravar "enviando" num arquivo e acordar
   // com ele no dia seguinte seria mentira.
   uint8_t  envio;                      // mesh_envio_t
   uint8_t  erro;                       // motivo, quando envio == MESH_FALHOU
+  // O byte onde a linha desta mensagem comeca no arquivo do cartao (0 = nao veio
+  // do cartao, ou e a primeira linha). So a leitura por posicao preenche; e o
+  // endereco da mensagem entre leituras (o arquivo so cresce no fim).
+  uint32_t pos;
 } mesh_msg_t;
 
 // Cria a tarefa do servico. NAO liga o trilho do Grove - quem faz isso e o
@@ -229,7 +249,7 @@ bool tab5_mesh_parar(void);
 // a conversa segue.
 bool tab5_mesh_soltar_grove(void);
 
-// Por onde o servico fala com o no (AJUSTES_MESH_SERIAL/BLUETOOTH) e como vai
+// Por onde o servico fala com o no (AJUSTES_MESH_*) e como vai
 // o enlace, em texto para a tela ("conectado a ...", "procurando ...").
 uint8_t     tab5_mesh_via(void);
 const char* tab5_mesh_enlace_descricao(void);
@@ -477,10 +497,25 @@ int  tab5_mesh_historico(int conversa, mesh_msg_t* saida, int max);
 // por ela. E o que o worker do app usa: entre o pedido e a leitura a ordem da
 // coluna pode mudar, a chave nao.
 int  tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max);
+// O mesmo por POSICAO no arquivo (byte), para a conversa sem limite: uma janela
+// que desliza pelo historico. Devolve n, em ordem cronologica (0 = a mais antiga).
+//   ate >= 0 (ou -1 = o fim) e desde < 0: as ULTIMAS 'max' mensagens antes do byte 'ate'.
+//   desde >= 0:                          as PRIMEIRAS 'max' a partir do byte 'desde'.
+// *ini = onde comeca a primeira devolvida (0 = nao ha mensagem mais antiga, no
+// ANTES DE); *fim = o byte logo depois da leitura (o 'desde' do proximo pedaco);
+// *tam = o tamanho do arquivo agora (*fim >= *tam: encostou no fim). Cada
+// mensagem traz tambem a propria posicao (mesh_msg_t.pos). Qualquer ponteiro de saida pode ser nullptr.
+int  tab5_mesh_historico_pedaco(bool canal, uint8_t idx, uint32_t no, int64_t ate, int64_t desde, int max,
+                                mesh_msg_t* saida, int64_t* ini, int64_t* fim, int64_t* tam);
 
 // Envia texto. para = 0xFFFFFFFF difunde no canal 'canal'; qualquer outro valor
 // e mensagem direta para aquele no. Devolve false se o enlace estiver mudo.
 bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto);
+
+// O mesmo, respondendo a mensagem de id 'resposta' (0 = mensagem comum). Com
+// reacao = true o texto e UM emoji de reacao a ela (resposta tem de ser != 0).
+bool tab5_mesh_enviar_resposta(uint32_t para, uint8_t canal, const char* texto,
+                               uint32_t resposta, bool reacao);
 
 // Estado de entrega de um pacote NOSSO, pelo id. Devolve MESH_ENVIO_NA quando
 // o id nao esta mais na tabela - so guardamos os ultimos envios, e nada

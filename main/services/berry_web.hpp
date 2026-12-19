@@ -28,3 +28,9 @@
 // false = ver tab5_web_abrir.
 // O servidor roda de fundo: fechar o Editor nao o desliga (ver tab5_web.hpp).
 bool berry_web_ligar(void);
+
+// A AJUDA (docs/BERRY_API.md e BERRY_API.en.md, embutidas no firmware) no
+// idioma da interface: portugues em "pt", ingles em qualquer outro. *ini e
+// *fim cobrem o texto e o '\0' final do TEXT (como em tab5_web_pagina).
+// Quem mostra: o app Editor e a rota GET /editor/ajuda.
+void berry_ajuda(const char** ini, const char** fim);

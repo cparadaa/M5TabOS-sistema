@@ -1078,7 +1078,10 @@ static void tratar_enlace_caiu(void)
   guardar_ap(nullptr);
   // FALHOU ANTES dos eventos: o tratador (outra tarefa) os ve e nao o apaga.
   s_estado = TAB5_WIFI_FALHOU;
-  s_retomar_ms = 0;   // a retomada recomeca do passo curto
+  // A retomada (subida fria, com reset do C6 pelo pino) comeca JA, e nao em RETOMAR_MIN_MS:
+  // e ela que recupera o C6 que nao voltou de um sono; antes o Wi-Fi ficava ~35 s fora.
+  s_retomar_passo = RETOMAR_MIN_MS / 2;   // dobra para o minimo se esta tambem falhar
+  s_retomar_ms = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount());
   // Os eventos que o C6 nao vai mais mandar: quem os posta e a FSM do esp_hosted
   // (STA_DISCONNECTED se estava associado, depois STA_STOP, que tira o netif do
   // lwIP - sem ele, o proximo STA_START da "netif already added") e zera o estado

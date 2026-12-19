@@ -1,5 +1,6 @@
 // Configuracao do no Meshtastic - ver o aviso grande em tab5_mesh_admin.hpp.
 #include "tab5_mesh_admin.hpp"
+#include "tab5_mesh_wifi_no.hpp"   // as redes que o Tab5 guardou para o no
 #include "mesh_pb.hpp"   // o codec do servico, um so para leitura e escrita
 
 #include <string.h>
@@ -46,7 +47,7 @@ void tab5_mesh_interno_reapresentar_em(uint32_t ms, bool reiniciou);   // pedir 
 
 typedef struct { bool tem; uint16_t n; uint8_t b[BRUTO_MAX]; } bruto_t;
 
-// O que cada campo editavel e no protobuf. Todos varint.
+// O que cada campo editavel e no protobuf. Todos varint (o tzdef, string, e a parte).
 typedef struct { bool modulo; uint8_t secao; uint8_t num; } campo_def_t;
 static const campo_def_t CAMPOS[MESH_CFG_N] = {
   /* PAPEL       */ { false, 1,  1 },   // DeviceConfig.role
@@ -62,6 +63,18 @@ static const campo_def_t CAMPOS[MESH_CFG_N] = {
   /* GPS_MODO    */ { false, 2, 13 },   // PositionConfig.gps_mode
   /* TELA_S      */ { false, 5,  1 },   // DisplayConfig.screen_on_secs
   /* OK_MQTT     */ { false, 6, 105 },  // LoRaConfig.config_ok_to_mqtt
+  /* REBROADCAST */ { false, 1,  6 },   // DeviceConfig.rebroadcast_mode
+  /* LED_APAGADO */ { false, 1, 12 },   // DeviceConfig.led_heartbeat_disabled
+  /* BUZINA      */ { false, 1, 13 },   // DeviceConfig.buzzer_mode
+  /* POS_DIST    */ { false, 2, 10 },   // PositionConfig.broadcast_smart_minimum_distance
+  /* POS_INTERV  */ { false, 2, 11 },   // PositionConfig.broadcast_smart_minimum_interval_secs
+  /* GIRAR       */ { false, 5,  5 },   // DisplayConfig.flip_screen
+  /* RELOGIO12   */ { false, 5, 12 },   // DisplayConfig.use_12h_clock
+  /* UNIDADES    */ { false, 5,  6 },   // DisplayConfig.units
+  /* IGNORA_MQTT */ { false, 6, 104 },  // LoRaConfig.ignore_mqtt
+  /* VIZ         */ { true, 10,  1 },   // ModuleConfig.NeighborInfoConfig.enabled
+  /* VIZ_S       */ { true, 10,  2 },   // ModuleConfig.NeighborInfoConfig.update_interval
+  /* VIZ_LORA    */ { true, 10,  3 },   // ModuleConfig.NeighborInfoConfig.transmit_over_lora
 };
 
 // Secoes que NUNCA sao reenviadas (ver o .hpp): power 3, network 4,
@@ -274,6 +287,10 @@ void mesh_cfg_ler(mesh_cfg_t* o)
     o->preset     = pb_achar_varint(s_cfg[6].b, s_cfg[6].n, 2, &v) ? (int32_t)v : 0;
     o->usa_preset = pb_achar_varint(s_cfg[6].b, s_cfg[6].n, 1, &v) && v != 0;
   }
+  if (s_cfg[1].tem) {   // tzdef (11): ausente = "" (ja zerado)
+    o->tz_conhecido = true;
+    pb_achar_texto(s_cfg[1].b, s_cfg[1].n, 11, o->tz, sizeof(o->tz));
+  }
   if (s_cfg[4].tem) {
     o->wifi_conhecido = true;
     o->wifi_ligado = pb_achar_varint(s_cfg[4].b, s_cfg[4].n, 1, &v) && v != 0;
@@ -413,8 +430,8 @@ bool mesh_cfg_gravar(const mesh_cfg_mudanca_t* m)
   // (desconhecida, proibida, grande demais), nada sai - meia transacao
   // gravada seria uma configuracao que ninguem pediu.
   // device, position, lora, bluetooth, mqtt, telemetry + network + o canal
-  // primario + o dono = 9.
-  enum { MAX_MSGS = 10 };
+  // primario + o dono + display + neighbor_info = 11.
+  enum { MAX_MSGS = 12 };
   EXT_RAM_BSS_ATTR static uint8_t msgs[MAX_MSGS][ADM_MAX + 16];   // so a interface grava
   size_t tam[MAX_MSGS];
   int n_msgs = 0;
@@ -422,7 +439,9 @@ bool mesh_cfg_gravar(const mesh_cfg_mudanca_t* m)
   bool feito[MESH_CFG_N] = { };
   int msg_mqtt = -1;   // indice, em msgs[], da secao MQTT (ver a regra do Bluetooth abaixo)
   for (int i = 0; i < MESH_CFG_N; ++i) {
-    if (!m->muda[i] || feito[i]) { continue; }
+    // O fuso (tzdef) mora na secao device: sozinho, ele aciona a secao pelo
+    // primeiro campo dela (PAPEL).
+    if ((!m->muda[i] && !(m->tz_muda && i == MESH_CFG_PAPEL)) || feito[i]) { continue; }
     const campo_def_t& c = CAMPOS[i];
     if (secao_proibida(c.modulo, c.secao)) { ESP_LOGE(TAG, "secao proibida"); return false; }
 
@@ -438,6 +457,7 @@ bool mesh_cfg_gravar(const mesh_cfg_mudanca_t* m)
       pb_w_int32(&wc, CAMPOS[k].num, m->v[k]);
       feito[k] = true;
     }
+    if (!c.modulo && c.secao == 1 && m->tz_muda) { pb_w_texto(&wc, 11, m->tz, 32); }   // tzdef ("" volta a UTC)
 
     // Config{ secao: corpo } ou ModuleConfig{ secao: corpo }, dentro do
     // AdminMessage{ set_config | set_module_config }.
@@ -557,6 +577,22 @@ bool mesh_cfg_gravar(const mesh_cfg_mudanca_t* m)
   // do boot (o BLE reconecta e pede sozinho; pedir de novo nao faz mal).
   tab5_mesh_interno_reapresentar_em(15000, true);
   return true;
+}
+
+void mesh_cfg_wifi_reenviar_atual(mesh_cfg_mudanca_t* m, const mesh_cfg_t* c)
+{
+  if (!m->wifi_muda || m->wifi_ssid[0] || !c->wifi_ssid[0]) { return; }
+  for (int k = 0; k < mesh_wifi_no_n(); ++k) {
+    mesh_wifi_rede_t r;
+    if (mesh_wifi_no_rede(k, &r) && strcmp(r.ssid, c->wifi_ssid) == 0) {
+      snprintf(m->wifi_ssid, sizeof(m->wifi_ssid), "%s", r.ssid);
+      snprintf(m->wifi_psk, sizeof(m->wifi_psk), "%s", r.senha);
+      m->wifi_aberta = r.aberta;
+      memset(&r, 0, sizeof(r));
+      return;
+    }
+    memset(&r, 0, sizeof(r));
+  }
 }
 
 bool mesh_cfg_posicao_fixa_do_gps(void)

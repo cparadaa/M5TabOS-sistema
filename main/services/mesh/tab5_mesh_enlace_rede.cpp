@@ -86,5 +86,6 @@ const mesh_enlace_t* mesh_enlace_de(uint8_t via)
 {
   if (via == AJUSTES_MESH_INTERNET)  { return &MESH_ENLACE_INTERNET; }
   if (via == AJUSTES_MESH_BLUETOOTH) { return &MESH_ENLACE_BLE; }
+  if (via == AJUSTES_MESH_USB)       { return &MESH_ENLACE_USB; }
   return &MESH_ENLACE_SERIAL;
 }

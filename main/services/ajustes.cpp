@@ -61,8 +61,10 @@ static bool     s_mesh_internet = true;
 static bool     s_bluetooth = false;
 static uint8_t  s_parede    = AJUSTES_PAREDE_SORTEIO;
 static bool     s_bloqueio  = false;   // tela de bloqueio ao acordar (desligada de fabrica)
+static uint8_t  s_bq_estilo = AJUSTES_BQ_CARTOES;   // estilo da tela de bloqueio
 static char     s_idioma[8] = "pt";    // o codigo do idioma (services/idioma.h)
 static bool     s_pendrive  = false;   // abrir o Pendrive ao ligar num computador (desligado de fabrica)
+static uint8_t  s_term_fonte = 1;      // tamanho da letra do Terminal: 0 pequena, 1 media, 2 grande
 static uint8_t  s_lixeira_dias = 0;    // limpar a lixeira sozinho: 0 = nunca (padrao), N = itens com mais de N dias
 // Escala do giroscopio em partes por milhao (1000000 = 1,0), por eixo: i32 da
 // NVS, como a casa, sem blob.
@@ -126,7 +128,7 @@ static const ajuste_t AJUSTES[] = {
   // padrao. Com a chave nova, o LIGADO de fabrica vale uma vez em todos.
   BOOL_("c6_sono2", s_c6_sono),
   BOOL_("sono_lv", s_sono_leve),
-  U8_("mesh_via", s_mesh_via, 0, AJUSTES_MESH_INTERNET),
+  U8_("mesh_via", s_mesh_via, 0, AJUSTES_MESH_USB),
   U8_("mesh_pos", s_mesh_pos_min, 0, 255),
   BOOL_("mesh_net", s_mesh_internet),
   BOOL_("bluetooth", s_bluetooth),
@@ -134,8 +136,10 @@ static const ajuste_t AJUSTES[] = {
   { "fuso_min", &s_fuso_min, AJ_I16, AJUSTES_FUSO_MIN_MIN, AJUSTES_FUSO_MAX_MIN },
   BOOL_("config_ini", s_config_ini),
   BOOL_("bloqueio", s_bloqueio),
+  U8_("bq_estilo", s_bq_estilo, 0, AJUSTES_BQ_MINIMALISTA),
   BOOL_("pendrive", s_pendrive),
   U8_("lixo_dias", s_lixeira_dias, 0, 255),
+  U8_("term_fonte", s_term_fonte, 0, 2),
   U8_("parede", s_parede, 0, AJUSTES_PAREDE_NENHUM),
   { "lingua", s_idioma, AJ_TXT, 0, sizeof(s_idioma) },
   { "mesh_pin", &s_mesh_pin, AJ_U32, 0, 999999 },
@@ -562,12 +566,13 @@ uint8_t ajustes_mesh_via(void) { return s_mesh_via; }
 
 void ajustes_definir_mesh_via(uint8_t via)
 {
-  if (via > AJUSTES_MESH_INTERNET) { via = AJUSTES_MESH_SERIAL; }
+  if (via > AJUSTES_MESH_USB) { via = AJUSTES_MESH_SERIAL; }
   if (via == s_mesh_via) { return; }   // a NVS tem ciclos de escrita finitos
   s_mesh_via = via;
   marcar(&s_mesh_via);
   ESP_LOGI(TAG, "Mesh vai pelo %s", via == AJUSTES_MESH_BLUETOOTH ? "Bluetooth"
-                                  : via == AJUSTES_MESH_INTERNET  ? "internet" : "cabo Grove");
+                                  : via == AJUSTES_MESH_INTERNET  ? "internet"
+                                  : via == AJUSTES_MESH_USB       ? "cabo USB-A" : "cabo Grove");
 }
 
 uint32_t ajustes_mesh_pin(void) { return s_mesh_pin; }
@@ -632,6 +637,14 @@ void ajustes_definir_bloqueio(bool ligado)
   marcar(&s_bloqueio);
 }
 
+uint8_t ajustes_bloqueio_estilo(void) { return s_bq_estilo; }
+
+void ajustes_definir_bloqueio_estilo(uint8_t estilo)
+{
+  s_bq_estilo = estilo > AJUSTES_BQ_MINIMALISTA ? AJUSTES_BQ_CARTOES : estilo;
+  marcar(&s_bq_estilo);
+}
+
 uint8_t ajustes_lixeira_dias(void) { return s_lixeira_dias; }
 
 void ajustes_definir_lixeira_dias(uint8_t dias)
@@ -639,6 +652,15 @@ void ajustes_definir_lixeira_dias(uint8_t dias)
   if (dias == s_lixeira_dias) { return; }
   s_lixeira_dias = dias;
   marcar(&s_lixeira_dias);
+}
+
+uint8_t ajustes_terminal_fonte(void) { return s_term_fonte; }
+
+void ajustes_definir_terminal_fonte(uint8_t tam)
+{
+  if (tam > 2 || tam == s_term_fonte) { return; }
+  s_term_fonte = tam;
+  marcar(&s_term_fonte);
 }
 
 bool ajustes_pendrive(void) { return s_pendrive; }

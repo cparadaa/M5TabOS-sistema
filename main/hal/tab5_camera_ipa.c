@@ -84,6 +84,7 @@ typedef struct {
 } estado_t;
 
 static estado_t s_e;
+static uint32_t s_quadros_pretos;   // quadros pretos seguidos (resgatar_escuro)
 
 static portMUX_TYPE          s_trava = portMUX_INITIALIZER_UNLOCKED;
 static tab5_cam_ipa_estado_t s_foto;
@@ -208,6 +209,7 @@ bool tab5_camera_ipa_estado(tab5_cam_ipa_estado_t *e)
 static esp_err_t ipa_iniciar(esp_ipa_t *ipa, const esp_ipa_sensor_t *sensor, esp_ipa_metadata_t *md)
 {
   memset(&s_e, 0, sizeof(s_e));
+  s_quadros_pretos = 0;
   taskENTER_CRITICAL(&s_trava);
   memset(&s_foto, 0, sizeof(s_foto));
   s_tem_foto = false;
@@ -216,9 +218,42 @@ static esp_err_t ipa_iniciar(esp_ipa_t *ipa, const esp_ipa_sensor_t *sensor, esp
   return ESP_OK;
 }
 
+// RESGATE DO ESCURO. Medido em 15/12/2026: quando o quadro fica todo preto
+// (lente tapada, quarto escuro), o AGC da Espressif (fechado, sem fonte)
+// PARA em ~20 ms e 1,3x e nao sobe mais - a imagem so volta quando entra um
+// ponto de luz. Aqui, depois dele: com o quadro quase todo na faixa mais
+// escura do histograma por alguns quadros, a exposicao vai ao maximo e o
+// ganho sobe aos poucos ate aparecer imagem; dai o AGC volta a mandar.
+#define ESCURO_PCT        90     // % do quadro na faixa 0-15 do Y = "preto"
+#define ESCURO_QUADROS    6      // quadros pretos seguidos antes de agir
+#define ESCURO_PASSO      3      // o sensor leva ~3 quadros para aplicar (frame_delay)
+#define ESCURO_GANHO_MAX  16.0f  // teto: acima disso e so ruido
+#define ESCURO_GANHO_MULT 1.25f
+
+
+static void resgatar_escuro(esp_ipa_metadata_t *md, const esp_ipa_stats_t *stats, const esp_ipa_sensor_t *sensor)
+{
+  if (!stats || !sensor) { return; }
+  uint32_t total = 0;
+  for (int i = 0; i < ISP_HIST_SEGMENT_NUMS; ++i) { total += stats->hist_stats[i].value; }
+  if (!total || stats->hist_stats[0].value * 100 < total * ESCURO_PCT) { s_quadros_pretos = 0; return; }
+  if (++s_quadros_pretos < ESCURO_QUADROS || s_quadros_pretos % ESCURO_PASSO) { return; }
+  if (sensor->cur_exposure < sensor->max_exposure) {
+    md->exposure = sensor->max_exposure;
+    md->flags |= IPA_METADATA_FLAGS_ET;
+  }
+  const float teto = sensor->max_gain < ESCURO_GANHO_MAX ? sensor->max_gain : ESCURO_GANHO_MAX;
+  if (sensor->cur_gain < teto) {
+    float g = sensor->cur_gain * ESCURO_GANHO_MULT;
+    md->gain = g < teto ? g : teto;
+    md->flags |= IPA_METADATA_FLAGS_GN;
+  }
+}
+
 static void ipa_processar(esp_ipa_t *ipa, const esp_ipa_stats_t *stats, const esp_ipa_sensor_t *sensor,
                           esp_ipa_metadata_t *md)
 {
+  resgatar_escuro(md, stats, sensor);
   ajustar(md, stats, sensor);
 }
 

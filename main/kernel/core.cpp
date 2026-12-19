@@ -873,6 +873,10 @@ static bool tecla_entregar(uint32_t t, const tab5_tecla_t& ev)
     if (ev.codigo == TAB5_TECLA_ESC) { painel_avisos_abrir(false); }
     return true;
   }
+  if (s_painel_apps) {   // idem para o painel de apps
+    if (ev.codigo == TAB5_TECLA_ESC) { painel_apps_abrir(false); }
+    return true;
+  }
   if (app_vivo() && s_app->ao_teclar) {
     s_app->ao_teclar(ev.texto, ev.codigo, ev.mod);
     sistema_pedir_redesenho();
@@ -953,7 +957,15 @@ static void repouso_acordar(uint32_t t, bool tocando, bool tecla_acorda)
   // (s_dedo_do_despertar), e a tecla nao vira letra (descartada).
   if (tocando) { s_dedo_do_despertar = true; }
   if (tecla_acorda) { tab5_teclado_descartar(); tecla_remota_descartar(); }
-  ESP_LOGI(TAG, "acordando (%s): app=%s", tocando ? "toque" : "teclado", s_app ? s_app->nome : "home");
+  if (tocando) {
+    // O toque que acordou, por inteiro (dedos, x, y, tamanho da area tocada),
+    // para separar dedo de verdade de toque fantasma (porta-treco, agua, capa).
+    const toque_t d = M5.Touch.getDetail();
+    ESP_LOGI(TAG, "acordando (toque%s): dedos=%d x=%d y=%d tam=%d app=%s", s_toque_remoto ? " remoto" : "",
+             (int)M5.Touch.getCount(), (int)d.x, (int)d.y, (int)d.size, s_app ? s_app->nome : "home");
+  } else {
+    ESP_LOGI(TAG, "acordando (teclado): app=%s", s_app ? s_app->nome : "home");
+  }
   // DESLIGA A ISR AQUI, antes de mais nada - ver o aviso grande junto
   // de s_toque_isr_ok. Acordado, um arraste pulsaria este pino a cada
   // 5-20ms e a queue nunca ficaria vazia se a interrupcao seguisse
@@ -1069,7 +1081,7 @@ static void toque_por_nivel(uint32_t t, bool tocando, const toque_t& toque)
   // tela nao pode virar jogada.
   if (app_vivo() && s_app->ao_tocar_nivel
    && !sistema_app_encoberto() && !s_dedo_do_despertar && (t - s_acordou_em) > 500) {
-    const area_t a = area_util();
+    const area_t a = sistema_area();   // sem a faixa reservada: igual ao clique do shell.cpp
     // MESMA CORRECAO E MESMA FAIXA DO CLIQUE (shell.cpp, tratar_toque):
     // TOQUE_DY aplicado aqui tambem, e com a navegacao travada a faixa de
     // baixo e do app - o ponto nela e entregue na ultima linha da area.
@@ -1192,7 +1204,11 @@ static void toque_clique(uint32_t t, const toque_t& toque)
     // GESTO (arraste lateral na home, deslize para cima no bloqueio). Um
     // arraste vertical de rolagem de app nao chega aqui porque o app so
     // ve gesto com a home aberta; o dedo que acordou a tela nunca conta.
-    if (arrasto && !s_dedo_do_despertar && (t - s_acordou_em) > 500 && !s_toque_consumido) {
+    // NO BLOQUEIO o deslize para cima E o gesto esperado: o dedo que acordou a
+    // tela e a carencia de 500 ms valem (senao o primeiro deslize se perdia e
+    // era preciso deslizar de novo). O deslize so destrava, nao aperta nada.
+    const bool gesto_ok = s_bloqueado || (!s_dedo_do_despertar && (t - s_acordou_em) > 500);
+    if (arrasto && gesto_ok && !s_toque_consumido) {
       tratar_gesto(s_toque_x - s_toque_x0, s_toque_y - s_toque_y0, s_toque_y0);
     }
     if (valido) {
@@ -1294,9 +1310,14 @@ static void repouso_entrar(uint32_t t, int teto_mhz, const char* motivo)
   // app soltar hardware (DMA/etc) que nao pode conviver com o painel
   // sendo destruido e recriado por tab5_power_repouso() logo abaixo.
   ETAPA("repouso: entrando");
-  // O fundo da tela de bloqueio (~1,6 MB na PSRAM) nao precisa dormir
-  // junto: o despertar sorteia e pinta outro.
-  if (s_bloqueado) { bq_anim_soltar(); }
+  // O BLOQUEIO SE PREPARA AGORA, com a tela ainda acesa e ninguem olhando
+  // para a animacao: o despertar so mostra (ver bloqueio_ao_apagar_tela).
+  // A mesma area que core_desenho.cpp da ao bloqueio (com a faixa da nav).
+  {
+    area_t bq = area_util();
+    bq.altura += ALTURA_NAV;
+    bloqueio_ao_apagar_tela(bq);
+  }
   // A CAMERA DO APP ABERTO PARA COM A TELA APAGADA - regra do sistema
   // (hal/tab5_camera, tab5_camera_pausar): ninguem ve o preview, e
   // ligada ela seguraria 180 MHz. Vale para app em C e Berry sem gancho
@@ -1348,7 +1369,7 @@ static void volta_relogio_e_avisos(void)
   // - era o aviso que sumia da barra sem ninguem abrir o app: chegava
   // com a tela apagada, o despertar bloqueava, e o app "lia" por tras.
   // A central aberta envelheceu (um aviso chegou ou foi lido): de novo.
-  if (painel_avisos_mudou()) { s_sujo_layout = true; }
+  if (painel_avisos_mudou() || painel_apps_mudou()) { s_sujo_layout = true; }
   else if (painel_avisos_dados_mudou()) { s_sujo_dados = true; }
   ETAPA("avisos (ao_aviso, linha de servicos)");
   const uint32_t av = sistema_app_encoberto() ? 0 : s_avisos.exchange(0, std::memory_order_relaxed);
@@ -1377,7 +1398,7 @@ static void volta_girar(uint32_t t, bool tocando)
   // soltura cairia num botao que nao estava ali quando o dedo desceu.
   ETAPA("orientacao (IMU, I2C)");
   // Na home tambem: o teclado fisico deita a home (orientacao.hpp).
-  const bool pode_girar = (app_vivo() || !s_app) && !s_bloqueado && !s_painel_avisos
+  const bool pode_girar = (app_vivo() || !s_app) && !s_bloqueado && !s_painel_avisos && !s_painel_apps
                        && !tocando && !s_dedo_na_tela && (t - s_dedo_ms) > 300;
   if (orientacao_vigiar(t, pode_girar)) {
     rolagem_zerar(&s_rol);            // a rolagem era medida na outra altura

@@ -33,7 +33,7 @@ static void mesh_enviar(int argc, char** argv)
     // "enviar para <numero|nome> <texto>" - mensagem DIRETA.
     //
     // Aceita o numero em hexadecimal (como o 'mesh nos' imprime) ou o nome
-    // curto, porque decorar F115C354 nao e razoavel. O nome curto e comparado
+    // curto, porque decorar A1B2C3D4 nao e razoavel. O nome curto e comparado
     // sem diferenciar maiuscula: o Meshtastic usa maiusculas em alguns nos e
     // nao em outros, e errar isso daria "no nao encontrado" sem explicacao.
     if (argc < 4) { mostrar_uso("mesh"); return; }

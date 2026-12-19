@@ -1,5 +1,7 @@
 # M5tabOS
 
+*[English version](README.en.md)*
+
 Sistema operacional de aplicativos para o **M5Stack Tab5** (ESP32-P4 + ESP32-C6),
 escrito em C++ sobre **ESP-IDF 5.5** e **FreeRTOS**, com interface própria em
 M5GFX.
@@ -96,13 +98,13 @@ lugar nenhum: o seu app mora ao lado destes.
 ### Firmware do ESP32-C6 (opcional)
 
 **O sistema funciona com o rádio de fábrica, sem atualizar nada.** Wi-Fi,
-internet, Meshtastic pelo cabo Grove ou pela internet e todos os apps rodam
+internet, Meshtastic pelo cabo Grove, pela USB-A ou pela internet e todos os apps rodam
 direto. A atualização do C6 só acrescenta três coisas:
 
 | Recurso | Rádio de fábrica | Rádio atualizado |
 |---|---|---|
 | Wi-Fi e internet | sim | sim |
-| Meshtastic pelo Grove ou pela internet | sim | sim |
+| Meshtastic pelo Grove, USB-A ou internet | sim | sim |
 | ESP-NOW | não | sim |
 | Bluetooth (e Meshtastic por Bluetooth) | não | sim |
 | Farejo e CSI do rádio | não | sim |

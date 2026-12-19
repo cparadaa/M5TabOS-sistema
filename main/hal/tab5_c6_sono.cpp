@@ -330,12 +330,13 @@ extern "C" int __wrap_eh_host_feat_rpc_send(int32_t msg_id, void* app_req)
 // O ajuste na NVS e so do usuario; aqui so pausas automaticas.
 // FALHA AO ACORDAR (o C6 nao voltou e o Wi-Fi o religou do zero): antes pausava o sono ate o
 // boot e o C6 ficava acordado a noite toda (+33 mA, noite de 03 para 04/12/2026, 1 falha em
-// ~1.800 ciclos). Agora a pausa tem prazo: PAUSA_DEPOIS_DA_FALHA_MS e o sono volta sozinho. So
-// na FALHAS_ATE_PARAR-esima falha do mesmo boot ele para de vez (algo errado de verdade, nao
-// adianta insistir e resetar o C6 a cada 30 min).
+// ~1.800 ciclos). Depois a pausa ganhou prazo, mas a 3a falha do boot ainda parava o sono de vez
+// e a bateria acabava em ~1 dia (55 mA; 05 e 07/12/2026). Agora NUNCA para por falha: a pausa
+// dobra a cada falha do boot (30 min, 1 h, 2 h, teto de 4 h). A subida fria recupera o C6 em
+// ~35 s, entao insistir custa uma subida a cada poucas horas no pior caso.
 #define PAUSA_DEPOIS_DA_FALHA_MS (30u * 60u * 1000u)
-#define FALHAS_ATE_PARAR         3
-static std::atomic<bool>     s_pausado{false};      // parado ate o boot (o ouvinte do gerente e o dormir() tambem escrevem)
+#define PAUSA_MAXIMA_MS          (4u * 60u * 60u * 1000u)
+static std::atomic<bool>     s_pausado{false};      // parado ate o boot: so sem gerente do enlace (o dormir() escreve)
 static std::atomic<uint32_t> s_pausa_ate_ms{0};     // pausa com prazo: nao dorme antes deste instante (0 = sem pausa)
 static std::atomic<uint32_t> s_falhas_dormindo{0};  // enlaces perdidos vindo de DORMINDO, neste boot
 
@@ -379,14 +380,14 @@ static void automatico(void)
   }
   if (!enlace_de_pe()) { s_bloqueio = "o enlace nao esta de pe"; return; }
   if (!s_auto.load())         { s_bloqueio = "ajuste desligado (c6 sono auto ligar)"; return; }
-  if (s_pausado)                  { s_bloqueio = "parado neste boot (3 falhas ao acordar o C6)"; return; }
+  if (s_pausado)                  { s_bloqueio = "parado neste boot (sem gerente do enlace)"; return; }
   // Pausa com prazo depois de uma falha. Diferenca com sinal: certa na volta do relogio de 32 bits.
   const uint32_t pausa_ate = s_pausa_ate_ms.load();
   if (pausa_ate) {
-    if ((int32_t)(pausa_ate - agora) > 0) { s_bloqueio = "pausado 30 min depois de uma falha ao acordar o C6"; return; }
+    if ((int32_t)(pausa_ate - agora) > 0) { s_bloqueio = "pausado depois de uma falha ao acordar o C6"; return; }
     s_pausa_ate_ms = 0;
-    ESP_LOGI(TAG, "fim da pausa depois da falha - o sono do C6 volta (%lu de %d falhas neste boot)",
-             (unsigned long)s_falhas_dormindo.load(), FALHAS_ATE_PARAR);
+    ESP_LOGI(TAG, "fim da pausa depois da falha - o sono do C6 volta (%lu falha(s) neste boot)",
+             (unsigned long)s_falhas_dormindo.load());
   }
   // C6 de fabrica (sem o firmware nosso, pasta c6/): ele nao sabe dormir. Sem
   // esta guarda, com o ajuste ligado de fabrica, cada tentativa perguntava ao
@@ -440,7 +441,7 @@ static void vTarefa(void*)
 }
 
 // AVISOS DO GERENTE (rodam NA TAREFA DELE: so atomicos, sem log nem espera). Daqui vem as
-// estatisticas do sono. Uma perda pausa o sono automatico por 30 min (3 perdas: ate o boot).
+// estatisticas do sono. Uma perda pausa o sono automatico: 30 min, dobrando a cada perda do boot (teto 4 h).
 static void somar_sono(uint32_t agora)
 {
   const uint32_t desde = s_dormiu_em.exchange(0);
@@ -466,11 +467,12 @@ static void ao_aviso_do_enlace(tab5_c6_enlace_aviso_t a, const tab5_c6_enlace_av
         s_falhas.fetch_add(1, std::memory_order_relaxed);
       }
       somar_sono(agora);
-      // Perdeu o enlace que estava dormindo (ACORDAR que desistiu): pausa com prazo; na
-      // FALHAS_ATE_PARAR-esima do boot, para de vez. ("| 1": 0 quer dizer "sem pausa".)
+      // Perdeu o enlace que estava dormindo (ACORDAR que desistiu): pausa que dobra a cada
+      // falha do boot, com teto. ("| 1": 0 quer dizer "sem pausa".)
       if (d->antes == TAB5_C6_ENLACE_DORMINDO) {
-        if (s_falhas_dormindo.fetch_add(1) + 1 >= FALHAS_ATE_PARAR) { s_pausado = true; }
-        else { s_pausa_ate_ms = (agora + PAUSA_DEPOIS_DA_FALHA_MS) | 1u; }
+        const uint32_t n = s_falhas_dormindo.fetch_add(1);   // falhas antes desta: 0, 1, 2...
+        const uint32_t pausa = n >= 3 ? PAUSA_MAXIMA_MS : (PAUSA_DEPOIS_DA_FALHA_MS << n);
+        s_pausa_ate_ms = (agora + pausa) | 1u;
       }
       break;
     case TAB5_C6_ENLACE_AVISO_DE_PE:   // subida fria: C6 resetado, janela do ESP-NOW aberta

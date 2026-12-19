@@ -19,6 +19,7 @@ o estado some. Nao ha WebSocket: o SSH e a Tela ao vivo mostram "sem conexao".
 So biblioteca padrao do Python 3.
 """
 import json
+import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -235,7 +236,9 @@ def api_radio(rota, q, corpo):
         return {"fase": "pronto", "erro": "", "lista": [dict(x, i=i, tocando=False, fav=i < 2) for i, x in enumerate(RADIOS[2:] + RADIOS[:1])]}
     if rota == "tocar":
         i = int(q.get("i", ["0"])[0] or 0)
-        radio.update(toca=i if i < len(RADIOS) else 0, pausada=False)
+        radio.update(toca=i if i < len(RADIOS) else 0, pausada=False, fase="tocando")
+    elif rota == "parar":
+        radio.update(fase="parada", pausada=False)
     elif rota == "pausar":
         radio["pausada"] = not radio["pausada"]
     elif rota == "pular":
@@ -275,7 +278,10 @@ class Previa(BaseHTTPRequestHandler):
 
     def arquivo(self, nome, tipo, extra=None):
         try:
-            self.enviar(200, tipo, (SERVICOS / nome).read_bytes(), extra)
+            dados = (SERVICOS / nome).read_bytes()
+            # Como o Tab5 em portugues: {{texto}} vira texto (o aparelho troca por tr(texto)).
+            dados = re.sub(rb"\{\{([^{}\n]+?)\}\}", rb"\1", dados)
+            self.enviar(200, tipo, dados, extra)
         except OSError:
             self.enviar(404, "text/plain", "arquivo nao encontrado: " + nome)
 
@@ -323,6 +329,11 @@ class Previa(BaseHTTPRequestHandler):
             if partes[0] == "terminal" and resto in XTERM:
                 gz, tipo = XTERM[resto]
                 return self.arquivo("xterm/" + gz, tipo, {"Content-Encoding": "gzip"})
+            if partes[0] == "editor" and resto == "ajuda":
+                return self.arquivo("berry_ajuda.html", "text/html")
+            if partes[0] == "editor" and resto == "ajuda.md":   # ?en=1 = a traducao
+                doc = "BERRY_API.en.md" if "en" in q else "BERRY_API.md"
+                return self.enviar(200, "text/plain; charset=utf-8", (SERVICOS.parent.parent / "docs" / doc).read_bytes())
             if partes[0] == "camera" and resto == "quadro.jpg":
                 return self.enviar(503, "text/plain", "sem quadro (a previa nao tem camera)")
             if resto.startswith("api/"):

@@ -51,8 +51,8 @@ class Janelas {
     // O "+" no fim da faixa: nova janela do grupo ativo.
     this._mais = document.createElement("button");
     this._mais.className = "jn-bt jn-mais";
-    this._mais.title = "Nova janela";
-    this._mais.setAttribute("aria-label", "Nova janela");
+    this._mais.title = "{{Nova janela}}";
+    this._mais.setAttribute("aria-label", "{{Nova janela}}");
     this._mais.innerHTML = '<svg viewBox="0 0 12 12"><path d="M6 2v8M2 6h8"/></svg>';
     this._mais.onclick = () => { if (this._opc.aoNova && this.grupoAtivo) this._opc.aoNova(this.grupoAtivo); };
     this._faixa.appendChild(this._mais);
@@ -84,10 +84,10 @@ class Janelas {
     const el = document.createElement("div");
     el.className = "jn-janela";
     el.innerHTML = '<div class="jn-titulo"><span class="jn-ic"></span><span class="jn-nome"></span>' +
-      '<button class="jn-bt" data-a="min" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 12 12"><path d="M2 9h8"/></svg></button>' +
-      '<button class="jn-bt" data-a="max" title="Maximizar" aria-label="Maximizar"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg></button>' +
-      '<button class="jn-bt jn-fechar" data-a="fechar" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div>' +
-      '<div class="jn-corpo"></div><div class="jn-canto" title="Arraste para mudar o tamanho mantendo a proporção (com Shift, livre)"></div>';
+      '<button class="jn-bt" data-a="min" title="{{Minimizar}}" aria-label="{{Minimizar}}"><svg viewBox="0 0 12 12"><path d="M2 9h8"/></svg></button>' +
+      '<button class="jn-bt" data-a="max" title="{{Maximizar}}" aria-label="{{Maximizar}}"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg></button>' +
+      '<button class="jn-bt jn-fechar" data-a="fechar" title="{{Fechar}}" aria-label="{{Fechar}}"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div>' +
+      '<div class="jn-corpo"></div><div class="jn-canto" title="{{Arraste para mudar o tamanho mantendo a proporção (com Shift, livre)}}"></div>';
     const w = { id, titulo, cor, grupo: grupo || null, icone: icone || "", el, min: false, z: 0, aba: null };
     el.querySelector(".jn-nome").textContent = titulo;
     this._pintarIcone(el.querySelector(".jn-ic"), w);
@@ -103,7 +103,7 @@ class Janelas {
     const aba = document.createElement("div");
     aba.className = "jn-aba";
     aba.tabIndex = 0;
-    aba.innerHTML = '<span class="jn-ic"></span><span class="jn-nome"></span><button class="jn-bt" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>';
+    aba.innerHTML = '<span class="jn-ic"></span><span class="jn-nome"></span><button class="jn-bt" title="{{Fechar}}" aria-label="{{Fechar}}"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>';
     this._pintarIcone(aba.querySelector(".jn-ic"), w);
     aba.querySelector(".jn-nome").textContent = titulo;
     aba.onclick = () => this.focar(id);

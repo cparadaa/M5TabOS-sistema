@@ -18,6 +18,7 @@
 #include "tab5_ble.hpp"
 #include "tab5_sinal.hpp"
 #include "tab5_mesh_ble.hpp"
+#include "tab5_usb.hpp"   // tab5_usb_serial_presente
 #include "ajustes.h"
 #include "tab5_ui.hpp"
 #include <ctype.h>
@@ -42,6 +43,7 @@ static const char* via_nome(void)
   switch (tab5_mesh_via()) {
     case AJUSTES_MESH_BLUETOOTH: return tr("Bluetooth");
     case AJUSTES_MESH_INTERNET:  return tr("Internet");
+    case AJUSTES_MESH_USB:       return tr("Cabo USB-A");
     default:                     return tr("Cabo Grove");
   }
 }
@@ -61,9 +63,10 @@ uint32_t cfg_via_assinatura(int)
   // A varredura do Bluetooth so entra quando a via e Bluetooth (so ai a lista
   // de nos aparece); senao cada varredura do proprio Mesh redesenhava a pagina.
   const bool bt = (ajustes_mesh_via() == AJUSTES_MESH_BLUETOOTH);
-  snprintf(t, sizeof(t), "v|%d|%d|%s|%d|%s|%lu|%d|%d|%d|%lu|%d", tab5_mesh_via(), tab5_mesh_no_ar(), tab5_mesh_enlace_descricao(),
+  snprintf(t, sizeof(t), "v|%d|%d|%s|%d|%s|%lu|%d|%d|%d|%lu|%d|%d", tab5_mesh_via(), tab5_mesh_no_ar(), tab5_mesh_enlace_descricao(),
            ajustes_mesh_via(), salvo, (unsigned long)ajustes_mesh_pin(), ajustes_mesh_internet(), tab5_ble_pronto(),
-           bt ? tab5_ble_varrendo() : 0, bt ? (unsigned long)tab5_ble_versao() : 0UL, mesh_ble_esperando_pin());
+           bt ? tab5_ble_varrendo() : 0, bt ? (unsigned long)tab5_ble_versao() : 0UL, mesh_ble_esperando_pin(),
+           tab5_usb_serial_presente());
   return tab5_fnv1a_txt(t);
 }
 
@@ -136,11 +139,14 @@ void cfg_via_desenhar(int, lgfx::LovyanGFX& d, const area_t& pa)
   char salvo[18];
   ajustes_mesh_ble_endereco(salvo);
 
-  // TRES VIAS. O Grove ganha sozinho quando o C6L e achado no cabo; depois disso a
+  // QUATRO VIAS. O Grove ganha sozinho quando o C6L e achado no cabo; depois disso a
   // escolha aqui vale ate o proximo achado (ver ajustes.h).
   int y = kit_grupo(d, pa, TEMA_ESPACO_3, tr("FALAR COM A MALHA POR"));
   kit_cartao_abrir(y);
   y = kit_escolha(d, pa, y, tr("Cabo Grove"), tr("O Grove tem prioridade"), via == AJUSTES_MESH_SERIAL, VIA_ESCOLHA_0 + AJUSTES_MESH_SERIAL);
+  // O estado da porta: o C6L espetado direto na USB-A (um cabo so, com energia e dados).
+  y = kit_escolha(d, pa, y, tr("Cabo USB-A"), tab5_usb_serial_presente() ? tr("C6L na USB-A") : tr("nada na USB-A"),
+                  via == AJUSTES_MESH_USB, VIA_ESCOLHA_0 + AJUSTES_MESH_USB);
   y = kit_escolha(d, pa, y, tr("Bluetooth"), "", via == AJUSTES_MESH_BLUETOOTH, VIA_ESCOLHA_0 + AJUSTES_MESH_BLUETOOTH);
   y = kit_escolha(d, pa, y, tr("Internet"), "", via == AJUSTES_MESH_INTERNET, VIA_ESCOLHA_0 + AJUSTES_MESH_INTERNET);
   y = kit_cartao_fechar(d, pa, y);
@@ -159,13 +165,13 @@ void cfg_via_desenhar(int, lgfx::LovyanGFX& d, const area_t& pa)
   y = kit_ir(d, pa, y, tr("Internet quando faltar o nó"), ajustes_mesh_internet() ? tr("ligada") : tr("desligada"),
              TEMA_TEXTO_2, VIA_INTERNET);
   y = kit_cartao_fechar(d, pa, y);
-  kit_nota(d, pa, y, tr("Com o nó no Bluetooth o cabo Grove fica livre para o GPS."));
+  kit_nota(d, pa, y, tr("Com o nó no Bluetooth ou na USB-A o cabo Grove fica livre para o GPS."));
 }
 
 void cfg_via_tocar(int, int tx, int ty)
 {
   const int id = kit_tocado(tx, ty, nullptr);
-  if (id >= VIA_ESCOLHA_0 && id < VIA_ESCOLHA_0 + 3) {
+  if (id >= VIA_ESCOLHA_0 && id < VIA_ESCOLHA_0 + 4) {
     if (id - VIA_ESCOLHA_0 != ajustes_mesh_via()) {
       sistema_mesh_via((uint8_t)(id - VIA_ESCOLHA_0));
       sistema_pedir_redesenho();

@@ -13,9 +13,11 @@
 #include "tab5_usb.hpp"           // tab5_usb_cortado
 #include "tab5_i2c_interno.hpp"   // medidas dos expansores (ADR-003 item 0)
 #include <atomic>
+#include <initializer_list>
 #include <stdlib.h>
 #include "sdkconfig.h"
 #include "tab5_grove.hpp"
+#include "tab5_pinos.hpp"
 #include "tab5_teclado.hpp"
 #include "ajustes.h"
 #include "internal.hpp"   // sistema_trocar_relogio_painel
@@ -272,6 +274,27 @@ int cmd_i2c(int argc, char** argv)
   const int sda = atoi(argv[1]);
   const int scl = atoi(argv[2]);
 
+  // O MAPA DE PINOS decide (hal/tab5_pinos.cpp): so varre pino que esta livre
+  // agora - um dos pinos livres sem app usando, o Grove sem dono - ou o
+  // conector do teclado (G0/G1, G49/G50), que e da bancada por natureza.
+  // Pino de dentro do sistema (cartao, C6, som...) nunca.
+  for (int g : { sda, scl }) {
+    const bool conector_teclado = g == 0 || g == 1 || g == 49 || g == 50;
+    if (!conector_teclado && !pinos_permitido(g)) {
+      const char* dono = pinos_sistema(g);
+      printf(tr("G%d e do sistema (%s) - veja 'pinos'\n"), g, dono ? tr(dono) : "?");
+      return 1;
+    }
+    if (pinos_uso(g)) {
+      printf(tr("G%d esta em uso por um app Berry (%s) - veja 'pinos'\n"), g, tr(pinos_uso(g)));
+      return 1;
+    }
+    if ((g == 53 || g == 54) && tab5_grove_dono() != GROVE_DONO_NINGUEM) {
+      printf(tr("o Grove esta em uso pelo %s\n"), tr(grove_dono_nome(tab5_grove_dono())));
+      return 1;
+    }
+  }
+
   // O teclado fisico e lido pela tarefa de interface no Ex_I2C: reabrir o
   // barramento por baixo dela arrancaria a leitura no meio de uma transacao.
   if (tab5_teclado_presente()) {
@@ -475,6 +498,29 @@ void cmd_camera(int argc, char** argv)
 // ---------------------------------------------------------------------------
 // BANCADA
 // ---------------------------------------------------------------------------
+
+// 'pinos': o mapa dos 55 GPIOs - quem do sistema usa cada um e o que o app
+// (Berry) liga nos livres agora. So mostra (o mapa mora em hal/tab5_pinos.cpp).
+void c_pinos(int argc, char** argv)
+{
+  (void)argv;
+  if (argc >= 2) { mostrar_uso("pinos"); return; }
+  for (int g = 0; g < pinos_total(); ++g) {
+    const char* sis = pinos_sistema(g);
+    const char* uso = pinos_uso(g);
+    printf("G%-3d ", g);
+    if (pinos_permitido(g)) {
+      printf("%-8s", tr("livre"));
+      if (sis) { printf(" (%s)", tr(sis)); }                 // o Grove: livre so sem Mesh/GPS
+      if (uso) { printf("  <- %s: %s", tr("app"), tr(uso)); }
+    } else {
+      printf("%s", tr(sis ? sis : "?"));
+    }
+    printf("\n");
+  }
+  printf("%s", tr("dono do Grove agora: "));
+  printf("%s\n", tr(grove_dono_nome(tab5_grove_dono())));
+}
 
 void c_grove(int argc, char** argv)
 {

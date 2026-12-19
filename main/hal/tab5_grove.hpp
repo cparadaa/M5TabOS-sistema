@@ -49,7 +49,8 @@ const char* grove_nome(grove_tipo_t t);
 // lugar so.
 //
 // Quem toma DEVE soltar: abrir() toma a posse e fechar() solta.
-typedef enum { GROVE_DONO_NINGUEM = 0, GROVE_DONO_MESH, GROVE_DONO_GPS } grove_dono_t;
+// GROVE_DONO_PINOS: um app Berry usando G53/G54 como pinos (hal/tab5_pinos).
+typedef enum { GROVE_DONO_NINGUEM = 0, GROVE_DONO_MESH, GROVE_DONO_GPS, GROVE_DONO_PINOS } grove_dono_t;
 
 // Devolve false se ja houver outro dono. NAO tira de ninguem: quem chegou
 // primeiro fica, e quem chegou depois precisa avisar o usuario.

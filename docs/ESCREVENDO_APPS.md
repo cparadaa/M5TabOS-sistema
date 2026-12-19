@@ -1,5 +1,7 @@
 # Escrevendo aplicativos para o M5tabOS
 
+*[English version](ESCREVENDO_APPS.en.md)*
+
 Este guia é a soma dos erros que a gente já cometeu. Quase toda regra aqui
 existe porque alguma coisa quebrou de um jeito que levou horas para entender —
 e o comentário diz qual, para você não precisar repetir.

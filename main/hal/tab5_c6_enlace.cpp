@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "tab5_c6.h"           // C6_RAST_* (rastreio do bring-up)
 #include "esp_log.h"
 #include "driver/gpio.h"
 #include "sdkconfig.h"        // CONFIG_ESP_HOSTED_HOST_RESET_GPIO
@@ -36,6 +37,37 @@ struct vaga_t {
 static vaga_t            s_vagas[N_VAGAS];
 static SemaphoreHandle_t s_vagas_livres = nullptr;   // contador (N_VAGAS)
 static portMUX_TYPE      s_mux = portMUX_INITIALIZER_UNLOCKED;
+
+// RASTREIO (mudanca 10 do esp_hosted): le os 8 bytes que o C6 grava em W8-W9 e monta o texto.
+// So com o cartao do C6 iniciado; roda na tarefa do gerente ou com o enlace em uso.
+static bool rastreio_texto(char* out, size_t tam)
+{
+  static const char* const PASSOS[] = { "NENHUM", "ESCRAVO_MONTADO", "PS_OFF", "OPEN_DATA_PATH", "OPEN_ADIADO",
+                                        "RESET_TASK_ACORDOU", "FEATURES_OK", "INIT_MONTADO", "ESPERA_TRAVA",
+                                        "TRANSMITINDO", "INIT_ENVIADO" };
+  static const char* const EVENTOS[] = { "PS_OFF", "OPEN", "CLOSE", "PS_ON", "ESP_RESET", "GIVE_FALHOU", "OPEN_SEM_SEM" };
+  uint8_t b[C6_RAST_N];
+  if (eh_host_mcu_transport_ler_rastreio(b, sizeof(b)) != 0) {
+    snprintf(out, tam, "sem leitura (o SDIO do C6 nao iniciou)");
+    return false;
+  }
+  if (b[C6_RAST_ASSIN_POS] != C6_RAST_ASSIN) {
+    snprintf(out, tam, "sem assinatura (C6 sem rastreio): %02x %02x %02x %02x %02x %02x %02x %02x",
+             b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
+    return false;
+  }
+  char ev[64] = "";
+  for (int i = 0; i < 7; ++i) {
+    if (b[C6_RAST_EVENTOS] & (1 << i)) { strlcat(ev, ev[0] ? " " : "", sizeof(ev)); strlcat(ev, EVENTOS[i], sizeof(ev)); }
+  }
+  const uint8_t ir = b[C6_RAST_INIT_RET], d = b[C6_RAST_DONO], p = b[C6_RAST_PASSO];
+  snprintf(out, tam, "passo=%u (%s), ciclo=%u, init_ret=%s, dono_trava=%s, orfas=%u, eventos=0x%02x [%s], inits_ok=%u",
+           p, p <= C6_RAST_P_INIT_ENVIADO ? PASSOS[p] : "?", b[C6_RAST_CICLO],
+           ir == 0xFF ? "nao enviado" : (ir == 0 ? "ok" : "falhou"),
+           d == 0 ? "livre" : d == 1 ? "send_task" : d == 2 ? "orfa" : "nao medido",
+           b[C6_RAST_ORFAS], b[C6_RAST_EVENTOS], ev, b[C6_RAST_INITS_OK]);
+  return true;
+}
 
 // opcao: ACORDAR = o C6 chamou pelo G14; DORMIR = respeitar o minimo de 5 s de enlace de pe.
 struct msg_t { uint8_t pedido; int8_t vaga; uint8_t opcao; char quem[configMAX_TASK_NAME_LEN]; };
@@ -190,8 +222,10 @@ extern "C" eh_host_port_wakeup_reason_t __wrap_eh_host_port_wakeup_reason_get(vo
 #define CMD_PULSO_MS      2
 #define ESPERA_C6_MS      1200   // por pulso, ate o C6 responder no G14
 #define TENTATIVAS_CMD    3
-#define TENTATIVAS_MONTAR 1      // nova montagem (controlador zerado) depois de um connect que falhou;
-                                 // cada uma pode levar ate 5 s, e o cartao espera junto
+#define TENTATIVAS_MONTAR 0      // nova montagem depois de um connect que falhou: desligada. Nas falhas
+                                 // reais (dez/2026) o C6 responde no barramento mas nao manda o INIT, e a
+                                 // 2a montagem igual nunca voltou (0 de 12); custava 5,8 s com o cartao
+                                 // esperando. Quem recupera e a subida fria do Wi-Fi (reset pelo pino).
 // Pino de reset do C6: o mesmo que o esp_hosted usa (ativo em nivel baixo). Nao ha funcao propria
 // no projeto para segurar o reset: so o esp_hosted, que o pulsa de uma vez e nao o mantem preso.
 static const gpio_num_t PINO_C6_RESET = (gpio_num_t)CONFIG_ESP_HOSTED_HOST_RESET_GPIO;
@@ -361,6 +395,10 @@ static tab5_c6_enlace_resposta_t subir(bool sem_reset)
   s_subida_sem_reset = false;
   if (rc != 0) {
     ESP_LOGE(TAG, "esp_hosted_connect_to_slave falhou: %d", rc);
+    // RASTREIO: o cartao ainda esta iniciado aqui (so devolveu -EIO); le antes de descer o enlace.
+    char rt[192];
+    rastreio_texto(rt, sizeof(rt));
+    ESP_LOGW(TAG, "c6 rastreio (%s): %s", sem_reset ? "acordar falhou" : "ligar falhou", rt);
     // A SUBIDA QUE FALHOU SE DESFAZ AQUI: depois de um connect que falhou o esp_hosted fica "iniciado" e todo
     // connect seguinte devolve erro ate um deinit. Ninguem pegou referencia (nunca houve DE_PE).
     s_estado = TAB5_C6_ENLACE_DESCENDO;
@@ -682,6 +720,15 @@ bool tab5_c6_enlace_tentar_usar(void)
   if (s_estado.load() == TAB5_C6_ENLACE_DE_PE) { ++s_usos; ok = true; }
   portEXIT_CRITICAL(&s_mux);
   return ok;
+}
+
+// Texto do rastreio para o console. false = enlace fora de pe (nada foi lido).
+bool tab5_c6_enlace_rastreio(char* out, size_t tam)
+{
+  if (!tab5_c6_enlace_tentar_usar()) { return false; }
+  rastreio_texto(out, tam);
+  tab5_c6_enlace_soltar();
+  return true;
 }
 
 tab5_c6_enlace_resposta_t tab5_c6_enlace_usar(uint32_t prazo_ms)

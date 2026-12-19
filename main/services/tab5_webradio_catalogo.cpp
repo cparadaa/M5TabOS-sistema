@@ -283,17 +283,17 @@ static void tarefa_busca(void*)
   sistema_recurso_usar(RECURSO_REDE, CAT_NOME);   // o Wi-Fi nao cochila durante a busca
   char* corpo = (char*)heap_caps_malloc(CORPO_MAX + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!corpo) {
-    terminar(WEBRADIO_CAT_ERRO, tr("sem memória"));
+    terminar(WEBRADIO_CAT_ERRO, N_("sem memória"));
   } else if (tab5_wifi_estado() != TAB5_WIFI_CONECTADO) {
-    terminar(WEBRADIO_CAT_ERRO, tr("sem Wi-Fi"));
+    terminar(WEBRADIO_CAT_ERRO, N_("sem Wi-Fi"));
   } else {
     char caminho[320];
     montar_caminho(caminho, sizeof(caminho));
     size_t n = 0;
     const pedido_t r = pedir(caminho, corpo, CORPO_MAX, &n);
-    if (r == PEDIDO_GRANDE)      { terminar(WEBRADIO_CAT_ERRO, tr("resposta grande demais")); }
-    else if (r == PEDIDO_FALHOU) { terminar(WEBRADIO_CAT_ERRO, tr("sem resposta do catálogo")); }
-    else if (!guardar_resultados(corpo, n)) { terminar(WEBRADIO_CAT_ERRO, tr("resposta inválida do catálogo")); }
+    if (r == PEDIDO_GRANDE)      { terminar(WEBRADIO_CAT_ERRO, N_("resposta grande demais")); }
+    else if (r == PEDIDO_FALHOU) { terminar(WEBRADIO_CAT_ERRO, N_("sem resposta do catálogo")); }
+    else if (!guardar_resultados(corpo, n)) { terminar(WEBRADIO_CAT_ERRO, N_("resposta inválida do catálogo")); }
     else { terminar(WEBRADIO_CAT_PRONTO, ""); }
   }
   heap_caps_free(corpo);

@@ -41,6 +41,9 @@ struct console_sessao_s {
   // De quem e a sessao: o dono guarda aqui o proprio estado (o Terminal, a sua
   // instancia) e os ganchos acima o recebem de volta pela sessao.
   void* usuario;
+  // Largura de quem le, em caracteres (o Terminal mede a tela e avisa): a
+  // ajuda arruma as colunas por ela. 0 = nao sabe (a serial) - usa 100.
+  int colunas;
 };
 
 // Roda UMA linha como o console serial rodaria ('help', 'ls', 'ping'...), na

@@ -325,12 +325,15 @@ void tab5_bytes_txt(char* out, size_t n, uint64_t b)
   else                                 { snprintf(out, n, "%llu B", (unsigned long long)b); }
 }
 
-const char* tab5_mono(lgfx::LovyanGFX& d, const char* t, int x, int y_base, int cw, int cols)
+const char* tab5_mono(lgfx::LovyanGFX& d, const char* t, int x, int y_base, int cw, int cols,
+                      const lgfx::IFont* mono)
 {
   char run[129];
   int  n = 0, col0 = 0, col = 0;
-  d.setFont(&fonts::FreeMono12pt7b);
+  if (!mono) { mono = &fonts::FreeMono12pt7b; }
+  d.setFont(mono);
   d.setTextSize(1);
+  const float tam_acento = 2.2f * d.fontHeight() / 24.0f;   // 24 = altura da FreeMono12pt7b
   d.setTextDatum(baseline_left);
   auto soltar = [&]() {
     if (n) { run[n] = 0; d.drawString(run, x + col0 * cw, y_base); n = 0; }
@@ -352,10 +355,10 @@ const char* tab5_mono(lgfx::LovyanGFX& d, const char* t, int x, int y_base, int 
     g[m] = 0;
     t += m;
     tab5_fonte_corpo(d);
-    tab5_texto(d, 2.2f);
+    tab5_texto(d, tam_acento);
     d.setTextDatum(baseline_center);
     d.drawString(g, x + col * cw + cw / 2, y_base);
-    d.setFont(&fonts::FreeMono12pt7b);
+    d.setFont(mono);
     d.setTextSize(1);
     d.setTextDatum(baseline_left);
     ++col;

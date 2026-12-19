@@ -47,6 +47,7 @@ const char* grove_dono_nome(grove_dono_t d)
   switch (d) {
     case GROVE_DONO_MESH: return N_("servico Meshtastic");
     case GROVE_DONO_GPS:  return "GPS";
+    case GROVE_DONO_PINOS: return N_("app Berry (pinos)");
     default:              return N_("ninguem");
   }
 }

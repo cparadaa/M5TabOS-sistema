@@ -44,6 +44,7 @@
 #include "tab5_mesh_web.hpp"
 #include "tab5_mesh_ble.hpp"   // mesh_ble_esperando_pin (ritmo enquanto o no pede PIN)
 #include <string.h>
+#include <algorithm>
 #include "app_mesh_interno.hpp"
 
 // LARGURA DA COLUNA DE CONVERSAS: CONV_L deitado; em pe, tudo o que sobra do
@@ -61,18 +62,6 @@ bool em_pe(const area_t& a) { return a.largura < a.altura; }
 // Corta 't' no fim, por caractere (UTF-8), ate caber em max_l px na fonte
 // que estiver ativa. Em pe quase todo texto longo passa por aqui.
 void cortar_ao_caber(lgfx::LovyanGFX& d, char* t, int max_l) { tab5_cortar_ao_caber(d, t, max_l); }
-
-// Escolhe a fonte suave do tamanho 'tam' para baixo (passo 0,2) ate 't'
-// caber em max_l; no menor tamanho, corta. Deixa a fonte escolhida ativa.
-void texto_que_cabe(lgfx::LovyanGFX& d, char* t, int max_l, float tam, float tam_min)
-{
-  tab5_texto(d, tam);
-  while (tam > tam_min && (int)d.textWidth(t) > max_l) {
-    tam -= 0.2f;
-    tab5_texto(d, tam);
-  }
-  cortar_ao_caber(d, t, max_l);
-}
 
 pagina_t s_pag = PAG_MSGS;
 
@@ -110,7 +99,14 @@ EXT_RAM_BSS_ATTR conversa_t s_c;   // ~1 KB, so a interface toca: PSRAM
 // O numero maior nao e capricho: sem rolagem, 40 bastavam porque so cabiam
 // umas 8 na tela e o resto era inalcancavel. Com rolagem, o limite deixa de ser
 // a tela e passa a ser este vetor - entao ele precisa valer a pena subir.
+//
+// A CONVERSA NAO TEM LIMITE, A MEMORIA TEM: s_hist e uma JANELA que desliza pelo
+// arquivo do cartao. Rolando para cima, perto do topo da janela entram HIST_PEDACO
+// mensagens mais antigas e saem as mais novas da ponta de baixo; rolando para baixo,
+// o inverso, ate encostar no fim do arquivo de novo. A posicao de leitura nao pula
+// (conversa_ancorar). Cada mensagem sabe onde esta no arquivo (mesh_msg_t.pos).
 #define HIST_MAX 200
+#define HIST_PEDACO 50
 mesh_msg_t* s_hist = nullptr;   // o que a tela mostra (so a interface le)
 chave_t     s_hist_chave = { }; // de qual conversa e o s_hist
 
@@ -127,6 +123,20 @@ static volatile bool s_carga_pronta = false;
 static bool          s_carga_pedida = false;
 static bool          s_recarregar   = false;   // pediram de novo durante a carga
 int  s_n_hist = 0;
+
+// O que a carga pede ao worker: a cauda do arquivo (abrir, mensagem nova, descer) ou um
+// pedaco mais antigo / mais novo que a janela atual.
+typedef enum { CARGA_CAUDA = 0, CARGA_ANTIGAS, CARGA_NOVAS } carga_modo_t;
+static carga_modo_t  s_carga_modo = CARGA_CAUDA;
+static bool          s_carga_troca = false;   // o worker montou uma janela nova (senao so os marcadores abaixo mudam)
+static int64_t       s_carga_fim = 0;
+static bool          s_carga_comeco = true, s_carga_no_fim = true;
+// A janela que a tela mostra (s_hist): onde termina no arquivo (o byte depois da ultima linha)
+// e se ela encosta no comeco e no fim do arquivo. So a interface escreve; o worker le.
+static int64_t       s_hist_fim = 0;
+static bool          s_no_comeco = true, s_no_fim = true;
+static bool          s_ir_ao_fim = false;   // a proxima carga da cauda leva a tela ao fim (enviar, descer, abrir)
+static int           s_novas_n = 0;         // nao lidas de quando a conversa abriu (a faixa "N mensagens novas")
 
 // ---------------------------------------------------------------------------
 // AS TRES LISTAS DO APP - todas kernel/lista
@@ -168,12 +178,54 @@ static int64_t s_msgs_quando_li = -1;
 // Versao dos estados de envio que a tela ja desenhou.
 static uint32_t s_envios_ver = 0;
 
-// Roda NO WORKER. So toca s_carga*: a tela nao le nada daqui.
+// Roda NO WORKER. Escreve so em s_carga*; da janela da tela (s_hist, s_n_hist, s_hist_fim, s_no_*)
+// so le: a interface so a troca depois que este trabalho termina (ao_aviso).
 static void trabalho_carregar(void*)
 {
   if (s_carga_cartao) { tab5_mesh_carregar_do_cartao(); }
   const chave_t k = s_carga_chave;
-  s_carga_n = k.ok ? tab5_mesh_historico_de(k.canal, k.idx, k.no, s_carga, HIST_MAX) : 0;
+  int64_t ini = 0, fim = 0, tam = 0;
+  s_carga_n = 0; s_carga_troca = true; s_carga_fim = 0;
+  s_carga_comeco = true; s_carga_no_fim = true;
+  if (!k.ok) { s_carga_pronta = true; return; }
+
+  const int n_hist = s_n_hist;
+  if (s_carga_modo == CARGA_CAUDA) {
+    s_carga_n = tab5_mesh_historico_pedaco(k.canal, k.idx, k.no, -1, -1, HIST_MAX, s_carga, &ini, &fim, &tam);
+    s_carga_comeco = (ini == 0);
+    s_carga_fim = fim;
+  } else if (s_carga_modo == CARGA_ANTIGAS) {
+    // Mais antigas que a primeira da janela, no comeco da nova; da janela velha ficam as que cabem.
+    const int novas = tab5_mesh_historico_pedaco(k.canal, k.idx, k.no, s_hist[0].pos, -1, HIST_PEDACO, s_carga,
+                                                 &ini, &fim, &tam);
+    s_carga_comeco = (ini == 0);
+    s_carga_no_fim = s_no_fim;
+    s_carga_troca = (novas > 0);
+    if (novas > 0) {
+      const int fica = std::min(n_hist, HIST_MAX - novas);
+      memcpy(s_carga + novas, s_hist, sizeof(mesh_msg_t) * (size_t)fica);
+      s_carga_n = novas + fica;
+      s_carga_no_fim = (fica == n_hist) ? s_no_fim : false;
+      s_carga_fim = (fica == n_hist) ? s_hist_fim : (int64_t)s_hist[fica].pos;   // a 1a que saiu
+    }
+  } else {
+    // Mais novas que a ultima da janela, no fim da nova; saem as mais antigas que passam de HIST_MAX.
+    mesh_msg_t* novas_msgs = (mesh_msg_t*)heap_caps_malloc(sizeof(mesh_msg_t) * HIST_PEDACO, MALLOC_CAP_SPIRAM);
+    const int novas = novas_msgs ? tab5_mesh_historico_pedaco(k.canal, k.idx, k.no, -1, s_hist_fim, HIST_PEDACO,
+                                                              novas_msgs, &ini, &fim, &tam) : 0;
+    s_carga_comeco = s_no_comeco;
+    s_carga_no_fim = (fim >= tam);
+    s_carga_troca = (novas > 0);
+    if (novas > 0) {
+      const int sai = std::max(0, n_hist + novas - HIST_MAX);
+      memcpy(s_carga, s_hist + sai, sizeof(mesh_msg_t) * (size_t)(n_hist - sai));
+      memcpy(s_carga + (n_hist - sai), novas_msgs, sizeof(mesh_msg_t) * (size_t)novas);
+      s_carga_n = n_hist - sai + novas;
+      if (sai > 0) { s_carga_comeco = false; }
+      s_carga_fim = fim;
+    }
+    heap_caps_free(novas_msgs);
+  }
   s_carga_pronta = true;
 }
 
@@ -190,19 +242,77 @@ static bool alocar_hist(void)
 void carregar_hist(void)
 {
   s_hist_pronto = true;   // pedido feito; o resultado chega por aviso
-  if (!alocar_hist()) { s_n_hist = 0; return; }
+  if (!alocar_hist()) { s_n_hist = 0; conv_indexar(); return; }
   if (!chave_igual(s_hist_chave, s_ab)) {
     s_n_hist = 0;
+    s_no_fim = true;   // conversa nova: a primeira carga e a cauda
+    conv_indexar();
     s_hist_chave = s_ab;
     atualizar_eh_canal();
     conversa_mudou(&s_c);
   }
+  // A janela esta longe do fim do arquivo: mensagem nova nao a recarrega (o contador do botao
+  // descer conta as nao lidas); so o descer, ao enviar ou abrir pede a cauda de novo (s_ir_ao_fim).
+  if (!s_no_fim && !s_ir_ao_fim) { return; }
   if (s_carga_pedida) { s_recarregar = true; return; }
+  s_carga_modo   = CARGA_CAUDA;
   s_carga_chave  = s_ab;
   s_carga_pronta = false;
   s_carga_pedida = sistema_trabalho(trabalho_carregar, nullptr);
   if (s_carga_pedida) { s_carga_cartao = false; }
   else                { s_hist_pronto = false; }   // queue cheia: tenta na proxima passada
+}
+
+// PEDE mais um pedaco da janela (perto do topo: mais antigas; perto do fundo: mais novas).
+// true = o worker vai carregar (o aviso chega em ao_aviso); false = nada a pedir agora.
+static bool pedir_pedaco(carga_modo_t modo)
+{
+  if (s_carga_pedida || !s_hist || !s_carga || s_n_hist <= 0 || !chave_igual(s_hist_chave, s_ab)) { return false; }
+  s_carga_modo   = modo;
+  s_carga_chave  = s_ab;
+  s_carga_pronta = false;
+  s_carga_pedida = sistema_trabalho(trabalho_carregar, nullptr);
+  return s_carga_pedida;
+}
+
+// A rolagem chegou perto de uma ponta da janela (ver conversa_t.perto_da_ponta).
+static bool conv_ponta(int ponta, void*)
+{
+  if (ponta < 0) { return !s_no_comeco && pedir_pedaco(CARGA_ANTIGAS); }
+  return !s_no_fim && pedir_pedaco(CARGA_NOVAS);
+}
+
+// O toque no botao descer: a janela encosta no fim do arquivo, e so rolar; senao pede a cauda.
+static void conv_ao_descer(void*)
+{
+  if (s_no_fim) { conversa_ao_fim(&s_c); return; }
+  s_ir_ao_fim = true;
+  s_hist_pronto = false;
+  sistema_pedir_redesenho();
+}
+
+bool conv_vendo_o_fim(void) { return s_no_fim && conversa_no_fim(&s_c); }
+
+void conv_botao_descer(int nao_lidas)
+{
+  s_c.descer_n = nao_lidas;
+  s_c.descer_sempre = !s_no_fim;
+}
+
+void conv_ir_ao_fim(void) { s_ir_ao_fim = true; }
+
+// A posicao, no s_hist, da primeira nao lida: a n-esima mensagem de OUTRO remetente (que nao
+// seja reacao) contando do fim. -1 = nenhuma. shortcut: se n passa do que coube na janela, devolve
+// a primeira de outro remetente que ha nela (nao ha como saber mais).
+static int primeira_nao_lida(int n)
+{
+  int achadas = 0, ultima = -1;
+  for (int i = s_n_hist - 1; i >= 0 && achadas < n; --i) {
+    if (s_hist[i].reacao || s_hist[i].de == tab5_mesh_meu_numero()) { continue; }
+    ++achadas;
+    ultima = i;
+  }
+  return ultima;
 }
 
 // Na interface. Carga terminou -> troca os buffers; qualquer outro aviso
@@ -213,11 +323,29 @@ static void ao_aviso(uint32_t av)
     s_carga_pronta = false;
     s_carga_pedida = false;
     if (chave_igual(s_carga_chave, s_ab)) {
-      mesh_msg_t* t = s_hist; s_hist = s_carga; s_carga = t;
-      s_n_hist     = s_carga_n;
-      s_hist_chave = s_carga_chave;
-      conversa_mudou(&s_c);
+      s_no_comeco = s_carga_comeco;
+      s_no_fim    = s_carga_no_fim;
+      if (s_carga_troca) {
+        // A tela fica parada onde esta lendo: guarda o item do topo ANTES de trocar os itens (so
+        // nao precisa quando a carga leva ao fim, ou a lista ja esta colada embaixo).
+        const bool ao_fim = s_ir_ao_fim && s_carga_modo == CARGA_CAUDA;
+        if (!ao_fim && (s_carga_modo != CARGA_CAUDA || !conversa_no_fim(&s_c))) { conversa_ancorar(&s_c); }
+        mesh_msg_t* t = s_hist; s_hist = s_carga; s_carga = t;
+        s_n_hist     = s_carga_n;
+        s_hist_chave = s_carga_chave;
+        s_hist_fim   = s_carga_fim;
+        conv_indexar();   // reacoes e citacoes montadas aqui, nao a cada desenho
+        if (ao_fim) { conversa_ao_fim(&s_c); s_ir_ao_fim = false; }
+        // A conversa abriu com nao lidas: a faixa "N mensagens novas" na primeira delas.
+        if (s_novas_n > 0 && s_carga_modo == CARGA_CAUDA) {
+          const int i = primeira_nao_lida(s_novas_n);
+          if (i >= 0) { conversa_novas(&s_c, s_hist[i].pos + 1, s_novas_n); }
+          s_novas_n = 0;
+        }
+        conversa_mudou(&s_c);
+      }
     }
+    conversa_ponta_liberar(&s_c);
     // Conversa trocou durante a carga, ou chegou mensagem no meio: de novo.
     if (!chave_igual(s_carga_chave, s_ab) || s_recarregar) {
       s_recarregar = false;
@@ -273,6 +401,19 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
 
   pintura_iniciar(&s_p);
 
+  // A FAIXA DE ESTADO DO RADIO (app_t.reserva_topo): quando ela aparece ou some,
+  // a area das paginas muda de altura - repinta tudo ja com a area nova. Fora
+  // dessa mudanca, so a propria faixa se repinta (ela compara o texto).
+  static int s_faixa_ant = 0;
+  const int faixa = faixa_altura();
+  if (faixa != s_faixa_ant) {
+    s_faixa_ant = faixa;
+    pintura_pedir(&s_p);
+    sistema_pedir_redesenho_completo();
+    return;
+  }
+  desenhar_faixa(d, a);
+
   // A primeira carga tambem le do cartao os nomes e as conversas - e tem que
   // acontecer mesmo sem conversa aberta, senao a coluna nasce vazia sem o no.
   if (s_carga_cartao && !s_carga_pedida) { carregar_hist(); }
@@ -325,7 +466,12 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
                           || (s_pag == PAG_NO && cfg_na_frente())
                           || (s_pag == PAG_NOS && nos_cartao_na_frente(a)));
 
-  if (TUDO && !frente) { desenhar_trilho(d, a); }
+  // O trilho tambem repinta sozinho quando o estado do enlace (o ponto do pe dele)
+  // muda: o servico avisa, e a passada parcial chega aqui. Chamado antes do '&&'
+  // para o estado ser sempre registrado.
+  static int s_led_ant = -1;
+  const bool led_mudou = pintura_mudou_i(&s_p, &s_led_ant, tab5_mesh_no_ar() ? 1 : 0);
+  if (led_mudou && !frente) { desenhar_trilho(d, a); }
   const int x0 = frente ? a.x
                : a.x + TRILHO_L + ((s_pag == PAG_MSGS && !pe) ? CONV_L : 0);
 
@@ -444,7 +590,14 @@ static void abrir_conversa(int c)
   s_hist_pronto = false;
   atualizar_eh_canal();
   conversa_trocar(&s_c);   // fecha o teclado, vai ao fim, re-mede
-  if (c >= 0) { tab5_mesh_marcar_conversa_lida(c); }
+  s_ir_ao_fim = true;      // a janela da conversa que ja estava carregada tambem volta para a cauda
+  s_novas_n = 0;
+  if (c >= 0) {
+    // As nao lidas, LIDAS ANTES de marcar como lida: e quantas mensagens a faixa "novas" anuncia.
+    mesh_conversa_t cv;
+    if (tab5_mesh_conversa(c, &cv)) { s_novas_n = cv.nao_lidas; }
+    tab5_mesh_marcar_conversa_lida(c);
+  }
   if (s_pag == PAG_MSGS && c >= 0) {
     // Trocando de conversa pela coluna: o teclado (e o rascunho) ficam.
     pintura_pedir(&s_p);
@@ -561,6 +714,7 @@ static void tocar_nos(const area_t& a, int x, int y)
 static void ao_tocar(int x, int y)
 {
   const area_t a = sistema_area();
+  if (y < 0) { return; }   // toque na faixa de estado do radio (acima da area): nao e de nenhuma pagina
 
   // Teclado aberto: a faixa dele (largura inteira) e so dele.
   if (conversa_teclado_aberto(&s_c) && s_pag == PAG_MSGS && y >= a.altura - tecvirt_altura(a)) {
@@ -646,11 +800,17 @@ static bool ao_abrir(void)
   s_hist_chave   = chave_t{ };
 
   s_hist_pronto = false;
+  s_no_fim = true; s_no_comeco = true; s_ir_ao_fim = false; s_novas_n = 0;
   conversa_abrir(&s_c, &s_p, conv_contar, conv_ler, conv_enviar, nullptr);
   s_c.limite = MESH_PAYLOAD_MAX;   // o teto do protocolo, nao o do buffer (ver tab5_mesh.hpp)
   s_c.cor_enviar = TEMA_DESTAQUE;   // a unica cor forte do tema (o texto do botao e TEMA_SOBRE_DESTAQUE)
   s_c.estilo = CONVERSA_ESTILO_RODAPE;   // rodape dentro do balao, ponta, campo em pilula
   s_c.reenviar = conv_reenviar;          // "falhou - reenviar"
+  s_c.reagir = conv_reagir;              // o menu de segurar: emojis e "Responder"
+  s_c.enviar_resposta = conv_enviar_resposta;
+  s_c.chave = conv_chave;                // a conversa sem limite: a janela desliza (ver HIST_MAX)
+  s_c.perto_da_ponta = conv_ponta;
+  s_c.descer = conv_ao_descer;
   lista_definir(&s_l_conv, ROLAGEM_INICIO, 0, conv_altura, conv_desenhar, nullptr);
   s_l_conv.topo = 4;   // o 1o item ja traz 8px de respiro: 12 do topo, como sempre foi
   lista_definir(&s_l_nos, ROLAGEM_INICIO, 0, nos_altura, nos_desenhar, nullptr);
@@ -672,6 +832,7 @@ static void ao_fechar(void)
   if (tecvirt_aberto(&s_kb_busca)) { tecvirt_fechar(&s_kb_busca); }
   conversa_fechar(&s_c);   // devolve o cache dos baloes e a navegacao
   s_n_hist = 0;
+  conv_indice_liberar();
   s_hist_pronto = false;
 }
 
@@ -683,6 +844,8 @@ static uint32_t periodo_agora(void)
   if (mesh_ble_esperando_pin()) { return 500; }
   // Apagar armado: o desenho precisa perceber os 4 s para desarmar o botao.
   if (apagar_armado()) { return 500; }
+  // Faixa "radio sem falar ha X" visivel: o relogio dela anda em qualquer pagina.
+  if (faixa_altura() > 0) { return 1000; }
   return (s_pag == PAG_NOS || s_pag == PAG_MALHA || s_pag == PAG_NO) ? 1000 : 0;
 }
 
@@ -720,4 +883,5 @@ extern const app_t APP_MESH = {
   .fora_da_home = false,
   .no_pc = tab5_mesh_web_ligar,
   .fundo_tema = true,   // o sistema limpa a área com o fundo do tema
+  .reserva_topo = faixa_altura,   // a faixa de estado do radio (so com o radio calado)
 };

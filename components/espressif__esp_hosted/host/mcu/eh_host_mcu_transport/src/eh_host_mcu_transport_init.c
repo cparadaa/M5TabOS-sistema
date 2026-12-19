@@ -374,6 +374,17 @@ int eh_host_mcu_transport_stop_rx(void)
 #endif
 }
 
+/* M5tabOS (mudanca 10): ver eh_host_mcu_transport.h. Fora do SDIO nao ha o que ler. */
+int eh_host_mcu_transport_ler_rastreio(uint8_t *buf, uint16_t n)
+{
+#if EH_HOST_TRANSPORT_BUS_SDIO
+    return eh_host_bus_ler_rastreio(buf, n);
+#else
+    (void)buf; (void)n;
+    return -ENOSYS;
+#endif
+}
+
 /* M5tabOS: a tarefa de auto-init (ver s_auto_init_task). */
 int eh_host_mcu_transport_auto_init_join(void)
 {

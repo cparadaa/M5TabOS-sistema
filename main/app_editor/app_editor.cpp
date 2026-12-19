@@ -11,6 +11,10 @@
 //            fundo (sair do app nao o fecha; cai sozinho sem uso). Enquanto ligado,
 //            o aparelho nao edita (dois editores no mesmo arquivo, um
 //            gravaria por cima do outro).
+//   AJUDA    a referencia das funcoes (docs/BERRY_API.md, embutida no
+//            firmware) no editor do sistema em so leitura: rola, copia
+//            exemplos. Abre pelo "Ajuda" do topo da lista, pelo "?" do topo
+//            do editor e pelo RODAPE, sempre visivel nas duas telas.
 //
 // So interface. O cartao e pelo berry_scripts (portas do tab5_sd), no worker
 // do sistema; a verificacao e do servico do Berry (berry_verificar). So
@@ -45,10 +49,15 @@ static const int TOPO_A = 96, BT_A = 64, MSG_A = 44, ITEM_A = 88;
 // O botao "No PC" da lista, a esquerda do "+ Novo".
 static const int BT_PC_L = 160;
 #define BT_PC_X(a) ((a).largura - 216 - 16 - BT_PC_L)
+// O RODAPE da lista e do editor: o botao Ajuda e o que ele mostra.
+static const int RODAPE_A = 76, BT_AJ_L = 220;
+// O botao "Ajuda" do topo da lista, a esquerda do "No PC".
+static const int BT_AJ_T = 120;
+#define BT_AJ_X(a) (BT_PC_X(a) - 16 - BT_AJ_T)
 static const int TXT_MAX = BERRY_SCRIPT_MAX;   // o editor guarda o inicio das linhas em int16
 static const int ITENS_MAX = 64;
 
-typedef enum { TELA_LISTA, TELA_EDITOR, TELA_PC } tela_t;
+typedef enum { TELA_LISTA, TELA_EDITOR, TELA_PC, TELA_AJUDA } tela_t;
 typedef enum { FEZ_NADA, FEZ_LISTA, FEZ_ABRIR, FEZ_SALVAR, FEZ_VERIFICAR, FEZ_RODAR } fez_t;
 
 static tela_t            s_tela = TELA_LISTA;
@@ -61,6 +70,11 @@ static editor_t          s_ed;
 static char              s_msg[160];
 static bool              s_msg_erro = false;
 static bool              s_forcar = true;
+// A Ajuda: um segundo editor (so leitura) com o seu buffer, so enquanto aberta;
+// o script em edicao (s_ed, s_txt) fica intacto por baixo.
+static editor_t          s_aj;
+static char*             s_aj_txt = nullptr;  // PSRAM, TXT_MAX
+static tela_t            s_tela_antes = TELA_LISTA;
 
 // ---------------------------------------------------------------------------
 // O CARTAO E O BERRY, SO NO WORKER. Um trabalho por vez; o resultado volta
@@ -157,6 +171,30 @@ static void item_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int larg, voi
   d.setTextDatum(top_left);
 }
 
+// O rodape (lista e editor): uma linha e o botao Ajuda, com o que ele tem.
+static void desenhar_rodape(lgfx::LovyanGFX& d, const area_t& a)
+{
+  const int y = a.y + a.altura - RODAPE_A;
+  tab5_tela_limpar(a.x, y, a.largura, RODAPE_A, TEMA_FUNDO);
+  d.drawFastHLine(a.x, y, a.largura, TEMA_LINHA);
+  tab5_botao(d, a.x + 16, y + (RODAPE_A - BT_A) / 2, BT_AJ_L, BT_A, tr("? Ajuda"), TEMA_DESTAQUE);
+  tab5_fonte_corpo(d);
+  tab5_texto(d, 2.2f);
+  d.setTextDatum(middle_left);
+  d.setTextColor(TEMA_TEXTO_2, TEMA_FUNDO);
+  char t[64];
+  snprintf(t, sizeof(t), "%s", tr("funções do sistema e exemplos"));
+  tab5_cortar_com_reticencias(d, t, sizeof(t), a.largura - BT_AJ_L - 64);
+  d.drawString(t, a.x + BT_AJ_L + 40, y + RODAPE_A / 2);
+  d.setTextDatum(top_left);
+}
+
+static bool no_rodape(int x, int y)
+{
+  const area_t a = sistema_area();
+  return y >= a.altura - RODAPE_A && x < 16 + BT_AJ_L + 16;
+}
+
 static void desenhar_lista(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
   if (tudo) {
@@ -169,15 +207,19 @@ static void desenhar_lista(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
     if (s_ocupado)     { snprintf(n, sizeof(n), "%s", tr("lendo...")); }
     else if (s_n < 0)  { snprintf(n, sizeof(n), "%s", tr("sem cartão")); }
     else               { snprintf(n, sizeof(n), tr("%d scripts em apps/Berry"), s_n); }
-    tab5_cortar_com_reticencias(d, n, sizeof(n), BT_PC_X(a) - 40);
+    tab5_cortar_com_reticencias(d, n, sizeof(n), BT_AJ_X(a) - 40);
     d.drawString(n, a.x + 24, a.y + TOPO_A / 2);
     if (s_n >= 0 && !s_ocupado) {
       tab5_botao(d, a.x + a.largura - 216, a.y + (TOPO_A - BT_A) / 2, 200, BT_A, tr("+ Novo"), TEMA_SUCESSO);
       tab5_botao(d, a.x + BT_PC_X(a), a.y + (TOPO_A - BT_A) / 2, BT_PC_L, BT_A, tr("No PC"), TEMA_DESTAQUE);
     }
+    if (!s_ocupado) {
+      tab5_botao(d, a.x + BT_AJ_X(a), a.y + (TOPO_A - BT_A) / 2, BT_AJ_T, BT_A, tr("Ajuda"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
+    }
+    desenhar_rodape(d, a);
   }
   if (s_ocupado) { return; }
-  const area_t janela = { a.x, a.y + TOPO_A, a.largura, a.altura - TOPO_A };
+  const area_t janela = { a.x, a.y + TOPO_A, a.largura, a.altura - TOPO_A - RODAPE_A };
   lista_desenhar(&s_lista, d, janela, TEMA_FUNDO, tudo);
   if (tudo && s_n == 0) {
     tab5_texto(d, 2.6f);
@@ -193,7 +235,7 @@ static const char MODELO[] =
   "# cor: 0x07FF\n"
   "#\n"
   "# O que fica fora das funcoes roda uma vez, ao abrir.\n"
-  "# Funcoes: docs/BERRY_API.md\n"
+  "# Funcoes: botao Ajuda (ou ? no editor)\n"
   "\n"
   "var toques = 0\n"
   "\n"
@@ -281,6 +323,8 @@ static void tocar_pc(int x, int y)
   painel_web_tocar(0, TOPO_A, a.largura, a.altura - TOPO_A, x, y, APP_EDITOR_NOME, berry_web_ligar);
 }
 
+static void abrir_ajuda(void);   // na secao AJUDA, abaixo
+
 static void tocar_lista(int x, int y)
 {
   if (s_ocupado) { return; }
@@ -288,13 +332,69 @@ static void tocar_lista(int x, int y)
   if (y < TOPO_A) {
     if (s_n >= 0 && x >= a.largura - 216) { script_novo(); }
     else if (s_n >= 0 && x >= BT_PC_X(a) && x < BT_PC_X(a) + BT_PC_L) { ligar_pc(); }
+    else if (x >= BT_AJ_X(a) && x < BT_AJ_X(a) + BT_AJ_T) { abrir_ajuda(); }
     return;
   }
+  if (y >= a.altura - RODAPE_A) { if (no_rodape(x, y)) { abrir_ajuda(); } return; }
   const int i = lista_item_tocado(&s_lista, x, y, nullptr);
   if (i >= 0 && i < s_n) {
     snprintf(s_arq, sizeof(s_arq), "%s", s_itens[i].nome);
     pedir(trab_abrir);
   }
+}
+
+// ---------------------------------------------------------------------------
+// AJUDA - a referencia embutida, em so leitura
+// ---------------------------------------------------------------------------
+static void abrir_ajuda(void)
+{
+  if (s_ocupado) { return; }   // um trabalho do cartao terminaria trocando a tela por baixo
+  if (!s_aj_txt) { s_aj_txt = (char*)heap_caps_malloc(TXT_MAX, MALLOC_CAP_SPIRAM); }
+  if (!s_aj_txt) { mensagem(tr("sem memória"), true); return; }
+  // O tamanho ja e conferido no build (main/CMakeLists.txt); o corte e so guarda.
+  const char *ini, *fim;
+  berry_ajuda(&ini, &fim);   // no idioma da interface
+  int n = (int)(fim - ini);
+  while (n > 0 && ini[n - 1] == 0) { --n; }   // o TEXT do build termina em '\0'
+  if (n > TXT_MAX - 1) { n = TXT_MAX - 1; }
+  memcpy(s_aj_txt, ini, n);
+  s_aj_txt[n] = 0;
+  if (!editor_abrir(&s_aj, s_aj_txt, TXT_MAX)) {
+    heap_caps_free(s_aj_txt); s_aj_txt = nullptr;
+    mensagem(tr("sem memória"), true);
+    return;
+  }
+  editor_modo_codigo(&s_aj);
+  s_aj.so_ler = true;
+  s_aj.cursor = 0;
+  s_tela_antes = s_tela;
+  trocar_tela(TELA_AJUDA);
+}
+
+static void fechar_ajuda(void)
+{
+  editor_fechar(&s_aj);
+  heap_caps_free(s_aj_txt); s_aj_txt = nullptr;
+  trocar_tela(s_tela_antes);
+}
+
+static void desenhar_ajuda(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
+{
+  if (tudo) {
+    tab5_tela_limpar(a.x, a.y, a.largura, TOPO_A, TEMA_FUNDO);
+    kit_cabecalho(d, a.x, a.y + (TOPO_A - KIT_CABECALHO_A) / 2, a.largura - 16, tr("Ajuda do Berry"), true);
+  }
+  const area_t r = { a.x, a.y + TOPO_A, a.largura, a.altura - TOPO_A };
+  editor_desenhar(&s_aj, d, r, tudo);
+}
+
+static void tocar_ajuda(int x, int y)
+{
+  if (y < TOPO_A) {
+    if (tab5_dentro(x, y, 0, (TOPO_A - KIT_CABECALHO_A) / 2, KIT_VOLTAR_L, KIT_VOLTAR_A)) { fechar_ajuda(); }
+    return;
+  }
+  editor_tocar(&s_aj, x, y);
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +405,9 @@ static void tocar_lista(int x, int y)
 static const int BT_L = 160;
 static const int CAB_Y = (TOPO_A - KIT_CABECALHO_A) / 2;   // topo da faixa da seta (desenho e toque)
 static int bt_x(const area_t& a, int k) { return a.largura - 16 - (k + 1) * BT_L - k * 12; }   // 0 = o mais a direita
+// O "?" (Ajuda), estreito, a esquerda do Verificar.
+static const int BT_AJ_E = 72;
+static int bt_aj_x(const area_t& a) { return bt_x(a, 2) - 12 - BT_AJ_E; }
 
 static void desenhar_editor(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
 {
@@ -314,11 +417,12 @@ static void desenhar_editor(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
     tab5_botao(d, a.x + bt_x(a, 0), by, BT_L, BT_A, tr("Salvar"), TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
     tab5_botao(d, a.x + bt_x(a, 1), by, BT_L, BT_A, tr("Rodar"), TEMA_SUCESSO);
     tab5_botao(d, a.x + bt_x(a, 2), by, BT_L, BT_A, tr("Verificar"), TEMA_DESTAQUE);
+    tab5_botao(d, a.x + bt_aj_x(a), by, BT_AJ_E, BT_A, "?", TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
     // A seta com o nome do arquivo (e um ponto se ha mudanca sem salvar), cortado
     // antes do botao Verificar; depois a mensagem.
     char t[TAB5_ARQ_NOME_MAX + 8];
     snprintf(t, sizeof(t), "%s%s", s_arq, s_ed.mudou ? "  *" : "");
-    kit_cabecalho(d, a.x, a.y + CAB_Y, bt_x(a, 2) - 16, t, true);
+    kit_cabecalho(d, a.x, a.y + CAB_Y, bt_aj_x(a) - 16, t, true);
     tab5_fonte_corpo(d);
     tab5_texto(d, 2.4f);
     d.setTextDatum(middle_left);
@@ -329,8 +433,9 @@ static void desenhar_editor(lgfx::LovyanGFX& d, const area_t& a, bool tudo)
     d.drawString(m, a.x + 16, a.y + TOPO_A + MSG_A / 2);
     d.drawFastHLine(a.x, a.y + TOPO_A + MSG_A - 1, a.largura, TEMA_LINHA);
     d.setTextDatum(top_left);
+    desenhar_rodape(d, a);
   }
-  const area_t r = { a.x, a.y + TOPO_A + MSG_A, a.largura, a.altura - TOPO_A - MSG_A };
+  const area_t r = { a.x, a.y + TOPO_A + MSG_A, a.largura, a.altura - TOPO_A - MSG_A - RODAPE_A };
   editor_desenhar(&s_ed, d, r, tudo);
 }
 
@@ -350,9 +455,12 @@ static void tocar_editor(int x, int y)
     else if (x >= bt_x(a, 0))                          { pedir(trab_salvar); }
     else if (x >= bt_x(a, 1) && x < bt_x(a, 1) + BT_L) { pedir(trab_rodar); }
     else if (x >= bt_x(a, 2) && x < bt_x(a, 2) + BT_L) { pedir(trab_verificar); }
+    else if (x >= bt_aj_x(a) && x < bt_aj_x(a) + BT_AJ_E) { abrir_ajuda(); }
     return;
   }
   if (y < TOPO_A + MSG_A) { return; }
+  // O rodape fica abaixo do editor (e do teclado virtual dele).
+  if (y >= a.altura - RODAPE_A) { if (no_rodape(x, y) && !s_ocupado) { abrir_ajuda(); } return; }
   editor_tocar(&s_ed, x, y);
 }
 
@@ -376,6 +484,7 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   s_forcar = false;
   if (s_tela == TELA_EDITOR)  { desenhar_editor(d, a, tudo); }
   else if (s_tela == TELA_PC) { desenhar_pc(d, a, tudo); }
+  else if (s_tela == TELA_AJUDA) { desenhar_ajuda(d, a, tudo); }
   else                        { desenhar_lista(d, a, tudo); }
   tab5_fonte_corpo(d);
 }
@@ -426,18 +535,24 @@ static void ao_tocar(int x, int y)
 {
   if (s_tela == TELA_EDITOR)  { tocar_editor(x, y); }
   else if (s_tela == TELA_PC) { tocar_pc(x, y); }
+  else if (s_tela == TELA_AJUDA) { tocar_ajuda(x, y); }
   else                        { tocar_lista(x, y); }
 }
 
 static void ao_tocar_nivel(int x, int y, bool pressionado)
 {
   if (s_tela == TELA_EDITOR) { editor_tocar_nivel(&s_ed, x, y, pressionado); return; }
+  if (s_tela == TELA_AJUDA) { editor_tocar_nivel(&s_aj, x, y, pressionado); return; }
   if (s_tela == TELA_PC) { return; }
   if (lista_arrastar(&s_lista, x, y, pressionado)) { sistema_pedir_redesenho(); }
 }
 
 static void ao_teclar(const char* texto, uint8_t codigo, uint8_t mod)
 {
+  if (s_tela == TELA_AJUDA) {
+    if (codigo == TAB5_TECLA_ESC) { fechar_ajuda(); } else { editor_teclar(&s_aj, texto, codigo, mod); }
+    return;
+  }
   if (s_tela != TELA_EDITOR) { return; }
   // Atalhos de desktop: Ctrl+S salva, Ctrl+R roda; Esc volta.
   if ((mod & TAB5_TECLA_CTRL) && texto && !s_ocupado) {
@@ -481,6 +596,7 @@ static void trab_salvar_copia(void* a)
 
 static void ao_fechar(void)
 {
+  if (s_tela == TELA_AJUDA) { editor_fechar(&s_aj); heap_caps_free(s_aj_txt); s_aj_txt = nullptr; s_tela = s_tela_antes; }
   if (s_tela == TELA_EDITOR && s_ed.mudou) {
     const size_t n = strlen(s_txt);
     copia_t* c = (copia_t*)heap_caps_malloc(sizeof(copia_t) + n + 1, MALLOC_CAP_SPIRAM);

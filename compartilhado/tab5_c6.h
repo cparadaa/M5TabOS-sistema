@@ -344,3 +344,39 @@ typedef struct __attribute__((packed)) {
 // leva uns 15-25 s ate a stack do esp_hosted subir. 120 s da folga para um boot
 // lento sem deixar o usuario olhando para um aparelho mudo por muito tempo.
 #define C6_PRAZO_HOST_S   120
+
+// --- RASTREIO do bring-up do C6 (so medicao) ---------------------------------
+// Espelho de eh_cp_transport_sdio.c (mudanca 10 do esp_hosted). O C6 grava 8 bytes
+// nos registradores W8-W9 do SDIO (0x9C..0xA3 no host); o P4 le por CMD52.
+// NAO muda C6_PROTO_VERSAO: e so diagnostico.
+#define C6_RAST_N        8      // bytes lidos
+#define C6_RAST_ASSIN    0xA5   // byte 6: C6 com rastreio
+// Ordem dos bytes
+#define C6_RAST_PASSO      0
+#define C6_RAST_CICLO      1    // montagens do escravo desde o boot do C6 (mod 256)
+#define C6_RAST_INIT_RET   2    // 0xFF nao enviado; 0 ok; 1 falhou
+#define C6_RAST_DONO       3    // 0 livre, 1 send_task atual, 2 outra (orfa), 0xFF nao medido
+#define C6_RAST_ORFAS      4    // vezes que o send_task foi apagado com a trava na mao
+#define C6_RAST_EVENTOS    5
+#define C6_RAST_ASSIN_POS  6
+#define C6_RAST_INITS_OK   7    // INITs enviados ok desde o boot do C6 (mod 256)
+// Passos
+#define C6_RAST_P_NENHUM          0
+#define C6_RAST_P_ESCRAVO_MONTADO 1
+#define C6_RAST_P_PS_OFF          2
+#define C6_RAST_P_OPEN_DATA_PATH  3
+#define C6_RAST_P_OPEN_ADIADO     4
+#define C6_RAST_P_RESET_TASK      5
+#define C6_RAST_P_FEATURES_OK     6
+#define C6_RAST_P_INIT_MONTADO    7
+#define C6_RAST_P_ESPERA_TRAVA    8
+#define C6_RAST_P_TRANSMITINDO    9
+#define C6_RAST_P_INIT_ENVIADO    10
+// Bits de eventos
+#define C6_RAST_E_PS_OFF       0x01
+#define C6_RAST_E_OPEN         0x02
+#define C6_RAST_E_CLOSE        0x04
+#define C6_RAST_E_PS_ON        0x08
+#define C6_RAST_E_ESP_RESET    0x10
+#define C6_RAST_E_GIVE_FALHOU  0x20   // o give do host_reset_sem falhou
+#define C6_RAST_E_SEM_SEM      0x40   // OPEN sem host_reset_sem

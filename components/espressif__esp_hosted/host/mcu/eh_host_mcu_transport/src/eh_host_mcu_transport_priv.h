@@ -80,6 +80,7 @@ void eh_host_bus_sdio_set_rx_staging_target(uint32_t target_size);
 int eh_host_bus_inform_slave_ps_enter(void);
 int eh_host_bus_inform_slave_ps_exit(void);
 int eh_host_bus_stop_rx(void);   /* M5tabOS: so o SDIO implementa */
+int eh_host_bus_ler_rastreio(uint8_t *buf, uint16_t n);   /* M5tabOS (mudanca 10): so o SDIO implementa */
 
 #if CONFIG_ESP_HOSTED_HOST_TRANSPORT_BUS_UART
 struct eh_host_bus_uart_stats {

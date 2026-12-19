@@ -12,6 +12,8 @@
 #include "tab5_mutex.hpp"
 #include "notificacao.h"
 #include <dirent.h>
+#include <algorithm>
+#include "mesh_pedaco.hpp"
 #include "mesh/tab5_mesh_interno.hpp"
 
 static const char *TAG = "mesh";
@@ -404,10 +406,11 @@ void gravar_msg(int ci, const mesh_msg_t* m)
   for (const char* c = m->texto; *c && k + 1 < sizeof(txt); ++c) { txt[k++] = *c == '\n' ? '\x1f' : *c == '\r' ? ' ' : *c; }
   txt[k] = 0;
   char linha[sizeof(((mesh_msg_t*)0)->texto) + 96];
-  snprintf(linha, sizeof(linha), "M4,%lu,%08lX,%.1f,%ld,%d,%u,%08lX,%s\n",
+  // "M5": M4 + resposta (id, hexa) + reacao (0/1), antes do texto.
+  snprintf(linha, sizeof(linha), "M5,%lu,%08lX,%.1f,%ld,%d,%u,%08lX,%08lX,%d,%s\n",
            (unsigned long)m->quando, (unsigned long)m->de,
            m->snr, (long)m->rssi, (int)m->via_mqtt, (unsigned)m->saltos,
-           (unsigned long)m->id, txt);
+           (unsigned long)m->id, (unsigned long)m->resposta, (int)m->reacao, txt);
   if (!tab5_sd_anexar(MESH_PASTA, arquivo, linha, nullptr, true)) {
     ESP_LOGW(TAG, "gravador cheio - mensagem NAO foi salva no cartao");
   }
@@ -814,11 +817,81 @@ int tab5_mesh_historico(int conversa, mesh_msg_t* saida, int max)
   return tab5_mesh_historico_de(c.canal, c.idx, c.no, saida, max);
 }
 
-// O leitor do historico. 'com_desfechos' false: nao le o envios.txt (os desfechos
-// ficam so no que o anel ao vivo sabe) - para quem so quer o TEXTO da cauda (a
-// previa da coluna de conversas), sem varrer o arquivo de desfechos.
-static int ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max, bool com_desfechos)
+// Uma linha do arquivo vira mensagem (mesh_pedaco_ler chama para cada linha).
+typedef struct { mesh_msg_t* saida; desfecho_t* desf; int n_desf; int voltas; } leitor_t;
+
+static bool ao_ler_linha(const char* linha, uint32_t pos, int vaga, void* ctx)
 {
+  leitor_t* l = (leitor_t*)ctx;
+  if ((++l->voltas % 128) == 0) { vTaskDelay(1); }   // nao segurar o core
+  const bool fmt_m5 = (strncmp(linha, "M5,", 3) == 0);
+  const bool fmt_m4 = fmt_m5 || (strncmp(linha, "M4,", 3) == 0);
+  const bool fmt_m3 = !fmt_m4 && (strncmp(linha, "M3,", 3) == 0);
+  const bool fmt_m2 = !fmt_m4 && !fmt_m3 && (strncmp(linha, "M2,", 3) == 0);
+  if (!fmt_m4 && !fmt_m3 && !fmt_m2 && strncmp(linha, "M,", 2) != 0) { return false; }
+
+  mesh_msg_t m; memset(&m, 0, sizeof(m));
+  unsigned long quando = 0, de = 0, id = 0, resp = 0; float snr = 0; long rssi = 0;
+  int vmqtt = 0, reac = 0;
+  unsigned saltos = MESH_SALTOS_DESCONHECIDO;
+  // %n devolve onde o texto comeca: tudo dali ate o fim da linha e a mensagem,
+  // inclusive virgulas.
+  int ini_texto = 0;
+  if (fmt_m5) {
+    if (sscanf(linha, "M5,%lu,%8lX,%f,%ld,%d,%u,%8lX,%8lX,%d,%n",
+               &quando, &de, &snr, &rssi, &vmqtt, &saltos, &id, &resp, &reac, &ini_texto) < 9) { return false; }
+  } else if (fmt_m4) {
+    if (sscanf(linha, "M4,%lu,%8lX,%f,%ld,%d,%u,%8lX,%n",
+               &quando, &de, &snr, &rssi, &vmqtt, &saltos, &id, &ini_texto) < 7) { return false; }
+  } else if (fmt_m3) {
+    // M3 tem via_mqtt mas nao saltos (campo chegou logo depois, mesma leva
+    // ) - fica MESH_SALTOS_DESCONHECIDO, o sentinela de
+    // "nao da para saber", nunca um numero inventado.
+    if (sscanf(linha, "M3,%lu,%8lX,%f,%ld,%d,%8lX,%n",
+               &quando, &de, &snr, &rssi, &vmqtt, &id, &ini_texto) < 6) { return false; }
+  } else if (fmt_m2) {
+    // M2 nao tem via_mqtt nem saltos - via_mqtt fica false, que e a
+    // suposicao mais segura: mensagem antiga muito provavelmente veio pelo
+    // radio mesmo, e um valor errado aqui so troca um icone, nunca perde
+    // texto nem confunde entrega.
+    if (sscanf(linha, "M2,%lu,%8lX,%f,%ld,%8lX,%n",
+               &quando, &de, &snr, &rssi, &id, &ini_texto) < 5) { return false; }
+  } else {
+    // Formato antigo, sem id. A mensagem aparece igual; so nao ha marca de
+    // entrega - e nao ha mesmo, porque o estado morreu no reinicio.
+    if (sscanf(linha, "M,%lu,%8lX,%f,%ld,%n",
+               &quando, &de, &snr, &rssi, &ini_texto) < 4) { return false; }
+  }
+  m.quando = (uint32_t)quando; m.de = (uint32_t)de; m.snr = snr; m.rssi = (int32_t)rssi;
+  m.via_mqtt = (vmqtt != 0);
+  m.saltos = (uint8_t)saltos;
+  m.id = (uint32_t)id;
+  m.resposta = (uint32_t)resp;
+  m.reacao = (reac != 0) && resp != 0;
+  m.pos = pos;
+  // ANEL PRIMEIRO, CARTAO DEPOIS. O anel tem o estado ao vivo, inclusive o
+  // ENVIANDO que nunca vai para o cartao; o cartao tem os desfechos de todos
+  // os envios que ja sairam do anel ou de antes do ultimo reinicio.
+  m.envio = tab5_mesh_estado_envio(m.id, &m.erro);
+  if (m.envio == MESH_ENVIO_NA) { m.envio = buscar_desfecho(l->desf, l->n_desf, m.id, &m.erro); }
+  const uint32_t corrigido = buscar_carimbo(l->desf, l->n_desf, m.id);
+  if (corrigido) { m.quando = corrigido; }
+  snprintf(m.texto, sizeof(m.texto), "%s", linha + ini_texto);
+  m.texto[strcspn(m.texto, "\r\n")] = 0;
+  for (char* c = m.texto; *c; ++c) { if (*c == '\x1f') { *c = '\n'; } }   // a quebra de linha (ver gravar_msg)
+  l->saida[vaga] = m;
+  return true;
+}
+
+// O leitor do historico (ver mesh_pedaco.hpp para ate/desde). 'com_desfechos' false:
+// nao le o envios.txt (os desfechos ficam so no que o anel ao vivo sabe) - para quem
+// so quer o TEXTO da cauda (a previa da coluna de conversas), sem varrer o arquivo de desfechos.
+static int ler_pedaco(bool canal, uint8_t idx, uint32_t no, int64_t ate, int64_t desde, int max, mesh_msg_t* saida,
+                      bool com_desfechos, int64_t* ini, int64_t* fim, int64_t* tam)
+{
+  if (ini) { *ini = 0; }
+  if (fim) { *fim = 0; }
+  if (tam) { *tam = 0; }
   mesh_conversa_t c = { };
   c.canal = canal; c.idx = idx; c.no = no;
   if (!tab5_sd_montar()) { return 0; }
@@ -831,24 +904,9 @@ static int ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida
   // mensagens sem alarme no log.
   FILE* f = tab5_sd_abrir(MESH_PASTA, nome, "r");
   if (!f) { tab5_sd_desmontar(); return 0; }
-  // SO O FIM DO ARQUIVO. Daqui so saem as 'max' ultimas mensagens, e uma linha
-  // tem no maximo sizeof(linha) bytes: as ultimas max * sizeof(linha) bytes
-  // bastam. Antes lia o arquivo INTEIRO a cada abertura - o LongFast, com o
-  // trafego do MQTT, juntava megabytes e a conversa demorava segundos para
-  // abrir. Buffer de 16 KB na PSRAM: o padrao do stdio le aos pedacinhos.
+  // Buffer de 16 KB na PSRAM: o padrao do stdio le aos pedacinhos.
   char* vbuf = (char*)heap_caps_malloc(16 * 1024, MALLOC_CAP_SPIRAM);
   if (vbuf) { setvbuf(f, vbuf, _IOFBF, 16 * 1024); }
-  {
-    const long cauda = (long)max * (long)(MESH_TEXTO + 80);
-    long tam = -1;
-    if (fseek(f, 0, SEEK_END) == 0) { tam = ftell(f); }
-    if (tam > cauda && fseek(f, tam - cauda, SEEK_SET) == 0) {
-      int ch;
-      while ((ch = fgetc(f)) != EOF && ch != '\n') { }   // a linha cortada no meio
-    } else {
-      fseek(f, 0, SEEK_SET);
-    }
-  }
 
   // Desfechos carregados UMA VEZ, antes do loop. Ver o comentario da tabela.
   // Uma tabela POR CHAMADA (PSRAM, ~1 KB): esta funcao e chamada ao mesmo
@@ -856,90 +914,44 @@ static int ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida
   // static unica era sobrescrita por uma no meio da leitura da outra. Sem
   // memoria, segue sem desfechos (as mensagens aparecem sem o tique).
   desfecho_t* desf = com_desfechos ? (desfecho_t*)heap_caps_malloc(MESH_DESFECHOS * sizeof(desfecho_t), MALLOC_CAP_SPIRAM) : nullptr;
-  const int n_desf = desf ? carregar_desfechos(desf, MESH_DESFECHOS) : 0;
+  leitor_t l = { saida, desf, desf ? carregar_desfechos(desf, MESH_DESFECHOS) : 0, 0 };
 
-  int n = 0, primeiro = 0, voltas = 0;
-  // TEM QUE CABER O PREFIXO (~60 bytes: "M4,quando,de,snr,rssi,vmqtt,saltos,
-  // id,") MAIS O TEXTO INTEIRO (ate MESH_TEXTO-1=237 bytes, ver o aviso la)
+  // TEM QUE CABER O PREFIXO (~72 bytes: "M5,quando,de,snr,rssi,vmqtt,saltos,id,resp,reac,")
+  // MAIS O TEXTO INTEIRO (ate MESH_TEXTO-1=237 bytes, ver o aviso la)
   // MAIS a quebra de linha - senao esta funcao vira o MESMO tipo de
   // truncamento que a leitura ao vivo tinha (MESH_TEXTO pequeno demais),
   // so que ao reler do cartao em vez de ao receber.
   char linha[MESH_TEXTO + 80];
-  while (fgets(linha, sizeof(linha), f)) {
-    if ((++voltas % 128) == 0) { vTaskDelay(1); }   // nao segurar o core
-    const bool fmt_m4 = (strncmp(linha, "M4,", 3) == 0);
-    const bool fmt_m3 = !fmt_m4 && (strncmp(linha, "M3,", 3) == 0);
-    const bool fmt_m2 = !fmt_m4 && !fmt_m3 && (strncmp(linha, "M2,", 3) == 0);
-    if (!fmt_m4 && !fmt_m3 && !fmt_m2 && strncmp(linha, "M,", 2) != 0) { continue; }
-
-    mesh_msg_t m; memset(&m, 0, sizeof(m));
-    unsigned long quando = 0, de = 0, id = 0; float snr = 0; long rssi = 0;
-    int vmqtt = 0;
-    unsigned saltos = MESH_SALTOS_DESCONHECIDO;
-    // %n devolve onde o texto comeca: tudo dali ate o fim da linha e a mensagem,
-    // inclusive virgulas.
-    int pos = 0;
-    if (fmt_m4) {
-      if (sscanf(linha, "M4,%lu,%8lX,%f,%ld,%d,%u,%8lX,%n",
-                 &quando, &de, &snr, &rssi, &vmqtt, &saltos, &id, &pos) < 7) { continue; }
-    } else if (fmt_m3) {
-      // M3 tem via_mqtt mas nao saltos (campo chegou logo depois, mesma leva
-      // ) - fica MESH_SALTOS_DESCONHECIDO, o sentinela de
-      // "nao da para saber", nunca um numero inventado.
-      if (sscanf(linha, "M3,%lu,%8lX,%f,%ld,%d,%8lX,%n",
-                 &quando, &de, &snr, &rssi, &vmqtt, &id, &pos) < 6) { continue; }
-    } else if (fmt_m2) {
-      // M2 nao tem via_mqtt nem saltos - via_mqtt fica false, que e a
-      // suposicao mais segura: mensagem antiga muito provavelmente veio pelo
-      // radio mesmo, e um valor errado aqui so troca um icone, nunca perde
-      // texto nem confunde entrega.
-      if (sscanf(linha, "M2,%lu,%8lX,%f,%ld,%8lX,%n",
-                 &quando, &de, &snr, &rssi, &id, &pos) < 5) { continue; }
-    } else {
-      // Formato antigo, sem id. A mensagem aparece igual; so nao ha marca de
-      // entrega - e nao ha mesmo, porque o estado morreu no reinicio.
-      if (sscanf(linha, "M,%lu,%8lX,%f,%ld,%n",
-                 &quando, &de, &snr, &rssi, &pos) < 4) { continue; }
-    }
-    m.quando = (uint32_t)quando; m.de = (uint32_t)de; m.snr = snr; m.rssi = (int32_t)rssi;
-    m.via_mqtt = (vmqtt != 0);
-    m.saltos = (uint8_t)saltos;
-    m.id = (uint32_t)id;
-    // ANEL PRIMEIRO, CARTAO DEPOIS. O anel tem o estado ao vivo, inclusive o
-    // ENVIANDO que nunca vai para o cartao; o cartao tem os desfechos de todos
-    // os envios que ja sairam do anel ou de antes do ultimo reinicio.
-    m.envio = tab5_mesh_estado_envio(m.id, &m.erro);
-    if (m.envio == MESH_ENVIO_NA) { m.envio = buscar_desfecho(desf, n_desf, m.id, &m.erro); }
-    const uint32_t corrigido = buscar_carimbo(desf, n_desf, m.id);
-    if (corrigido) { m.quando = corrigido; }
-    snprintf(m.texto, sizeof(m.texto), "%s", linha + pos);
-    m.texto[strcspn(m.texto, "\r\n")] = 0;
-    for (char* c = m.texto; *c; ++c) { if (*c == '\x1f') { *c = '\n'; } }   // a quebra de linha (ver gravar_msg)
-
-    saida[(primeiro + n) % max] = m;
-    if (n < max) { ++n; } else { primeiro = (primeiro + 1) % max; }
-  }
+  // SO O TRECHO PEDIDO, nunca o arquivo inteiro (o LongFast, com o trafego do MQTT,
+  // junta megabytes): uma cauda de max linhas cheias antes do ponto pedido.
+  const mesh_pedaco_t r = mesh_pedaco_ler(f, ate, desde, max, (int64_t)max * (int64_t)sizeof(linha),
+                                          linha, sizeof(linha), ao_ler_linha, &l);
   fclose(f);
   heap_caps_free(vbuf);
   heap_caps_free(desf);
   tab5_sd_desmontar();
 
-  // Desenrola a janela para a ordem cronologica.
-  if (primeiro != 0 && n == max) {
-    mesh_msg_t tmp[1];
-    for (int i = 0; i < n; ++i) {
-      // rotacao simples: barata para dezenas de itens
-      tmp[0] = saida[0];
-      for (int k = 0; k < n - 1; ++k) { saida[k] = saida[k+1]; }
-      saida[n-1] = tmp[0];
-      if (--primeiro == 0) { break; }
-    }
-  }
-  return n;
+  // Desenrola o anel para a ordem cronologica.
+  if (r.primeiro != 0) { std::rotate(saida, saida + r.primeiro, saida + r.n); }
+  if (ini) { *ini = (desde >= 0) ? (r.n ? (int64_t)saida[0].pos : r.fim) : (r.comeco ? 0 : (int64_t)saida[0].pos); }
+  if (fim) { *fim = r.fim; }
+  if (tam) { *tam = r.tam; }
+  return r.n;
+}
+
+static int ler_historico(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max, bool com_desfechos)
+{
+  return ler_pedaco(canal, idx, no, -1, -1, max, saida, com_desfechos, nullptr, nullptr, nullptr);
 }
 
 int tab5_mesh_historico_de(bool canal, uint8_t idx, uint32_t no, mesh_msg_t* saida, int max)
 {
   return ler_historico(canal, idx, no, saida, max, true);
+}
+
+int tab5_mesh_historico_pedaco(bool canal, uint8_t idx, uint32_t no, int64_t ate, int64_t desde, int max,
+                               mesh_msg_t* saida, int64_t* ini, int64_t* fim, int64_t* tam)
+{
+  return ler_pedaco(canal, idx, no, ate, desde, max, saida, true, ini, fim, tam);
 }
 

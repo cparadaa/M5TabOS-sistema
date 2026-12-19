@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tab5 · Terminal</title>
+<title>Tab5 · {{Terminal}}</title>
 <!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
 <!-- O MESMO Terminal do aparelho (services/tab5_terminal_web): o console do
@@ -74,12 +74,12 @@
 <body>
 <div id="tudo">
   <div class="barra">
-    <span class="titulo">Terminal</span>
+    <span class="titulo">{{Terminal}}</span>
     <div id="novaAba">
-      <button class="botao mini" id="novaBt" aria-haspopup="true">+ Nova aba</button>
+      <button class="botao mini" id="novaBt" aria-haspopup="true">+ {{Nova aba}}</button>
       <div id="menu" role="menu" hidden></div>
     </div>
-    <div id="arranjos" role="group" aria-label="Arranjo das abas"></div>
+    <div id="arranjos" role="group" aria-label="{{Arranjo das abas}}"></div>
   </div>
   <div id="mesa"></div>
 </div>
@@ -147,7 +147,7 @@ async function pedirConsole() {
 }
 // A URL de uma rota de console, com o ?t= (e outros parametros, se houver).
 const rotaT = (rota, extra) => "api/" + rota + "?t=" + T + (extra ? "&" + extra : "");
-const tituloConsole = () => (T >= 0 ? "Console " + (T + 1) : "Console");
+const tituloConsole = () => (T >= 0 ? "{{Console %s}}".replace("%s", T + 1) : "{{Console}}");
 // O titulo de uma aba que ja existe (o Janelas nao tem 'renomear': troca o texto nos dois lugares).
 function renomearJanela(id, titulo) { J.renomear(id, titulo); }
 // A aba SSH e uma so, dividida entre as janelas: nas de console extra, uma nota avisa.
@@ -155,7 +155,7 @@ function notaSsh() { const a = porTipo("ssh"); if (a) a.el.querySelector(".nota"
 
 // Os tipos de aba: titulo, cor e icone da janela e a funcao que monta o conteudo.
 const TIPOS = {
-  console: { titulo: "Console", cor: "var(--app-verde)", unica: true, montar: montarConsole,
+  console: { titulo: "{{Console}}", cor: "var(--app-verde)", unica: true, montar: montarConsole,
              icone: SVG('<path d="M5 8l4 4-4 4M12 16h7"/>') },
   ssh:     { titulo: "SSH", cor: "var(--app-roxo)", unica: true, montar: montarSsh,
              icone: SVG('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
@@ -184,10 +184,10 @@ function montarConsole(aba) {
   const el = aba.el, q = (c) => el.querySelector(c);
   el.className = "aba cons";
   el.innerHTML = '<div class="saida"></div>' +
-    '<div class="linha"><span class="prompt"></span><input class="entrada" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="comando">' +
-    '<button class="botao mini perigo oculto" title="Ctrl+C">Parar</button><button class="botao mini" title="Ctrl+L">Limpar</button></div>' +
-    '<div class="semvaga oculto"><div>Os 3 consoles estão em uso. Feche outro Terminal.</div><button class="botao primario">Tentar de novo</button></div>' +
-    '<div class="dica"><code>help</code> lista os comandos · <code>ssh usuario@servidor</code> abre outra máquina na aba SSH · ↑ ↓ histórico · Ctrl+C para · Ctrl+L limpa</div>';
+    '<div class="linha"><span class="prompt"></span><input class="entrada" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{comando}}">' +
+    '<button class="botao mini perigo oculto" title="Ctrl+C">{{Parar}}</button><button class="botao mini" title="Ctrl+L">{{Limpar}}</button></div>' +
+    '<div class="semvaga oculto"><div>{{Os 3 consoles estão em uso. Feche outro Terminal.}}</div><button class="botao primario">{{Tentar de novo}}</button></div>' +
+    '<div class="dica"><code>help</code> {{lista os comandos}} · <code>ssh usuario@servidor</code> {{abre outra máquina na aba SSH}} · ↑ ↓ {{histórico}} · Ctrl+C {{para}} · Ctrl+L {{limpa}}</div>';
   const saida = q(".saida"), entrada = q(".entrada"), [pararBt, limparBt] = el.querySelectorAll(".linha button");
   // v/ate/primeira: onde esta a leitura; mudouEm: quando a saida mudou (o ritmo das perguntas)
   const s = Object.assign(aba.s, { v: -1, ate: 0, primeira: 0, ocupado: false, lendo: false, oculto: false,
@@ -212,7 +212,7 @@ function montarConsole(aba) {
     // Recomeca a leitura do zero no console novo.
     saida.replaceChildren();
     Object.assign(s, { v: -1, ate: 0, primeira: 0, mudouEm: Date.now() });
-    if (aviso) saida.appendChild(linhaEl(2, "console anterior liberado; novo console " + (T + 1)));
+    if (aviso) saida.appendChild(linhaEl(2, "{{console anterior liberado; novo console %s}}".replace("%s", T + 1)));
     aba.atualizar();
   }
   semVaga.querySelector("button").onclick = () => renovar(false);
@@ -261,7 +261,7 @@ function montarConsole(aba) {
       const resp = await fetch(rotaT("enviar"), POST(linha));
       if (resp.status === 410) { renovar(true); return; }
       const r = await resp.json();
-      if (!r.ok) saida.appendChild(linhaEl(2, "(" + (r.msg || "não foi") + ")"));
+      if (!r.ok) saida.appendChild(linhaEl(2, "(" + (r.msg || "{{não foi}}") + ")"));
     } catch (e) {}
     lerConsole();
   }
@@ -315,19 +315,19 @@ function montarSsh(aba) {
   el.className = "aba ssh";
   el.innerHTML =
     '<div class="estado"><span class="ponto"></span><span class="txt"></span>' +
-    '<button class="botao mini oculto" data-a="limpar" title="Limpa a tela">Limpar</button>' +
-    '<button class="botao mini perigo oculto" data-a="fim" title="ssh fechar">Encerrar SSH</button></div>' +
-    '<div class="nota" hidden>sessão SSH compartilhada com as outras janelas</div>' +
-    '<div class="livre"><div class="vazio">Nenhuma sessão SSH aberta.</div>' +
+    '<button class="botao mini oculto" data-a="limpar" title="{{Limpa a tela}}">{{Limpar}}</button>' +
+    '<button class="botao mini perigo oculto" data-a="fim" title="ssh fechar">{{Encerrar SSH}}</button></div>' +
+    '<div class="nota" hidden>{{sessão SSH compartilhada com as outras janelas}}</div>' +
+    '<div class="livre"><div class="vazio">{{Nenhuma sessão SSH aberta.}}</div>' +
     '<form><input class="campo" name="alvo" placeholder="usuario@servidor" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="usuario@servidor">' +
-    '<button class="botao primario">Conectar</button></form><div class="erro"></div></div>' +
+    '<button class="botao primario">{{Conectar}}</button></form><div class="erro"></div></div>' +
     '<div class="sessao oculto"><div class="term"></div><div class="teclas"></div></div>' +
-    '<div class="fundo conf"><div class="caixa"><h2>Servidor novo</h2>' +
-    '<p>É a primeira conexão com <b class="kHost"></b>. Confira se a impressão digital é a do servidor (nele: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>).</p>' +
-    '<code class="impressao"></code><div class="botoes"><button class="botao kNao">Recusar</button><button class="botao primario kSim">Aceitar e guardar</button></div></div></div>' +
-    '<div class="fundo senha"><div class="caixa"><h2>Senha</h2><p class="sQuem"></p>' +
-    '<input class="campo sTxt" type="password" autocomplete="current-password" aria-label="senha"><div class="erro sErro"></div>' +
-    '<div class="botoes"><button class="botao sCancelar">Cancelar</button><button class="botao primario sIr">Entrar</button></div></div></div>';
+    '<div class="fundo conf"><div class="caixa"><h2>{{Servidor novo}}</h2>' +
+    '<p>{{É a primeira conexão com}} <b class="kHost"></b>. {{Confira se a impressão digital é a do servidor}} ({{nele:}} <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>).</p>' +
+    '<code class="impressao"></code><div class="botoes"><button class="botao kNao">{{Recusar}}</button><button class="botao primario kSim">{{Aceitar e guardar}}</button></div></div></div>' +
+    '<div class="fundo senha"><div class="caixa"><h2>{{Senha}}</h2><p class="sQuem"></p>' +
+    '<input class="campo sTxt" type="password" autocomplete="current-password" aria-label="{{senha}}"><div class="erro sErro"></div>' +
+    '<div class="botoes"><button class="botao sCancelar">{{Cancelar}}</button><button class="botao primario sIr">{{Entrar}}</button></div></div></div>';
   // ws/espera/tReconexao/tFechar/fechadoEscondido: a conexao; sess: o ultimo estado do Tab5
   const s = Object.assign(aba.s, { ws: null, sess: { estado: 0, c: 0, l: 0 }, espera: 500, ctrl: false, alt: false,
                                    term: null, fit: null, tReconexao: 0, tFechar: 0, fechadoEscondido: false, morta: false });
@@ -426,7 +426,7 @@ function montarSsh(aba) {
     // Terminou: a razao fica na saida do console, como fica na tela do Tab5, e a vista volta para ele.
     if (e.estado === ES.FIM && ativa(antes)) {
       const c = porTipo("console");
-      if (c) { c.aviso("[ssh " + quem + ": " + (e.msg || "fim") + "]"); J.focar(c.id); }
+      if (c) { c.aviso("[ssh " + quem + ": " + (e.msg || "{{fim}}") + "]"); J.focar(c.id); }
     }
   }
 
@@ -434,12 +434,12 @@ function montarSsh(aba) {
     const e = s.sess, quem = e.u && e.h ? e.u + "@" + e.h : "";
     if (!aberta()) {
       q(".ponto").className = "ponto";
-      q(".txt").textContent = "sem conexão com o Tab5 - tentando de novo...";
+      q(".txt").textContent = "{{sem conexão com o Tab5 - tentando de novo...}}";
       return;
     }
-    const txt = { [ES.CONECTANDO]: "conectando a " + quem + "...", [ES.CONFIRMAR]: quem + ": servidor novo, confira",
-                  [ES.SENHA]: quem + ": senha", [ES.ABERTA]: quem + " · " + e.c + "×" + e.l }[e.estado];
-    q(".txt").textContent = txt || "sem sessão SSH · a mesma sessão da tela do aparelho";
+    const txt = { [ES.CONECTANDO]: "{{conectando a %s...}}".replace("%s", quem), [ES.CONFIRMAR]: "{{%s: servidor novo, confira}}".replace("%s", quem),
+                  [ES.SENHA]: "{{%s: senha}}".replace("%s", quem), [ES.ABERTA]: quem + " · " + e.c + "×" + e.l }[e.estado];
+    q(".txt").textContent = txt || "{{sem sessão SSH · a mesma sessão da tela do aparelho}}";
     q(".ponto").className = "ponto" + (e.estado === ES.ABERTA || !ativa(e.estado) ? " on" : " meio");
   }
 
@@ -495,12 +495,12 @@ function montarSsh(aba) {
   q("form").onsubmit = (ev) => {
     ev.preventDefault();
     const alvo = q("[name=alvo]").value.trim();
-    q(".livre .erro").textContent = /^\S+$/.test(alvo) ? "" : "Digite usuario@servidor, sem espaços.";
+    q(".livre .erro").textContent = /^\S+$/.test(alvo) ? "" : "{{Digite usuario@servidor, sem espaços.}}";
     if (!/^\S+$/.test(alvo)) return;
     fetch(rotaT("enviar"), POST("ssh " + alvo)).catch(() => {});   // o estado volta pela WebSocket
   };
   q("[data-a=limpar]").onclick = () => s.term.clear();
-  q("[data-a=fim]").onclick = () => { if (confirm("Encerrar a sessão SSH (no Tab5 também)?")) mandar({ t: "fechar" }); };
+  q("[data-a=fim]").onclick = () => { if (confirm("{{Encerrar a sessão SSH (no Tab5 também)?}}")) mandar({ t: "fechar" }); };
   q(".kSim").onclick = () => mandar({ t: "confirmar", sim: true });
   q(".kNao").onclick = () => mandar({ t: "confirmar", sim: false });
   q(".sIr").onclick = () => { mandar({ t: "senha", s: q(".sTxt").value }); q(".sTxt").value = ""; caixa(".senha", false); };
@@ -534,7 +534,7 @@ function abrirMenu(sim) {
     b.className = "item" + (aberta ? " aberta" : "");
     b.setAttribute("role", "menuitem");
     b.textContent = t.titulo;
-    if (aberta) { b.setAttribute("aria-disabled", "true"); b.insertAdjacentHTML("beforeend", '<span class="etiqueta">já aberta</span>'); }
+    if (aberta) { b.setAttribute("aria-disabled", "true"); b.insertAdjacentHTML("beforeend", '<span class="etiqueta">{{já aberta}}</span>'); }
     b.onclick = () => { abrirMenu(false); criarAba(tipo); };
     m.appendChild(b);
   }
@@ -545,10 +545,10 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenu(
 
 // Os quatro arranjos: o nome do botao (title) e o desenho (o mesmo do portal).
 const ARRANJOS = [
-  ["abas",   "Abas",           '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M2 7V5h6v2"/>'],
-  ["lado",   "Lado a lado",    '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>'],
-  ["grade",  "Grade",          '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14M2 10h16"/>'],
-  ["soltas", "Janelas soltas", '<rect x="2" y="3" width="10" height="8" rx="1.5"/><rect x="8" y="9" width="10" height="8" rx="1.5" style="fill:var(--fundo)"/>'],
+  ["abas",   "{{Abas}}",           '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M2 7V5h6v2"/>'],
+  ["lado",   "{{Lado a lado}}",    '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>'],
+  ["grade",  "{{Grade}}",          '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14M2 10h16"/>'],
+  ["soltas", "{{Janelas soltas}}", '<rect x="2" y="3" width="10" height="8" rx="1.5"/><rect x="8" y="9" width="10" height="8" rx="1.5" style="fill:var(--fundo)"/>'],
 ];
 for (const [id, nome, desenho] of ARRANJOS) {
   const b = document.createElement("button");

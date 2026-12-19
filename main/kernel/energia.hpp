@@ -53,7 +53,6 @@ typedef struct {
 bool energia_pedir(energia_tipo_t tipo, const char* dono, bool sim, uint32_t prazo_ms);
 uint32_t energia_conta(energia_tipo_t tipo);                 // sem trava (atomico)
 bool     energia_tem(energia_tipo_t tipo, const char* dono);
-bool     energia_tem_prefixo(energia_tipo_t tipo, const char* prefixo);   // algum dono comeca assim?
 // Solta TODOS os pedidos do tipo cujo dono comeca pelo prefixo. Devolve quantos soltou.
 int      energia_soltar_prefixo(energia_tipo_t tipo, const char* prefixo);
 int      energia_pedidos(energia_pedido_t* out, int max);    // foto, para o console

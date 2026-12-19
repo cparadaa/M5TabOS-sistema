@@ -2495,6 +2495,20 @@ int eh_host_bus_stop_rx(void)
 	return 0;
 }
 
+/* M5tabOS (mudanca 10): le os registradores de rastreio do C6 (W8-W9, 0x9C..0xA3), um CMD52
+ * por byte. So com o cartao iniciado (TRANSPORT_RX_ACTIVE): sem isso o C6 nao responde. */
+int eh_host_bus_ler_rastreio(uint8_t *buf, uint16_t n)
+{
+	if (!sdio_handle || !buf || n > 8 || !is_transport_rx_ready())
+		return -1;
+	int res = 0;
+	SDIO_DRV_LOCK();
+	for (uint16_t i = 0; i < n && res == 0; i++)   /* para no 1o erro: nada de 8 prazos */
+		res = eh_host_port_sdio_read_reg(sdio_handle, ESP_SLAVE_SCRATCH_REG_8 + i, &buf[i], 1, ACQUIRE_LOCK);
+	SDIO_DRV_UNLOCK();
+	return res;
+}
+
 int eh_host_bus_inform_slave_ps_exit(void)
 {
 	return sdio_handle ? bus_inform_slave_host_power_save_stop() : -1;

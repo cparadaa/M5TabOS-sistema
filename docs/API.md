@@ -324,7 +324,7 @@ você), `NOTIF_URGENTE`. A barra pinta pela pior fonte ativa.
 | `tab5_power_ultima()` | qualquer | bateria: volts, mA, mW, % (cópia, sem I2C) |
 | `sistema_beep(hz, ms)` | UI | bip (precisa de `perfil.alto_falante`) |
 | `sistema_som_fluxo_abrir/livre/tocar/calar/fechar` | qualquer, menos UI | som em blocos (música): a interface liga o codec, a tarefa alimenta; ver abaixo |
-| `tab5_codec_volume(v)`, `tab5_codec_fone()` (`hal/tab5_codec.hpp`) | qualquer | volume 0..255 no DAC do ES8388 (só guarda; a interface aplica) e fone no conector (alto-falante desliga) |
+| `tab5_codec_volume(v)` (`hal/tab5_codec.hpp`) | qualquer | volume 0..255 no DAC do ES8388 (só guarda; a interface aplica); com fone no conector o alto-falante desliga sozinho |
 | `tab5_painel()`, `tab5_painel_nome()` | qualquer | qual das três telas do Tab5 (ILI9881C, ST7123, ST7121) |
 | `tab5_power_cpu_mhz()` | qualquer | clock agora (360 MHz no P4 v1.x, 400 no v3.x) |
 

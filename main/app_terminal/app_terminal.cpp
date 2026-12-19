@@ -20,6 +20,8 @@
 // o navegador do PC, e o app troca SOZINHO para a tela dela (terminal_ssh.cpp)
 // enquanto ela esta de pe; 'exit' (ou Encerrar) volta aos comandos, com o
 // motivo na barra. A mesma regra vale na pagina /terminal/ do navegador.
+// O botao "Local" da tela SSH mostra os comandos sem encerrar a sessao; la, a
+// faixa "Voltar ao SSH" no alto traz a tela dela de volta.
 
 #include "app.h"
 #include "idioma.h"
@@ -37,13 +39,16 @@
 #include "tab5_web.hpp"
 #include "painel_web.hpp"
 #include "terminal_ssh.hpp"
+#include "ajustes.h"
 #include <stdio.h>
 #include <string.h>
 
-static const int MX    = 12;    // margem do texto
+static const int MX    = TERM_MX;   // margem do texto
 static const int BAR_A = 64;    // a linha de comando
 static const int PARAR_L = 120; // o botao "Parar" na linha, com comando rodando
 static const int PC_L  = 120;   // o botao "No PC" no fim da linha
+static const int AA_L  = 72;    // o botao "Aa" (tamanho da letra)
+static const int FAIXA_A = 52;  // a faixa "Voltar ao SSH" no alto, com a sessao de pe
 static const int TOPO_PC = KIT_CABECALHO_A;  // a tela do No PC: a faixa da seta de voltar
 // O fundo da saida fica PRETO (e nao TEMA_FUNDO), de proposito: e um terminal,
 // e as cores do texto (e as ANSI da sessao SSH) foram feitas para fundo preto.
@@ -58,18 +63,45 @@ static uint32_t  s_versao = 0xFFFFFFFF;
 static bool      s_ocupado = false;
 static bool      s_forcar = true;
 static bool      s_ssh = false;        // a tela SSH na frente (a sessao esta de pe)
+static bool      s_viva = false;       // ha sessao SSH de pe (na frente ou nao)
+static bool      s_local = false;      // a pessoa escolheu ver o terminal local com a sessao de pe
 static bool      s_pc = false;         // a tela do No PC na frente (o painel do servidor web)
 static uint32_t  s_pc_assin = 0;       // o que o painel mostrava (painel_web_assinatura)
 
 #define DONO_WEB "Terminal"   // a parte do servidor web (o mesmo de tab5_terminal_web_ligar)
 
 // A grade da fonte monoespacada, medida no desenho (muda ao girar).
-static int s_cw = 14, s_lh = 26, s_cols = 48;
+static int s_cw = 14, s_lh = 32, s_cols = 48, s_base = 23;
 
-// Da borda de cima da fileira ate a linha de base da FreeMono12pt7b.
-static const int BASE = 19;
+// As tres letras (pequena, media, grande): as monoespacadas em negrito do
+// M5GFX, mais grossas e legiveis que as finas.
+const lgfx::IFont* terminal_fonte(void)
+{
+  switch (ajustes_terminal_fonte()) {
+    case 0:  return &fonts::FreeMonoBold9pt7b;
+    case 2:  return &fonts::FreeMonoBold18pt7b;
+    default: return &fonts::FreeMonoBold12pt7b;
+  }
+}
 
-static void fonte(lgfx::LovyanGFX& d) { d.setFont(&fonts::FreeMono12pt7b); d.setTextSize(1); }
+void terminal_medir(lgfx::LovyanGFX& d, int* cw, int* lh, int* base)
+{
+  const lgfx::IFont* f = terminal_fonte();
+  d.setFont(f);
+  d.setTextSize(1);
+  lgfx::FontMetrics m;
+  f->getDefaultMetric(&m);
+  const int fh = d.fontHeight();
+  int respiro = fh * 35 / 100;          // entrelinha: ~35% da altura da letra
+  if (respiro < 6) { respiro = 6; }
+  *cw = d.textWidth("M") > 0 ? d.textWidth("M") : 14;
+  *lh = fh + respiro;
+  *base = respiro / 2 + m.baseline;     // o texto fica centrado na celula
+}
+
+void terminal_fonte_trocar(void) { ajustes_definir_terminal_fonte((ajustes_terminal_fonte() + 1) % 3); }
+
+static void fonte(lgfx::LovyanGFX& d) { d.setFont(terminal_fonte()); d.setTextSize(1); }
 
 // ---------------------------------------------------------------------------
 // A SAIDA (kernel/lista: rola, recorta e desenha so o que mudou)
@@ -95,7 +127,7 @@ static void item_desenhar(lgfx::LovyanGFX& d, int i, int x, int y, int, void*)
   // (tab5_mono). A altura do item conta bytes: uma linha longa com acento
   // pode ganhar uma fileira vazia no fim - so isso.
   const char* p = t;
-  for (int r = 0; *p; ++r) { p = tab5_mono(d, p, x + MX, y + r * s_lh + BASE, s_cw, s_cols); }
+  for (int r = 0; *p; ++r) { p = tab5_mono(d, p, x + MX, y + r * s_lh + s_base, s_cw, s_cols, terminal_fonte()); }
 }
 
 // ---------------------------------------------------------------------------
@@ -125,17 +157,19 @@ static void desenhar_barra(lgfx::LovyanGFX& d, const area_t& a)
   }
   strlcat(p, "_", sizeof(p));
   // So o fim, se nao couber (o que se digita fica sempre a vista).
-  const int livre = (a.largura - 3 * MX - PC_L - (s_ocupado ? PARAR_L + MX : 0)) / s_cw;
+  const int livre = (a.largura - 4 * MX - PC_L - AA_L - (s_ocupado ? PARAR_L + MX : 0)) / s_cw;
   const int n = (int)strlen(p);
   const char* mostra = n > livre && livre > 0 ? p + (n - livre) : p;
   while ((*mostra & 0xC0) == 0x80) { ++mostra; }   // nao comecar no meio de um acento
   d.setTextColor(TEMA_TEXTO);
-  tab5_mono(d, mostra, a.x + MX, y + BAR_A / 2 + BASE - s_lh / 2, s_cw, livre > 0 ? livre : 1);
+  tab5_mono(d, mostra, a.x + MX, y + BAR_A / 2 + s_base - s_lh / 2, s_cw, livre > 0 ? livre : 1, terminal_fonte());
   const bool no_pc = tab5_web_aberto(DONO_WEB);
   tab5_fonte_corpo(d);
   tab5_texto(d, 2.0f);
   tab5_botao(d, a.x + a.largura - MX - PC_L, y + 10, PC_L, BAR_A - 20, tr("No PC"),
              no_pc ? (uint16_t)TEMA_DESTAQUE : (uint16_t)TEMA_SUPERFICIE_ALTA, no_pc ? (uint16_t)TEMA_SOBRE_DESTAQUE : (uint16_t)TEMA_TEXTO);
+  const int fim_aa = a.largura - 2 * MX - PC_L - (s_ocupado ? PARAR_L + MX : 0);   // onde o "Aa" acaba
+  tab5_botao(d, a.x + fim_aa - AA_L, y + 10, AA_L, BAR_A - 20, "Aa", TEMA_SUPERFICIE_ALTA, TEMA_TEXTO);
   if (s_ocupado) {
     tab5_botao(d, a.x + a.largura - 2 * MX - PC_L - PARAR_L, y + 10, PARAR_L, BAR_A - 20, tr("Parar"),
                TEMA_PERIGO, TEMA_SOBRE_DESTAQUE);
@@ -218,31 +252,56 @@ static void acao_teclado(int ac)
 // ---------------------------------------------------------------------------
 // A TELA SEGUE A SESSAO SSH
 // ---------------------------------------------------------------------------
-// De pe: a tela dela. Terminou: os comandos de volta, com o motivo na barra
-// (a sessao fica LIVRE para o proximo 'ssh').
+// De pe: a tela dela (a menos que a pessoa tenha pedido o terminal local).
+// Terminou: os comandos de volta, com o motivo na barra (a sessao fica LIVRE
+// para o proximo 'ssh').
 static void seguir_ssh(void)
 {
   tab5_ssh_sessao_info_t i;
   tab5_ssh_sessao_info(&i);
-  const bool ssh = i.estado >= TAB5_SSH_CONECTANDO && i.estado <= TAB5_SSH_ABERTA;
-  if (ssh == s_ssh) { return; }
-  if (ssh) {
+  const bool viva = i.estado >= TAB5_SSH_CONECTANDO && i.estado <= TAB5_SSH_ABERTA;
+  if (!viva) { s_local = false; }   // sem sessao nao ha para onde voltar: a proxima vem para a frente
+  const bool ssh = viva && !s_local;
+  if (ssh == s_ssh && viva == s_viva) { return; }
+  if (ssh && !s_ssh) {
     tecvirt_fechar(&s_kb);
     s_pc = false;   // a sessao que sobe (aqui ou no PC) vem para a frente
     ssh_tela_abrir();
-  } else {
+  } else if (!ssh && s_ssh) {
     ssh_tela_fechar();
-    if (i.estado == TAB5_SSH_FIM) {
-      char m[128];
-      snprintf(m, sizeof(m), "ssh %s@%s: %s", i.usuario, i.host, i.msg[0] ? i.msg : tr("fim"));
-      sistema_recado(m);
-      tab5_ssh_sessao_esquecer_fim();
-    }
+  }
+  if (!viva && s_viva && i.estado == TAB5_SSH_FIM) {
+    char m[128];
+    snprintf(m, sizeof(m), "ssh %s@%s: %s", i.usuario, i.host, i.msg[0] ? i.msg : tr("fim"));
+    sistema_recado(m);
+    tab5_ssh_sessao_esquecer_fim();
   }
   s_ssh = ssh;
+  s_viva = viva;
   s_forcar = true;
   s_versao = 0xFFFFFFFF;
   sistema_pedir_redesenho_completo();
+}
+
+// O botao "Local" da tela SSH: os comandos na frente, a sessao segue de pe.
+void terminal_ver_local(void)
+{
+  s_local = true;
+  seguir_ssh();
+}
+
+// A faixa do alto do terminal local enquanto a sessao esta de pe.
+static void desenhar_faixa_ssh(lgfx::LovyanGFX& d, const area_t& a)
+{
+  tab5_ssh_sessao_info_t i;
+  tab5_ssh_sessao_info(&i);
+  char t[128];
+  snprintf(t, sizeof(t), tr("Voltar ao SSH: %s@%s"), i.usuario, i.host);
+  d.fillRect(a.x, a.y, a.largura, FAIXA_A, FUNDO_TERM);
+  tab5_fonte_corpo(d);
+  tab5_texto(d, 2.0f);
+  tab5_cortar_com_reticencias(d, t, sizeof(t), a.largura - 2 * MX - 32);
+  tab5_botao(d, a.x + MX, a.y + 4, a.largura - 2 * MX, FAIXA_A - 8, t, TEMA_DESTAQUE, TEMA_SOBRE_DESTAQUE);
 }
 
 // ---------------------------------------------------------------------------
@@ -257,18 +316,21 @@ static void desenhar(lgfx::LovyanGFX& d, const area_t& a)
   if (s_pc)  { desenhar_pc(d, a, tudo); return; }
   s_ocupado = tab5_terminal_ocupado(0);
 
-  fonte(d);
-  s_cw = d.textWidth("M");
-  s_lh = d.fontHeight() + 2;
-  if (s_cw <= 0) { s_cw = 14; }
+  terminal_medir(d, &s_cw, &s_lh, &s_base);
   const int cols = (a.largura - 2 * MX - 8) / s_cw;   // 8: a coluna da barra de rolagem
   if (cols != s_cols) { s_cols = cols > 8 ? cols : 8; s_versao = 0xFFFFFFFF; }
+  tab5_terminal_colunas(0, s_cols);   // a ajuda dos comandos se arruma nesta largura
 
   const uint32_t v = tab5_terminal_versao(0);
   if (v != s_versao) { s_versao = v; lista_itens_mudaram(&s_lista, tab5_terminal_linhas(0)); }
 
-  const area_t janela = { a.x, a.y, a.largura, bar_y(a) };
+  // A saida termina TERM_FOLGA antes da barra: a faixa do respiro fica preta.
+  // Com a sessao SSH de pe (e o terminal local na frente) a faixa de voltar ocupa o alto.
+  const int faixa = s_viva ? FAIXA_A : 0;
+  const area_t janela = { a.x, a.y + faixa, a.largura, bar_y(a) - TERM_FOLGA - faixa };
+  if (faixa && tudo) { desenhar_faixa_ssh(d, a); }
   lista_desenhar(&s_lista, d, janela, FUNDO_TERM, tudo);
+  d.fillRect(a.x, a.y + janela.altura, a.largura, TERM_FOLGA, FUNDO_TERM);
   desenhar_barra(d, a);   // barata: sempre (o texto digitado, o botao Parar)
 
   tecvirt_posicionar(&s_kb, a);
@@ -298,10 +360,19 @@ static void ao_tocar(int x, int y)
     if (ac) { acao_teclado(ac); }
     return;
   }
+  if (s_viva && y < FAIXA_A) { s_local = false; seguir_ssh(); return; }   // "Voltar ao SSH"
   const int by = bar_y(a);
   if (y >= by && y < by + BAR_A) {
     if (x >= a.largura - MX - PC_L) { pc_abrir(true); return; }
     if (s_ocupado && x >= a.largura - 2 * MX - PC_L - PARAR_L) { tab5_terminal_interromper(0); return; }
+    const int fim_aa = a.largura - 2 * MX - PC_L - (s_ocupado ? PARAR_L + MX : 0);
+    if (x >= fim_aa - AA_L && x < fim_aa) {   // "Aa": a letra muda; a saida se refaz com a grade nova
+      terminal_fonte_trocar();
+      s_versao = 0xFFFFFFFF;
+      s_forcar = true;
+      sistema_pedir_redesenho_completo();
+      return;
+    }
     if (!tecvirt_aberto(&s_kb)) { tecvirt_abrir(&s_kb, TECVIRT_COMANDO); s_forcar = true; sistema_pedir_redesenho_completo(); }
     return;
   }
@@ -362,6 +433,8 @@ static bool ao_abrir(void)
   s_forcar = true;
   // Sessao SSH no ar (aberta aqui ou no PC): o app abre nela.
   s_ssh = false;
+  s_viva = false;
+  s_local = false;
   s_pc = false;
   seguir_ssh();
   return true;

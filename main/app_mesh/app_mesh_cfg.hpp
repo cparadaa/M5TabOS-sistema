@@ -26,7 +26,7 @@ typedef enum {
   SEC_VIA = 0,                                                    // Conexao do Tab5
   SEC_USUARIO, SEC_CANAIS, SEC_DISPOSITIVO, SEC_POSICAO, SEC_LORA,   // Radio (gravado no no)
   SEC_BLUETOOTH, SEC_REDE, SEC_TELA,
-  SEC_MQTT_NO, SEC_TELEMETRIA,                                    // Modulos
+  SEC_MQTT_NO, SEC_TELEMETRIA, SEC_VIZINHOS,                      // Modulos
   SEC_SERVIDORES, SEC_SOM, SEC_PC,                                // Tab5
   SEC_MANUTENCAO,                                                 // Manutencao
   SEC_N
@@ -122,6 +122,6 @@ void cfg_abrir_secao(int sec);
 // O icone de uma secao (ver app_mesh_cfg_icones.cpp). 'fundo' e a cor do furo.
 typedef enum {
   IC_VIA = 0, IC_USUARIO, IC_CANAIS, IC_DISPOSITIVO, IC_POSICAO, IC_LORA, IC_BLUETOOTH, IC_REDE,
-  IC_TELA, IC_MQTT, IC_TELEMETRIA, IC_SERVIDORES, IC_SOM, IC_PC, IC_MANUTENCAO
+  IC_TELA, IC_MQTT, IC_TELEMETRIA, IC_VIZINHOS, IC_SERVIDORES, IC_SOM, IC_PC, IC_MANUTENCAO
 } icone_cfg_t;
 void cfg_icone(lgfx::LovyanGFX& d, int icone, int cx, int cy, uint16_t cor, uint16_t fundo);

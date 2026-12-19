@@ -8,7 +8,18 @@ usa toda a API).
 Esta lista é tirada das tabelas de registro dos módulos
 (`berry_modulos_registrar`, [`main/services/berry_apps.cpp`](../main/services/berry_apps.cpp);
 cada módulo mora em [`main/services/berry/`](../main/services/berry)).
-Função nova num módulo tem que entrar nos dois lugares: aqui e no BERRY.md.
+Função nova num módulo tem que entrar em três lugares: aqui, na tradução [BERRY_API.en.md](BERRY_API.en.md) e no BERRY.md. Este arquivo é a página Ajuda do app Editor (embutido no firmware, até 32 KB; em inglês, o .en.md).
+
+## Índice
+
+`tela` · `tema` · `sistema` · `teclado` · `cartao` · `arquivos` · `musica` · `webradio` · `lan` ·
+`idioma` · `transferencia` · `rede` · `ajustes` · `camera` · `espnow` · `mesh` · `gnss` · `pinos` ·
+Biblioteca padrão · Exemplos prontos · Limites
+
+Cada módulo, função e constante tem também um nome em inglês (`screen` = `tela`, `screen.rect` = `tela.retangulo`): os dois valem e podem se misturar. As funções do script também (`def draw()` = `def desenhar()`) e o cabeçalho (`# name:` = `# nome:`). A lista completa está em `main/services/berry/berry_nomes_en.cpp` e a ajuda em inglês usa esses nomes.
+
+Os módulos já são variáveis globais: **não** se usa `import tela`. Os módulos padrão do
+Berry (`json`, `math`, `string`...) seguem a seção "Biblioteca padrão".
 
 ## Aprender a linguagem Berry
 
@@ -37,6 +48,7 @@ for x: l print(x) end           # cada item da lista
 while n > 0 n -= 1 end
 
 var s = format("%d itens, %.1f%%", 3, 12.5)   # como o printf
+import json                     # json, math, string: com import
 try
   var v = json.load(cartao.ler("dados.json"))
 except .. as e, msg
@@ -64,7 +76,8 @@ Todas opcionais. Defina só as que usar.
 **Cabeçalho do arquivo** (comentários no topo):
 `# nome:` · `# cor: 0x07E0` · `# periodo: ms` · `# avisos: espnow, mesh, gps, volumes, arquivos` ·
 `# orientacao: em_pe | deitado | girar | fixo` - com o teclado físico encaixado
-todo app fica deitado, menos `fixo` (sempre em pé: quem usa `camera`)
+todo app fica deitado, menos `fixo` (sempre em pé: quem usa `camera`).
+**Ícone:** `icone.png` (ou `.jpg`/`.bmp`) na pasta de dados do app (`apps/Berry/<nome>/`) vira o ícone na home.
 
 ## `tela` - desenho
 
@@ -78,21 +91,37 @@ Só dentro de `desenhar()` (ou com `tela.alvo(camada)`). Coordenadas da área do
 | `tela.medir(txt [, tam])` | int (largura em px) |
 | `tela.cortar(txt, largura [, tam])` | texto cortado com `...` |
 | `tela.retangulo(x, y, l, a, cor [, cheio])` | - |
-| `tela.arredondado(x, y, l, a, raio, cor [, cheio])` | - |
-| `tela.circulo(x, y, r, cor [, cheio])` | - |
+| `tela.arredondado(x, y, l, a, raio=12, cor [, cheio])` | - |
+| `tela.circulo(x, y, r=10, cor [, cheio])` | - |
 | `tela.triangulo(x0, y0, x1, y1, x2, y2, cor [, cheio])` | - |
 | `tela.linha(x0, y0, x1, y1, cor)` | - |
 | `tela.pixel(x, y, cor)` | - |
-| `tela.botao(x, y, l, a, txt [, cor])` | - |
+| `tela.botao(x, y, l=200, a=64, txt [, cor=azul-céu])` | - |
 | `tela.dentro(x, y, rx, ry, rl, ra)` | bool (vale fora do `desenhar`) |
 | `tela.cor(r, g, b)` | int (cor RGB565) |
 | `tela.camada(l, a)` | camada (imagem guardada, até 8 por app) |
 | `tela.alvo(c)` · `tela.alvo()` | desenhar na camada / de volta na tela |
 | `tela.colar(c, x, y [, rx, ry, rl, ra])` | - |
 | `tela.liberar(c)` | - |
+| `tela.imagem(c, nome)` | bool: JPG/PNG/BMP da pasta do app na camada (cabe, centralizada). Chame no `abrir()` |
+| `tela.imagem_tamanho(nome)` | `[l, a]` ou `nil` |
 
 Constantes: `tela.ESQUERDA` `CENTRO` `DIREITA` · `tela.PRETO` `BRANCO` `VERMELHO`
 `VERDE` `AZUL` `AMARELO` `CIANO` `LARANJA` `CINZA` `CINZA_CLARO` `ROXO` `ROSA`
+
+## `tema` - as cores e medidas do sistema
+
+Só constantes inteiras (cores RGB565 e medidas em px), as mesmas do visual do sistema.
+
+`FUNDO` `SUPERFICIE` `SUPERFICIE_ALTA` `LINHA` `TEXTO` `TEXTO_2` `TEXTO_3` `DESTAQUE`
+`DESTAQUE_SUAVE` `SOBRE_DESTAQUE` `SUCESSO` `ALERTA` `PERIGO` `INFO` · `APP_AZUL` `APP_CIANO`
+`APP_VERDE` `APP_LIMA` `APP_AMARELO` `APP_LARANJA` `APP_VERMELHO` `APP_ROSA` `APP_ROXO`
+`APP_GRAFITE` · `RAIO_P` `RAIO_M` `RAIO_G` `MARGEM` · `LETRA_LEGENDA` `LETRA_CORPO`
+`LETRA_SUBTITULO` `LETRA_TITULO` `LETRA_GRANDE` · `TOQUE_MIN`
+
+```berry
+tela.limpar(tema.FUNDO)
+```
 
 ## `sistema` - tempo, energia, sensores, avisos
 
@@ -114,7 +143,7 @@ Constantes: `tela.ESQUERDA` `CENTRO` `DIREITA` · `tela.PRETO` `BRANCO` `VERMELH
 | `sistema.gps()` | `{"fix", "lat", "lon", "alt", "sats"}` ou `nil` |
 | `sistema.wifi()` | texto |
 | `sistema.rede()` | `{"ssid", "ip", "rssi", "texto"}` |
-| `sistema.bip(hz, ms)` | - |
+| `sistema.bip([hz=880 [, ms=100]])` | - |
 | `sistema.avisar(txt [, nivel])` · `sistema.avisar()` | põe / tira aviso na barra. `nivel`: `"info"` (nada exige a pessoa), `"atencao"` (o padrão) ou `"urgente"` (exige ação); outro texto vale `"atencao"` |
 | `sistema.acordado(sim)` | - (tela não apaga) |
 | `sistema.log(txt)` | - (log serial) |
@@ -135,7 +164,7 @@ Constantes: `teclado.ENTER` `APAGAR` `ESC` `TAB` `ESQUERDA` `DIREITA` `CIMA` `BA
 
 ## `cartao` - arquivos do app
 
-Só a pasta do app: `/sdcard/apps/Berry/<nome do app>/`. Só nome de arquivo, sem pasta.
+Só a pasta do app: `/sdcard/apps/Berry/<nome do app>/`. Só nome de arquivo, sem pasta. Texto `nil` vira `""` e número vira texto.
 
 | Função | Devolve |
 |---|---|
@@ -157,7 +186,7 @@ Fora da pasta do app: só listar e **copiar para dentro**. Dentro: tudo.
 | `arquivos.copiar(origem_ou_lista [, subpasta])` | `true` (começou) ou o texto do motivo |
 | `arquivos.estado()` | `{"fase", "pct", "itens", "feitos", "atual", "erro", "meu"}` |
 | `arquivos.cancelar()` | - |
-| `arquivos.ler(caminho)` | texto (até 64 KB) - só na pasta do app |
+| `arquivos.ler(caminho)` | texto (até 64 KB) - só na pasta do app; caminho absoluto com `..` levanta `arquivos_error` |
 | `arquivos.apagar(c)` · `renomear(c, nome)` · `criar_pasta(nome)` | bool - só na pasta do app |
 
 ## `musica` - o tocador do sistema
@@ -216,7 +245,7 @@ O serviço varre a rede em que o aparelho já está (cerca de 30 s), descobre fa
 | `lan.cancelar()` | - (uma análise cancelada não salva) |
 | `lan.portas()` | bool (pede a verificação de 24 portas de cada aparelho, ~1 min; só com análise pronta desta rede e 60 s depois da última; `false` = o motivo vem em `estado()["erro"]`). Abre conexões nos aparelhos e pode disparar alarme em rede de empresa: avise a pessoa e peça confirmação antes |
 | `lan.qualidade()` | bool (pede o teste de ping, DNS, caminho e velocidade, ~30 s e até 20 MB; mesmas exigências de `portas()`, sem os 60 s) |
-| `lan.estado()` | `{"fase", "pct", "n", "duracao_ms", "erro", "rodando", "modo", "tem_analise", "tem_anterior", "n_novos", "n_sumidos", "n_mudou_ip", "tem_qualidade"}`; `fase`: `"parada"`, `"resumo"`, `"redes"`, `"aparelhos"`, `"nomes"`, `"servicos"`, `"ip_publico"`, `"salvando"`, `"portas"`, `"ping"`, `"dns"`, `"traceroute"`, `"velocidade"`, `"pronta"`, `"cancelada"`, `"erro"`; `modo` = a ação atual ou a última: `"analise"`, `"portas"`, `"qualidade"`; `pct` 0 a 100; `n` = aparelhos achados até agora; `duracao_ms` = quanto a ação levou (0 enquanto não mediu); `tem_analise` liga `portas()` e `qualidade()`; `tem_anterior` = havia uma análise anterior desta rede para comparar |
+| `lan.estado()` | `{"fase", "pct", "n", "duracao_ms", "erro", "recusa", "rodando", "modo", "tem_analise", "tem_anterior", "n_novos", "n_sumidos", "n_mudou_ip", "tem_qualidade"}`; `fase`: `"parada"`, `"resumo"`, `"redes"`, `"aparelhos"`, `"nomes"`, `"servicos"`, `"ip_publico"`, `"salvando"`, `"portas"`, `"ping"`, `"dns"`, `"traceroute"`, `"velocidade"`, `"pronta"`, `"cancelada"`, `"erro"`; `modo` = a ação atual ou a última: `"analise"`, `"portas"`, `"qualidade"`; `pct` 0 a 100; `n` = aparelhos achados até agora; `duracao_ms` = quanto a ação levou (0 enquanto não mediu); `tem_analise` liga `portas()` e `qualidade()`; `tem_anterior` = havia uma análise anterior desta rede para comparar |
 | `lan.qualidade_resultado()` | `{"quando", "ping_gw", "ping_inet", "inet_alvo", "dns_ms", "dns_max_ms", "saltos", "chegou", "down_kbps", "down_bytes", "down_ms", "erro_vel"}` ou `nil` sem teste; `ping_gw` e `ping_inet` = `{"enviados", "recebidos", "min", "med", "max", "jitter", "perda"}` (ms; `perda` em %); `dns_ms`/`dns_max_ms` = -1 se falhou; `saltos` = lista de `{"ip", "ms"}` (`ms` -1 = sem resposta); `down_kbps` = o máximo que o Tab5 recebe pelo Wi-Fi 2,4 GHz, não a velocidade do plano (0 = não mediu, o motivo vem em `erro_vel`) |
 | `lan.historico()` | `{"tem_anterior", "novos", "sumidos", "mudou_ip"}`: `novos` e `mudou_ip` = quantos (quem são vem de `aparelhos()`, campos `novo` e `ip_antes`); `sumidos` = lista (até 32) de `{"ip", "mac", "nome", "tipo"}` |
 | `lan.resumo()` | `{"ssid", "bssid", "canal", "canal2", "rssi", "autenticacao", "padrao", "pais", "ip", "mascara", "gateway", "dns1", "dns2", "mac", "prefixo", "ip_publico"}` (IPs e MACs como texto, MAC `"aa:bb:cc:dd:ee:ff"`), ou `nil` sem análise |
@@ -303,7 +332,7 @@ Brilho e volume o script pode mudar (é o que a barra de cima faz); o resto é s
 
 | Função | Devolve |
 |---|---|
-| `camera.ligar([y [, altura]])` · `camera.desligar()` | bool · - |
+| `camera.ligar([y [, altura]])` · `camera.desligar()` | - · - |
 | `camera.ligada()` | bool |
 | `camera.faixa()` | `[y, altura]` ou `nil` |
 | `camera.erro()` | texto |
@@ -320,11 +349,13 @@ Brilho e volume o script pode mudar (é o que a barra de cima faz); o resto é s
 | `espnow.enviar(texto)` | bool |
 | `espnow.enviar_para(mac, texto)` | bool - direto para um MAC (`"AA:BB:CC:DD:EE:01"`) |
 | `espnow.enviar_todos(texto [, mac])` | bool - em todos os canais (1 a 13); sem `mac`, difusão. O Wi-Fi cai por alguns segundos e volta sozinho |
-| `espnow.n()` · `espnow.msg(i)` | int · `{"texto", "minha", "quando", "de", "envio", "espressif"}` |
+| `espnow.n()` · `espnow.msg(i)` | int · `{"texto", "minha", "quando", "de", "envio", "espressif", "canal", "rssi"}` |
 | `espnow.total()` | int (sobe a cada mensagem) |
 | `espnow.janela(sim)` | - |
 | `espnow.nao_lidas()` · `espnow.marcar_lidas()` | int · - |
-| `espnow.canal()` · `canal_fixo()` · `fixar_canal(c)` | int |
+| `espnow.canal()` · `canal_fixo()` · `fixar_canal(c)` | int · int · bool |
+| `espnow.visita_possivel()` · `espnow.ronda()` | bool - dá para escutar os outros canais sem soltar o Wi-Fi (conectado, C6 v4, sem canal fixo)? · bool - escuta os canais 1-13 agora, sem bloquear |
+| `espnow.pares()` | `[{"mac", "canal", "rssi", "ms"}]` - aparelhos ouvidos (`ms` = há quanto tempo; `canal` 0 = não sabido) |
 | `espnow.mac()` · `vistos()` · `ultimo()` | texto · int · int (ms) |
 
 ## `mesh` (Meshtastic, leitura e mensagem direta)
@@ -357,6 +388,27 @@ difusão `0xFFFFFFFF` é `-1`). Use o número como veio; escrito por extenso
 | `gnss.versao()` | int (muda a cada rodada) |
 | `gnss.tempo()` | `{"valida", "fix", "ano", "mes", "dia", "hora", "min", "seg"}` (UTC) |
 
+## `pinos` - os pinos livres (M5-Bus e Grove)
+
+`pinos.lista()` dá os pinos livres: G2 G3 G4 G5 G6 G7 G16 G17 G18 G19 G35 G45 G47 G48 G51 G52
+e G53 G54 (Grove, só se Mesh e GPS não o usam). Os do sistema nunca. Erro vira exceção
+`pinos_error` (use `try`). Fechar o app solta tudo. Os pinos são de 3,3 V: nada de 5 V neles.
+
+| Função | Faz |
+|---|---|
+| `pinos.saida(g)` · `escrever(g, 0/1)` | pino de saída (LED, relé) |
+| `pinos.entrada(g [, pinos.CIMA/BAIXO])` · `ler(g)` | entrada, com resistor interno opcional; `ler` → 0/1 |
+| `pinos.analogico(g)` | milivolts (0 a ~3100). Só G16-G19 e G51-G54 |
+| `pinos.pwm(g, hz, porcento)` | PWM 1 a 40000 Hz (servo: `pwm(g, 50, 7.5)`). Até 6 pinos, 3 frequências |
+| `pinos.soltar(g)` | devolve o pino |
+| `pinos.i2c(sda, scl [, hz])` | abre I2C (padrão 100000) → id (1 ou 2) |
+| `pinos.i2c_procurar(id)` | `[endereços]` que responderam |
+| `pinos.i2c_escrever(id, end, [bytes])` | escreve |
+| `pinos.i2c_ler(id, end, n [, registro])` | `[bytes]`; com registro, escreve ele antes |
+| `pinos.serial(tx, rx, baud)` | abre serial → id (1 ou 2); `-1` = sem esse lado |
+| `pinos.serial_enviar(id, texto)` · `serial_receber(id)` | envia; recebe o que chegou (`""` = nada, não espera) |
+| `pinos.i2c_fechar(id)` · `serial_fechar(id)` | fecha |
+
 ## Biblioteca padrão do Berry disponível
 
 | Módulo / função | Para quê |
@@ -373,10 +425,82 @@ difusão `0xFFFFFFFF` é `-1`). Use o número como veio; escrito por extenso
 Listas: `push` `pop` `insert` `remove` `find` `size` `resize` `clear` `concat` `reverse` `copy` `keys`.
 Mapas: `find` `contains` `insert` `remove` `size` `keys`.
 
-**Não existem aqui:** `open()`, `load("arquivo")`, `save()` (arquivo só pelo
-módulo `cartao`) e o módulo `os`. Não use `input()`: não há quem digite no
+**Não existem aqui:** `open()`, `load("arquivo")`, `save()` (arquivo só pelos
+módulos `cartao` e `arquivos`) e o módulo `os`. Não use `input()`: não há quem digite no
 console de um app (ele devolve `""`). Também não há o módulo `introspect`,
 nem `bytes` apontando para um endereço (`bytes(ptr, n)`).
+
+## Exemplos prontos
+
+Contador com botão:
+
+```berry
+# nome: Contador
+var n = 0
+def desenhar(tudo)
+  tela.limpar(tema.FUNDO)
+  tela.texto(str(n), 40, 40, 6, tema.TEXTO)
+  tela.botao(40, 200, 240, 80, "+1", tema.APP_VERDE)
+end
+def tocar(x, y)
+  if tela.dentro(x, y, 40, 200, 240, 80) n += 1 sistema.redesenhar() end
+end
+```
+
+Buscar JSON na internet (sem esperar):
+
+```berry
+import json
+# nome: Busca
+# periodo: 500
+var msg = "toque para buscar"
+def tocar(x, y) if rede.pedir("https://example.com/dados.json") msg = "buscando..." end end
+def desenhar(tudo)
+  var e = rede.estado()
+  if e == "pronto"
+    var r = rede.resposta()
+    try msg = str(json.load(r["texto"])["valor"]) except .. msg = "JSON ruim" end
+  elif e == "erro" msg = rede.resposta()["erro"] end
+  tela.limpar(tema.FUNDO)
+  tela.texto(msg, 20, 20, 3, tema.TEXTO)
+end
+```
+
+Salvar e ler dados do app:
+
+```berry
+import json
+# nome: Dados
+var d = {"cliques": 0}
+def abrir()
+  var t = cartao.ler("dados.json")
+  if t != nil d = json.load(t) end
+end
+def tocar(x, y)
+  d["cliques"] += 1
+  cartao.gravar("dados.json", json.dump(d))
+  sistema.redesenhar()
+end
+def desenhar(tudo)
+  tela.limpar(tema.FUNDO)
+  tela.texto(format("%d cliques", d["cliques"]), 20, 20, 3, tema.TEXTO)
+end
+```
+
+Ler a IMU:
+
+```berry
+# nome: Nivel
+def abrir() sistema.periodo(100) end
+def desenhar(tudo)
+  var a = sistema.imu()
+  tela.limpar(tema.FUNDO)
+  if a != nil
+    tela.texto(format("x %.2f  y %.2f  z %.2f", a[0], a[1], a[2]), 20, 20, 3, tema.TEXTO)
+  end
+end
+def fechar() sistema.periodo(0) end
+```
 
 ## Limites
 

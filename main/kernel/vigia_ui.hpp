@@ -13,7 +13,3 @@
 //            0 = ainda nao fechou nenhuma (o vigia espera).
 //  etapa:    onde esta o nome da etapa atual da ui (so para a mensagem).
 void vigia_ui_iniciar(const volatile uint32_t* volta_ms, volatile const char* const* etapa);
-
-// Pausa/retoma o vigia. Para quem precisar parar a ui de proposito por mais
-// de 30 s. Ao retomar, a contagem recomeca do zero.
-void vigia_ui_pausar(bool pausar);

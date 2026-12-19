@@ -11,6 +11,7 @@
 #include "tab5_unicode.hpp"   // tab5_utf8_seguinte
 #include "ajustes.h"
 #include "tab5_gps.hpp"
+#include "tab5_usb.hpp"   // tab5_usb_serial_presente (faixa de estado)
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -113,15 +114,6 @@ static void glifo(lgfx::LovyanGFX& d, glifo_t g, int cx, int cy, int lado, uint1
       break;
     }
   }
-}
-
-// Caixa com glifo no lugar do texto.
-void caixa_glifo(lgfx::LovyanGFX& d, int x, int y, int l, int a,
-                        glifo_t g, uint16_t fundo, uint16_t tinta)
-{
-  d.fillRoundRect(x, y, l, a, 10, fundo);
-  const int lado = (l < a ? l : a) * 3 / 5;
-  glifo(d, g, x + l / 2, y + a / 2, lado, tinta, fundo);
 }
 
 // ---------------------------------------------------------------------------
@@ -264,6 +256,70 @@ static uint16_t idade_cor(int32_t s)
   return TEMA_TEXTO_3;
 }
 
+
+// ---------------------------------------------------------------------------
+// A FAIXA DE ESTADO DO RADIO
+// ---------------------------------------------------------------------------
+// Fica acima da area do app (app_t.reserva_topo), na largura inteira, e so
+// existe quando o radio NAO esta conversando: o que as paginas mostram e,
+// entao, da ultima vez - e a faixa diz isso. O servico avisa a mudanca
+// (AVISO_MESH_NOS); o desenhar() compara a altura e pede a repintura completa.
+enum faixa_t { FX_NENHUMA, FX_PARADO, FX_INTERNET, FX_USB_FORA, FX_ESPERANDO, FX_CALADO };
+static const int FAIXA_A = 36;
+
+static faixa_t faixa_estado(void)
+{
+  if (!tab5_mesh_servico_ativo())               { return FX_PARADO; }
+  const uint8_t via = tab5_mesh_via();
+  if (via == AJUSTES_MESH_INTERNET)             { return FX_INTERNET; }
+  if (tab5_mesh_no_ar())                        { return FX_NENHUMA; }
+  if (via == AJUSTES_MESH_USB && !tab5_usb_serial_presente()) { return FX_USB_FORA; }
+  // Sem o numero do no nunca houve conversa com este radio desde que o servico subiu.
+  return tab5_mesh_meu_numero() == 0 ? FX_ESPERANDO : FX_CALADO;
+}
+
+int faixa_altura(void) { return faixa_estado() == FX_NENHUMA ? 0 : FAIXA_A; }
+
+void desenhar_faixa(lgfx::LovyanGFX& d, const area_t& a)
+{
+  const faixa_t e = faixa_estado();
+  if (e == FX_NENHUMA) { return; }
+
+  char texto[96];
+  uint16_t fundo = TEMA_SUPERFICIE_ALTA, cor = TEMA_TEXTO_2;   // parado: discreto
+  switch (e) {
+    case FX_INTERNET:
+      fundo = TEMA_DESTAQUE_SUAVE; cor = TEMA_TEXTO;
+      snprintf(texto, sizeof(texto), "%s", tr("Só pela internet (sem o rádio)"));
+      break;
+    case FX_USB_FORA:
+      fundo = tema_hex(0x4A3A10); cor = TEMA_ALERTA;
+      snprintf(texto, sizeof(texto), "%s", tr("Rádio fora da USB-A — o que aparece é da última vez"));
+      break;
+    case FX_ESPERANDO:
+      fundo = tema_hex(0x4A3A10); cor = TEMA_ALERTA;
+      snprintf(texto, sizeof(texto), "%s", tr("Esperando o rádio..."));
+      break;
+    case FX_CALADO: {
+      char idade[16];
+      idade_texto((int32_t)(tab5_mesh_silencio_ms() / 1000), idade, sizeof(idade));
+      fundo = tema_hex(0x4A3A10); cor = TEMA_ALERTA;
+      snprintf(texto, sizeof(texto), tr("Rádio sem falar há %s — o que aparece é da última vez"), idade);
+      break;
+    }
+    default:
+      snprintf(texto, sizeof(texto), "%s", tr("Mesh parado"));
+      break;
+  }
+  // Texto com cor de fundo sobrescreve sem piscar; o fillRect so quando a faixa
+  // muda de forma (passada completa) ou o texto muda (assinatura diferente).
+  static char s_ant[96];
+  if (!pintura_mudou_s(&s_p, s_ant, sizeof(s_ant), texto)) { return; }
+  const int y = a.y - FAIXA_A;
+  d.fillRect(a.x, y, a.largura, FAIXA_A, fundo);
+  tab5_escrever(d, texto, a.x + TEMA_MARGEM, y + FAIXA_A / 2, TEMA_LETRA_LEGENDA, true, cor, fundo,
+                middle_left, a.largura - 2 * TEMA_MARGEM);
+}
 
 // ---------------------------------------------------------------------------
 // PECAS COMUNS DAS PAGINAS NOS E MALHA
@@ -1433,7 +1489,8 @@ void desenhar_malha(lgfx::LovyanGFX& d, const area_t& a, int x0)
   const uint8_t via = tab5_mesh_via();
   const char* nome_via = !tab5_mesh_servico_ativo() ? tr("Parado")
                        : via == AJUSTES_MESH_BLUETOOTH ? "Bluetooth"
-                       : via == AJUSTES_MESH_INTERNET  ? tr("Internet") : tr("Grove");
+                       : via == AJUSTES_MESH_INTERNET  ? tr("Internet")
+                       : via == AJUSTES_MESH_USB       ? tr("USB-A") : tr("Grove");
   const bool no_ar_agora = tab5_mesh_no_ar();
   snprintf(sig, sizeof(sig), "%s|%d", nome_via, (int)no_ar_agora);
   if (mudou(3)) {

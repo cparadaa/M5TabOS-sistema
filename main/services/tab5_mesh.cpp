@@ -32,6 +32,7 @@
 #include "tab5_sd.hpp"
 #include "tab5_mutex.hpp"
 #include "tab5_grove.hpp"
+#include "tab5_usb.hpp"   // tab5_usb_serial_presente (via USB-A)
 #include "notificacao.h"
 #include "ajustes.h"
 #include "tab5_mesh_ble.hpp"
@@ -84,7 +85,7 @@ static Trava s_trava;
 // o que estava fazendo, confirma, e so entao a limpeza acontece.
 static parada_t      s_parada = { };
 bool          s_servico_ativo = false;  // ha tarefa e enlace de pe
-// POR ONDE: o cabo Grove ou o Bluetooth. Fixado no iniciar, pela
+// POR ONDE: o cabo Grove, o cabo USB-A, o Bluetooth ou a internet. Fixado no iniciar, pela
 // preferencia (ajustes_mesh_via) - so muda parando e subindo de novo.
 uint8_t       s_via = AJUSTES_MESH_SERIAL;
 // O ENLACE da via escolhida (definido em iniciar_via). Todo o servico fala com o
@@ -328,8 +329,13 @@ void tab5_mesh_interno_reapresentar_em(uint32_t ms, bool reiniciou)
   s_reapresentar_ms = (tab5_agora_ms() + ms) | 1u;
 }
 
+// Quando o ultimo pedido de configuracao saiu (0 = nenhum). Ver o "dump que
+// nao terminou" no laco do servico.
+static uint32_t s_dump_pedido_ms = 0;
+
 static void pedir_apresentacao(void)
 {
+  s_dump_pedido_ms = tab5_agora_ms() | 1u;
   // A RAJADA DE 0x94 SO NA PRIMEIRA VEZ.
   //
   // Ela existe para tirar o radio do modo de baixo consumo da serial - e o
@@ -418,7 +424,14 @@ static void laco_envios(void)
 
 bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto)
 {
+  return tab5_mesh_enviar_resposta(para, canal, texto, 0, false);
+}
+
+bool tab5_mesh_enviar_resposta(uint32_t para, uint8_t canal, const char* texto,
+                               uint32_t resposta, bool reacao)
+{
   if (!texto || !texto[0]) { return false; }
+  if (reacao && !resposta) { return false; }   // reacao sem alvo nao existe no protocolo
 
   // SEM SERVICO NAO HA PARA ONDE ESCREVER. A tela ja impede chegar aqui, mas a
   // guarda mora TAMBEM aqui de proposito: sem servico nao ha UART instalada, e
@@ -463,6 +476,8 @@ bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto)
   env.porta   = PORT_TEXTO;
   env.carga   = (const uint8_t*)texto;
   env.n_carga = n_txt;
+  env.resposta = resposta;
+  env.emoji    = reacao;
   // ID PROPRIO, e e ele que torna a confirmacao possivel. Sem id o radio
   // inventa um, e nunca ficamos sabendo qual - o ACK chegaria com um
   // request_id que nao bate com nada nosso. Zero e reservado, por isso o |1.
@@ -535,7 +550,8 @@ bool tab5_mesh_enviar(uint32_t para, uint8_t canal, const char* texto)
   // 0 no fuso -3 vira 31/12/1969 na tela. Relogio ainda nao acertado (sem GPS
   // nem malha desde o boot) continua 0 = "sem data", que a tela sabe tratar.
   const uint32_t quando = tab5_hora_epoch();
-  guardar_msg(s_meu_num, para, canal, enviado, quando, 0, 0, id, false, MESH_SALTOS_DESCONHECIDO);
+  guardar_msg(s_meu_num, para, canal, enviado, quando, 0, 0, id, false, MESH_SALTOS_DESCONHECIDO,
+              resposta, reacao);
   lembrar_carimbo(id, quando);   // corrigido se o relogio saltar (ao_saltar_relogio)
   destravar();
 
@@ -639,6 +655,20 @@ static void vTaskMesh(void*)
 
     const uint32_t t = tab5_agora_ms();
 
+    // O ESTADO DO ENLACE MUDOU (radio calou, voltou, cabo USB saiu ou entrou):
+    // avisa a interface. Sem isto as telas do Mesh ficavam com o ultimo dado
+    // na tela, sem dizer que ele era velho. So avisa na mudanca, nao a cada volta.
+    {
+      static bool s_no_ar_ant = false, s_cabo_ant = false;
+      const bool no_ar = tab5_mesh_no_ar();
+      const bool cabo  = tab5_usb_serial_presente();
+      if (no_ar != s_no_ar_ant || cabo != s_cabo_ant) {
+        s_no_ar_ant = no_ar;
+        s_cabo_ant  = cabo;
+        sistema_avisar(AVISO_MESH_NOS);
+      }
+    }
+
     // Apresentacao SO quando o enlace esta mudo. Pedir de novo com o enlace
     // vivo faz o radio REINICIAR o download de configuracao inteiro - foi o que
     // produziu 11 node_info para 6 nos: o dump rodou duas vezes.
@@ -653,6 +683,20 @@ static void vTaskMesh(void*)
     }
     else if (s_radio_reiniciou) {
       s_radio_reiniciou = false;
+      proxima_apresentacao = t + 10000;
+      pedir_apresentacao();
+    }
+    else if (s_config_ok_ms == 0 && s_dump_pedido_ms
+             // Com sinal: o pedido pode ter saido de outra tarefa DEPOIS de lido o t
+             // desta volta, e a conta sem sinal dava um numero enorme (pedia em dobro).
+             && (int32_t)(t - s_dump_pedido_ms) > (s_via == AJUSTES_MESH_BLUETOOTH ? 180000 : 30000)) {
+      // O DUMP QUE NAO TERMINOU. O pedido pode se perder com o enlace vivo: o
+      // C6L na USB-A aparece no barramento assim que recebe energia, segundos
+      // antes de o Meshtastic dele subir - o pedido feito nessa hora cai no
+      // vazio, e o trafego ao vivo que vem depois deixa o enlace "no ar", entao
+      // o ritmo do silencio (abaixo) nunca pedia de novo. Pelo fio o dump leva
+      // ~10 s; pelo Bluetooth, com a malha cheia, bem mais.
+      ESP_LOGW(TAG, "a configuracao do radio nao terminou - pedindo de novo");
       proxima_apresentacao = t + 10000;
       pedir_apresentacao();
     }
@@ -737,13 +781,14 @@ static void vTaskMesh(void*)
       const bool wifi = tab5_wifi_estado() == TAB5_WIFI_CONECTADO;
       const bool no_ok = (s_via == AJUSTES_MESH_SERIAL)
                       || (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectado())
+                      || (s_via == AJUSTES_MESH_USB && tab5_usb_serial_presente())
                       || tab5_grove_tipo() == GROVE_MESHTASTIC;
       const bool quer_net = wifi && ((s_via == AJUSTES_MESH_INTERNET)
                                   || (ajustes_mesh_internet() && !no_ok));
       // O proxy pede o no CONVERSANDO (nao so a via escolhida) e com o dump
       // completo: e o dump que diz se o proxy esta ligado nele e quais canais
       // descem.
-      const bool no_vivo = (s_via == AJUSTES_MESH_SERIAL && tab5_mesh_no_ar())
+      const bool no_vivo = ((s_via == AJUSTES_MESH_SERIAL || s_via == AJUSTES_MESH_USB) && tab5_mesh_no_ar())
                         || (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectado());
       // A CHAVE E DO NO: liga-se o proxy na pagina "No" do app Mesh, que grava
       // proxy_to_client_enabled nele. Ligado no no, o Tab5 empresta a internet.
@@ -808,6 +853,7 @@ static void vTaskMesh(void*)
     // primeiro espera (200 ms: e o que da o ritmo do laco - a parada custa no
     // maximo isso), o resto e o que ja chegou de uma vez (o dump vem em rajada).
     if (s_via == AJUSTES_MESH_BLUETOOTH && mesh_ble_conectou_agora()) { s_radio_reiniciou = true; }   // pede a configuracao ja
+    if (s_via == AJUSTES_MESH_USB && mesh_usb_conectou_agora()) { s_radio_reiniciou = true; }          // C6L (re)espetado: idem
     for (int k = 0; k < 16; ++k) {
       const size_t n = s_enlace->receber(quadro, sizeof(quadro), k == 0 ? 200 : 0);
       if (n == 0) { break; }
@@ -919,6 +965,10 @@ const char* tab5_mesh_enlace_descricao(void)
   if (s_via == AJUSTES_MESH_INTERNET) { return mesh_mqtt_descricao(); }
   if (s_via == AJUSTES_MESH_BLUETOOTH) {
     return (!mesh_ble_conectado() && mesh_mqtt_ativo()) ? mesh_mqtt_descricao() : mesh_ble_descricao();
+  }
+  if (s_via == AJUSTES_MESH_USB) {
+    if (!tab5_usb_serial_presente()) { return N_("USB-A, sem o nó espetado"); }
+    return tab5_mesh_no_ar() ? N_("cabo USB-A, conversando") : N_("cabo USB-A, esperando o nó");
   }
   return tab5_mesh_no_ar() ? N_("cabo Grove, conversando") : N_("cabo Grove, esperando o no");
 }

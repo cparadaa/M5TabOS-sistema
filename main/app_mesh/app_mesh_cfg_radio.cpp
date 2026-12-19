@@ -20,6 +20,7 @@
 #include "ajustes.h"
 #include "tab5_gps.hpp"
 #include "tab5_ui.hpp"
+#include "tab5_hora.hpp"   // tab5_hora_fuso_s
 #include <stdio.h>
 #include <string.h>
 #include "app_mesh_cfg.hpp"
@@ -28,6 +29,8 @@ enum {
   RC_LONGO = 0, RC_CURTO, RC_PAPEL, RC_SALTOS, RC_TX, RC_OK_MQTT,
   RC_LOC_PRECISAO, RC_LOC_TAB5, RC_POS_S, RC_POS_INTELIGENTE, RC_GPS_NO, RC_POS_FIXA,
   RC_NODEINFO_S, RC_TELE_S, RC_MQTT, RC_UPLINK, RC_PROXY, RC_BT, RC_TELA_S,
+  RC_REBROADCAST, RC_FUSO, RC_LED, RC_BUZINA, RC_POS_DIST, RC_POS_INTERV,
+  RC_GIRAR, RC_RELOGIO12, RC_UNIDADES, RC_IGNORA_MQTT, RC_VIZ, RC_VIZ_S, RC_VIZ_LORA,
   RC_I_REGIAO,          // so leitura
   RC_TOTAL
 };
@@ -38,16 +41,17 @@ mesh_cfg_t         s_cfg;   // o que o no confirmou
 mesh_cfg_mudanca_t s_mud;   // o que esta pendente
 
 // As linhas de cada secao, na ordem em que aparecem.
-typedef struct { int8_t sec; int8_t n; int8_t rc[6]; } sec_linhas_t;
+typedef struct { int8_t sec; int8_t n; int8_t rc[8]; } sec_linhas_t;
 static const sec_linhas_t SEC_LINHAS[] = {
   { SEC_USUARIO,     3, { RC_LONGO, RC_CURTO, RC_PAPEL } },
-  { SEC_DISPOSITIVO, 1, { RC_NODEINFO_S } },
-  { SEC_POSICAO,     6, { RC_LOC_PRECISAO, RC_POS_S, RC_POS_INTELIGENTE, RC_GPS_NO, RC_POS_FIXA, RC_LOC_TAB5 } },
-  { SEC_LORA,        4, { RC_I_REGIAO, RC_SALTOS, RC_TX, RC_OK_MQTT } },
+  { SEC_DISPOSITIVO, 5, { RC_NODEINFO_S, RC_REBROADCAST, RC_BUZINA, RC_LED, RC_FUSO } },
+  { SEC_POSICAO,     8, { RC_LOC_PRECISAO, RC_POS_S, RC_POS_INTELIGENTE, RC_POS_DIST, RC_POS_INTERV, RC_GPS_NO, RC_POS_FIXA, RC_LOC_TAB5 } },
+  { SEC_LORA,        5, { RC_I_REGIAO, RC_SALTOS, RC_TX, RC_OK_MQTT, RC_IGNORA_MQTT } },
   { SEC_BLUETOOTH,   1, { RC_BT } },
-  { SEC_TELA,        1, { RC_TELA_S } },
+  { SEC_TELA,        4, { RC_TELA_S, RC_GIRAR, RC_RELOGIO12, RC_UNIDADES } },
   { SEC_MQTT_NO,     3, { RC_MQTT, RC_UPLINK, RC_PROXY } },
   { SEC_TELEMETRIA,  1, { RC_TELE_S } },
+  { SEC_VIZINHOS,    3, { RC_VIZ, RC_VIZ_S, RC_VIZ_LORA } },
 };
 static const sec_linhas_t* linhas_da_secao(int sec)
 {
@@ -91,6 +95,28 @@ static const opcao_t OPC_TELE_S[] = {
 // Quanto tempo a tela do PROPRIO no (o display do C6L) fica acesa.
 static const opcao_t OPC_TELA_S[] = {
   { 0, N_("padrão (10 min)") }, { 15, "15 s" }, { 30, "30 s" }, { 60, "1 min" }, { 300, "5 min" }, { 900, "15 min" },
+};
+// Config.device.rebroadcast_mode
+static const opcao_t OPC_REBROADCAST[] = {
+  { 0, N_("Todos") }, { 1, N_("Todos sem decifrar") }, { 2, N_("Só da rede local") },
+  { 3, N_("Só nós conhecidos") }, { 4, N_("Nenhum (só cliente)") }, { 5, N_("Só o essencial") },
+};
+// Config.device.buzzer_mode
+static const opcao_t OPC_BUZINA[] = {
+  { 0, N_("Tudo") }, { 1, N_("Desligada") }, { 2, N_("Só notificações") },
+  { 3, N_("Só do sistema") }, { 4, N_("Só mensagem direta") },
+};
+// Posicao inteligente: distancia e intervalo minimos entre envios.
+static const opcao_t OPC_POS_DIST[] = {
+  { 0, N_("padrão") }, { 25, "25 m" }, { 50, "50 m" }, { 100, "100 m" }, { 200, "200 m" }, { 500, "500 m" },
+};
+static const opcao_t OPC_POS_INTERV[] = {
+  { 0, N_("padrão") }, { 30, "30 s" }, { 60, "1 min" }, { 300, "5 min" }, { 900, "15 min" }, { 1800, "30 min" },
+};
+static const opcao_t OPC_UNIDADES[] = { { 0, N_("Métrico") }, { 1, N_("Imperial") } };
+// neighbor_info: o firmware nao aceita menos de 4 h.
+static const opcao_t OPC_VIZ_S[] = {
+  { 14400, "4 h" }, { 21600, "6 h" }, { 43200, "12 h" }, { 86400, "24 h" },
 };
 
 static const char* opc_nome(const opcao_t* o, int n, int32_t v, char* buf, size_t tam, const char* fmt)
@@ -155,6 +181,18 @@ static int campo_da_linha(int i)
     case RC_GPS_NO:     return MESH_CFG_GPS_MODO;
     case RC_TELA_S:     return MESH_CFG_TELA_S;
     case RC_OK_MQTT:    return MESH_CFG_OK_MQTT;
+    case RC_REBROADCAST: return MESH_CFG_REBROADCAST;
+    case RC_LED:        return MESH_CFG_LED_APAGADO;
+    case RC_BUZINA:     return MESH_CFG_BUZINA;
+    case RC_POS_DIST:   return MESH_CFG_POS_DIST;
+    case RC_POS_INTERV: return MESH_CFG_POS_INTERV;
+    case RC_GIRAR:      return MESH_CFG_GIRAR;
+    case RC_RELOGIO12:  return MESH_CFG_RELOGIO12;
+    case RC_UNIDADES:   return MESH_CFG_UNIDADES;
+    case RC_IGNORA_MQTT: return MESH_CFG_IGNORA_MQTT;
+    case RC_VIZ:        return MESH_CFG_VIZ;
+    case RC_VIZ_S:      return MESH_CFG_VIZ_S;
+    case RC_VIZ_LORA:   return MESH_CFG_VIZ_LORA;
     default:            return -1;
   }
 }
@@ -163,6 +201,17 @@ static int32_t valor_atual(int campo)
 {
   return s_mud.muda[campo] ? s_mud.v[campo] : s_cfg.v[campo];
 }
+
+// Distancia e intervalo minimos so valem com a posicao inteligente ligada: sem
+// ela a linha fica apagada e o toque e ignorado.
+static bool linha_apagada(int i)
+{
+  return (i == RC_POS_DIST || i == RC_POS_INTERV) && valor_atual(MESH_CFG_POS_INTELIGENTE) == 0;
+}
+
+// O tzdef que a pessoa ve (o pendente, se mexeu) e o do Tab5 no mesmo formato.
+static const char* fuso_atual(void) { return s_mud.tz_muda ? s_mud.tz : s_cfg.tz; }
+static void fuso_do_tab5(char* out, size_t n) { mesh_tz_posix(tab5_hora_fuso_s(), out, n); }
 
 // ---------------------------------------------------------------------------
 // O PENDENTE (a barra de app_mesh_cfg.cpp usa estas tres)
@@ -176,6 +225,7 @@ int cfg_pendentes(void)
   if (s_mud.wifi_muda || s_mud.wifi_ssid[0] || s_mud.wifi_psk[0]) { ++n; }   // o Wi-Fi do no conta uma so
   if (s_mud.precisao_muda) { ++n; }
   if (s_mud.uplink_muda)   { ++n; }
+  if (s_mud.tz_muda)       { ++n; }
   return n;
 }
 
@@ -316,6 +366,71 @@ static void linha_cfg(int i, char* rot, size_t tamr, char* val, size_t tv, bool*
       snprintf(rot, tamr, tr("minhas mensagens no MQTT"));
       if (conhecido) { snprintf(val, tv, "%s", v ? tr("autorizadas") : tr("não autorizadas")); }
       break;
+    case RC_REBROADCAST:
+      snprintf(rot, tamr, tr("repetir mensagens"));
+      if (conhecido) { snprintf(val, tv, "%s", opc_nome(OPC_REBROADCAST, N_OPC(OPC_REBROADCAST), v, tmp, sizeof(tmp), "%ld")); }
+      break;
+    case RC_BUZINA:
+      snprintf(rot, tamr, tr("bipe do nó"));
+      if (conhecido) { snprintf(val, tv, "%s", opc_nome(OPC_BUZINA, N_OPC(OPC_BUZINA), v, tmp, sizeof(tmp), "%ld")); }
+      break;
+    case RC_LED:   // o campo e "desligado": a tela mostra o contrario
+      snprintf(rot, tamr, tr("LED piscando"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("desligado") : tr("ligado")); }
+      break;
+    case RC_FUSO: {
+      snprintf(rot, tamr, tr("fuso da telinha do nó"));
+      *pend = s_mud.tz_muda;
+      if (!s_cfg.tz_conhecido) { snprintf(val, tv, "-"); break; }
+      char t5[24];
+      fuso_do_tab5(t5, sizeof(t5));
+      const char* tz = fuso_atual();
+      if (!tz[0])                   { snprintf(val, tv, "%s", tr("UTC")); }
+      else if (!strcmp(tz, t5))     { snprintf(val, tv, "%s", tr("igual ao Tab5")); }
+      else                          { snprintf(val, tv, "%s", tz); }
+      break;
+    }
+    case RC_POS_DIST:
+      snprintf(rot, tamr, tr("distância mínima (inteligente)"));
+      if (linha_apagada(i)) { snprintf(val, tv, "—"); }
+      else if (conhecido)   { snprintf(val, tv, "%s", opc_nome(OPC_POS_DIST, N_OPC(OPC_POS_DIST), v, tmp, sizeof(tmp), "%ld m")); }
+      break;
+    case RC_POS_INTERV:
+      snprintf(rot, tamr, tr("intervalo mínimo (inteligente)"));
+      if (linha_apagada(i)) { snprintf(val, tv, "—"); }
+      else if (conhecido)   { snprintf(val, tv, "%s", opc_nome(OPC_POS_INTERV, N_OPC(OPC_POS_INTERV), v, tmp, sizeof(tmp), "%ld s")); }
+      break;
+    case RC_GIRAR:
+      snprintf(rot, tamr, tr("girar a tela 180°"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("ligado") : tr("desligado")); }
+      break;
+    case RC_RELOGIO12:
+      snprintf(rot, tamr, tr("relógio de 12 horas"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("ligado") : tr("desligado")); }
+      break;
+    case RC_UNIDADES:
+      snprintf(rot, tamr, tr("unidades"));
+      if (conhecido) { snprintf(val, tv, "%s", opc_nome(OPC_UNIDADES, N_OPC(OPC_UNIDADES), v, tmp, sizeof(tmp), "%ld")); }
+      break;
+    case RC_IGNORA_MQTT:
+      snprintf(rot, tamr, tr("ignorar mensagens vindas do MQTT"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("ligado") : tr("desligado")); }
+      break;
+    case RC_VIZ:
+      snprintf(rot, tamr, tr("informar vizinhos"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("ligado") : tr("desligado")); }
+      break;
+    case RC_VIZ_S:
+      snprintf(rot, tamr, tr("informar a cada"));
+      if (conhecido) {
+        if (v == 0) { snprintf(val, tv, "%s", tr("4 h (padrão)")); }   // 0 = o padrão do firmware
+        else        { snprintf(val, tv, "%s", opc_nome(OPC_VIZ_S, N_OPC(OPC_VIZ_S), v, tmp, sizeof(tmp), "%ld s")); }
+      }
+      break;
+    case RC_VIZ_LORA:
+      snprintf(rot, tamr, tr("enviar pelo rádio (não só MQTT)"));
+      if (conhecido) { snprintf(val, tv, "%s", v ? tr("ligado") : tr("desligado")); }
+      break;
     case RC_TELE_S:
       snprintf(rot, tamr, tr("telemetria a cada"));
       if (conhecido) { snprintf(val, tv, "%s", opc_nome(OPC_TELE_S, N_OPC(OPC_TELE_S), v, tmp, sizeof(tmp), "%ld s")); }
@@ -416,7 +531,8 @@ uint32_t cfg_radio_assinatura(int sec)
 static bool eh_chave(int i)
 {
   return i == RC_POS_INTELIGENTE || i == RC_GPS_NO || i == RC_BT || i == RC_MQTT || i == RC_UPLINK
-      || i == RC_PROXY || i == RC_OK_MQTT;
+      || i == RC_PROXY || i == RC_OK_MQTT || i == RC_LED || i == RC_GIRAR || i == RC_RELOGIO12
+      || i == RC_IGNORA_MQTT || i == RC_VIZ || i == RC_VIZ_LORA;
 }
 
 static bool chave_ligada(int i)
@@ -424,6 +540,7 @@ static bool chave_ligada(int i)
   if (i == RC_UPLINK) { return s_mud.uplink_muda ? s_mud.uplink : s_cfg.uplink == 1; }
   const int c = campo_da_linha(i);
   if (i == RC_GPS_NO) { return valor_atual(c) == 1; }
+  if (i == RC_LED)    { return valor_atual(c) == 0; }   // o campo e "desligado"
   return valor_atual(c) != 0;
 }
 
@@ -445,6 +562,8 @@ static void chave_sub(int i, char* out, size_t tam)
     case RC_MQTT:            snprintf(out, tam, "%s", tr("o nó fala com o servidor MQTT")); break;
     case RC_UPLINK:          snprintf(out, tam, "%s", tr("o que o nó recebe pelo rádio sobe ao MQTT")); break;
     case RC_OK_MQTT:         snprintf(out, tam, "%s", tr("autoriza o MQTT a levar as mensagens deste nó")); break;
+    case RC_IGNORA_MQTT:     snprintf(out, tam, "%s", tr("descarta o que chega ao nó vindo de um servidor MQTT")); break;
+    case RC_VIZ_LORA:        snprintf(out, tam, "%s", tr("manda a lista de vizinhos também pelo rádio")); break;
     case RC_PROXY:
       if (valor_atual(c) && !s_mud.muda[c]) { snprintf(out, tam, "%s", tr(tab5_mesh_proxy_estado())); }
       else                                  { snprintf(out, tam, "%s", tr("o Tab5 empresta a internet ao nó")); }
@@ -466,8 +585,10 @@ static int desenhar_linha(lgfx::LovyanGFX& d, const area_t& pa, int y, int i)
     if (pend) { cfg_ponto_pendente(d, pa, y, fim); }
     return fim;
   }
-  const bool ativa = rc_do_tab5(i) || s_cfg.estado == MESH_CFG_PRONTO;
-  snprintf(mostra, sizeof(mostra), pend ? "• %s" : "%s", val);
+  const bool ativa = (rc_do_tab5(i) || s_cfg.estado == MESH_CFG_PRONTO) && !linha_apagada(i);
+  // Sem o no do outro lado o valor e o da ULTIMA leitura: diz isso na propria linha.
+  const bool antigo = !rc_do_tab5(i) && s_cfg.estado != MESH_CFG_PRONTO && val[0];
+  snprintf(mostra, sizeof(mostra), antigo ? "%s%s (%s)" : "%s%s", pend ? "• " : "", val, tr("última leitura"));
   return kit_ir(d, pa, y, rot, mostra, pend ? TEMA_ALERTA : ativa ? TEMA_TEXTO_2 : TEMA_TEXTO_3, i);
 }
 
@@ -528,6 +649,18 @@ static void tocar_linha(int i)
     return;
   }
   if (s_cfg.estado != MESH_CFG_PRONTO) { return; }
+  if (linha_apagada(i)) { return; }
+  if (i == RC_FUSO) {
+    // Fora do Tab5, poe o do Tab5; ja igual, volta a UTC (vazio).
+    if (!s_cfg.tz_conhecido) { return; }
+    char t5[24];
+    fuso_do_tab5(t5, sizeof(t5));
+    const bool igual = !strcmp(fuso_atual(), t5);
+    snprintf(s_mud.tz, sizeof(s_mud.tz), "%s", igual ? "" : t5);
+    s_mud.tz_muda = (strcmp(s_mud.tz, s_cfg.tz) != 0);
+    sistema_pedir_redesenho();
+    return;
+  }
   if (i == RC_UPLINK) {
     if (s_cfg.uplink < 0) { cfg_aviso(tr("o canal principal do nó ainda não chegou")); return; }
     const bool atual = s_mud.uplink_muda ? s_mud.uplink : s_cfg.uplink == 1;
@@ -558,6 +691,15 @@ static void tocar_linha(int i)
       case RC_NODEINFO_S: novo = opc_proximo(OPC_NODEINFO_S, N_OPC(OPC_NODEINFO_S), v); break;
       case RC_TELE_S:     novo = opc_proximo(OPC_TELE_S, N_OPC(OPC_TELE_S), v); break;
       case RC_TELA_S:     novo = opc_proximo(OPC_TELA_S, N_OPC(OPC_TELA_S), v); break;
+      case RC_REBROADCAST: novo = opc_proximo(OPC_REBROADCAST, N_OPC(OPC_REBROADCAST), v); break;
+      case RC_BUZINA:     novo = opc_proximo(OPC_BUZINA, N_OPC(OPC_BUZINA), v); break;
+      case RC_POS_DIST:   novo = opc_proximo(OPC_POS_DIST, N_OPC(OPC_POS_DIST), v); break;
+      case RC_POS_INTERV: novo = opc_proximo(OPC_POS_INTERV, N_OPC(OPC_POS_INTERV), v); break;
+      case RC_UNIDADES:   novo = opc_proximo(OPC_UNIDADES, N_OPC(OPC_UNIDADES), v); break;
+      case RC_VIZ_S:      novo = opc_proximo(OPC_VIZ_S, N_OPC(OPC_VIZ_S), v == 0 ? 14400 : v); break;   // 0 = 4 h
+      case RC_LED: case RC_GIRAR: case RC_RELOGIO12: case RC_IGNORA_MQTT: case RC_VIZ: case RC_VIZ_LORA:
+        novo = v ? 0 : 1;
+        break;
       case RC_MQTT:
         novo = v ? 0 : 1;
         mesh_cfg_mqtt_ligar(&s_mud, &s_cfg, novo);   // a regra MQTT x proxy e do servico

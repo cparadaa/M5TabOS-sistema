@@ -239,7 +239,8 @@ void    ajustes_definir_bateria_soc(uint8_t pct);
 
 // POR ONDE O TAB5 FALA COM A MALHA MESHTASTIC. Serial = o cabo Grove
 // (PROTO/UART); Bluetooth = BLE pelo C6 interno, sem fio; Internet = MQTT
-// pelo Wi-Fi, sem no nenhum. O PIN e o do pareamento BLE do Meshtastic
+// pelo Wi-Fi, sem no nenhum; USB = o C6L espetado direto na USB-A (os 5V e
+// os dados no mesmo cabo; deixa o Grove livre para o GPS). O PIN e o do pareamento BLE do Meshtastic
 // (padrao 123456 nos aparelhos sem tela).
 //
 // O GROVE TEM PRIORIDADE: quando a sondagem ACHA um C6L no cabo, a via vira
@@ -249,6 +250,7 @@ void    ajustes_definir_bateria_soc(uint8_t pct);
 #define AJUSTES_MESH_SERIAL     0
 #define AJUSTES_MESH_BLUETOOTH  1
 #define AJUSTES_MESH_INTERNET   2
+#define AJUSTES_MESH_USB        3   // acrescentada depois: os numeros antigos ficam (estao na NVS)
 uint8_t  ajustes_mesh_via(void);
 
 // MESH PELA INTERNET QUANDO O NO NAO ESTA CONECTADO: com o Wi-Fi conectado e
@@ -300,6 +302,11 @@ void ajustes_definir_pendrive(bool ligado);
 uint8_t ajustes_lixeira_dias(void);
 void    ajustes_definir_lixeira_dias(uint8_t dias);
 
+// TAMANHO DA LETRA DO TERMINAL (app Terminal, console e SSH): 0 pequena,
+// 1 media (padrao), 2 grande. O botao "Aa" do app troca.
+uint8_t ajustes_terminal_fonte(void);
+void    ajustes_definir_terminal_fonte(uint8_t tam);
+
 // ESCALA DO GIROSCOPIO, por eixo do BMI270 (0 = x, 1 = y, 2 = z). O chip sai
 // de fabrica com erro de sensibilidade de alguns por cento, e o rumo do Radar
 // herda esse erro a cada volta. Medida no proprio Radar (voltas inteiras contra
@@ -330,6 +337,13 @@ void        ajustes_definir_idioma(const char* codigo);
 
 uint8_t ajustes_parede(void);
 void    ajustes_definir_parede(uint8_t opcao);
+
+// ESTILO DA TELA DE BLOQUEIO. CARTOES (o de fabrica): hora no centro e um
+// cartao por aviso. MINIMALISTA: hora grande a esquerda e avisos em pilulas.
+#define AJUSTES_BQ_CARTOES      0
+#define AJUSTES_BQ_MINIMALISTA  1
+uint8_t ajustes_bloqueio_estilo(void);
+void    ajustes_definir_bloqueio_estilo(uint8_t estilo);
 
 // ---------------------------------------------------------------------------
 // PRIMEIRO USO, FUSO E SERVIDOR DA MALHA PELA INTERNET

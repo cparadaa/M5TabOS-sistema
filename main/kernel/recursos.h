@@ -32,6 +32,7 @@ typedef enum {
   RECURSO_CARTAO,          // gravacao longa no cartao (copiar, mover)
   RECURSO_ENERGIA_EXTERNA, // na tomada: economizar nao compensa a resposta mais lenta
   RECURSO_TELA_ACESA,      // alguem precisa da tela acesa (o PC usando o cartao)
+  RECURSO_PINOS,           // pinos do usuario (Berry) com serial ou PWM ligados
   RECURSO_N
 } recurso_t;
 

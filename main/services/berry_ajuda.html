@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="{{pt-BR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{Ajuda do Berry}} · Tab5</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/tema.css">
+<!--
+  A AJUDA DO BERRY NO NAVEGADOR. O texto e o MESMO da Ajuda do app Editor
+  (docs/BERRY_API.md ou BERRY_API.en.md, pelo idioma), buscado em "ajuda.md";
+  esta pagina so o desenha: indice ao lado, busca, tabelas e exemplos com cor.
+  Nada de biblioteca de fora: funciona sem internet.
+-->
+<style>
+html, body { height:auto; min-height:100%; }
+.barra { position:sticky; top:0; z-index:5; }
+.barra .icone { width:28px; height:28px; border-radius:8px; background:var(--app-azul); flex:none;
+                display:flex; align-items:center; justify-content:center; font:700 13px/1 ui-monospace, Menlo, monospace; }
+#busca { max-width:320px; }
+
+#cols { display:flex; max-width:1280px; margin:0 auto; }
+#indice { position:sticky; top:45px; align-self:flex-start; width:250px; flex:none; max-height:calc(100vh - 45px);
+          overflow:auto; padding:var(--esp-4) var(--esp-3); border-right:1px solid var(--linha); }
+#indice .grupo { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--texto-3);
+                 margin:var(--esp-4) var(--esp-3) var(--esp-1); }
+#indice a { display:block; padding:6px var(--esp-3); border-radius:var(--raio-p); color:var(--texto-2);
+            text-decoration:none; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#indice a:hover { background:var(--superficie-alta); color:var(--texto); }
+#indice a.atual { background:var(--destaque-suave); color:var(--texto); }
+#indice a code { color:var(--info); font-size:13px; }
+
+main { flex:1; min-width:0; padding:var(--esp-5) var(--esp-5) 30vh; }
+#capa { padding:var(--esp-5); border-radius:var(--raio-g); margin-bottom:var(--esp-5);
+        background:linear-gradient(135deg, var(--destaque-suave), var(--superficie)); border:1px solid var(--linha); }
+#capa h1 { font-size:28px; margin-bottom:var(--esp-2); }
+#capa p { color:var(--texto-2); margin:var(--esp-2) 0 0; max-width:70ch; }
+#capa .passos { display:flex; flex-wrap:wrap; gap:var(--esp-2); margin-top:var(--esp-4); }
+
+section { background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m);
+          padding:var(--esp-4) var(--esp-5); margin-bottom:var(--esp-4); scroll-margin-top:60px; }
+section > h2 { margin-top:0; display:flex; align-items:baseline; gap:var(--esp-3); flex-wrap:wrap; }
+section > h2 code { font-size:18px; color:var(--info); background:rgba(57,184,230,.12); padding:2px 10px; border-radius:var(--raio-p); }
+section > h2 .sub { font-size:15px; color:var(--texto-2); font-weight:400; }
+h3 { font-size:16px; font-weight:500; margin:var(--esp-5) 0 var(--esp-2); color:var(--texto); }
+p, li { color:var(--texto); max-width:80ch; }
+strong { color:#fff; font-weight:600; }
+:not(pre) > code { background:var(--superficie-alta); padding:1px 6px; border-radius:5px; color:#cfe0ff; }
+
+.tabela { overflow-x:auto; margin:var(--esp-3) 0; border:1px solid var(--linha); border-radius:var(--raio-p); }
+table { border-collapse:collapse; width:100%; font-size:14px; }
+th { text-align:left; font-weight:500; color:var(--texto-2); background:var(--superficie-alta); padding:8px 12px; }
+td { padding:8px 12px; border-top:1px solid var(--linha); vertical-align:top; }
+td:first-child { white-space:nowrap; }
+td:first-child code { color:#9fd0ff; background:transparent; padding:0; }
+tr:hover td { background:rgba(91,140,255,.06); }
+
+.codigo { position:relative; margin:var(--esp-3) 0; }
+pre { margin:0; padding:var(--esp-4); overflow:auto; background:#060912; border:1px solid var(--linha);
+      border-radius:var(--raio-p); font:13px/1.55 ui-monospace, Menlo, Consolas, monospace; }
+.codigo .copiar { position:absolute; top:6px; right:6px; min-height:30px; font-size:13px; padding:0 10px; opacity:.7; }
+.codigo:hover .copiar { opacity:1; }
+.k { color:#c792ea; } .s { color:#c3e88d; } .c { color:#6b7a90; font-style:italic; }
+.n { color:#f78c6c; } .m { color:#82aaff; } .f { color:#ffcb6b; }
+
+.escondido { display:none !important; }
+#nada { display:none; }
+mark { background:rgba(245,184,61,.35); color:inherit; border-radius:3px; }
+
+@media (max-width:860px) {
+  #indice { display:none; }
+  main { padding:var(--esp-3) var(--esp-3) 30vh; }
+  section { padding:var(--esp-3); }
+}
+</style>
+</head>
+<body>
+<header class="barra">
+  <div class="icone">be</div>
+  <div class="titulo">{{Ajuda do Berry}}</div>
+  <div class="acoes"><input id="busca" class="campo" type="search" placeholder="{{Buscar função, módulo ou palavra}}" autocomplete="off"></div>
+</header>
+<div id="cols">
+  <nav id="indice" aria-label="{{Índice}}"></nav>
+  <main>
+    <div id="capa">
+      <h1>{{Apps em Berry no Tab5}}</h1>
+      <p>{{Um app em Berry é um arquivo .be na pasta apps/Berry do cartão. Você escreve o script, o sistema chama as suas funções (abrir, desenhar, tocar...) e você usa os módulos abaixo para desenhar, tocar música, falar com a rede e o resto do Tab5.}}</p>
+      <div class="passos">
+        <span class="etiqueta info">{{1. Aprenda a linguagem}}</span>
+        <span class="etiqueta info">{{2. Veja as funções que o sistema chama}}</span>
+        <span class="etiqueta info">{{3. Use os módulos}}</span>
+        <span class="etiqueta sucesso">{{4. Copie um exemplo pronto}}</span>
+      </div>
+    </div>
+    <div id="texto"><p class="vazio">{{Carregando…}}</p></div>
+    <p id="nada" class="vazio">{{Nada encontrado.}}</p>
+  </main>
+</div>
+<script>
+"use strict";
+const T = { copiar: "{{Copiar}}", copiado: "{{Copiado}}", aprender: "{{Aprender}}", modulos: "{{Módulos}}",
+            mais: "{{Mais}}", erro: "{{Não consegui ler a Ajuda do Tab5.}}" };
+
+// ---- texto com marcas simples (o subconjunto de markdown que a BERRY_API usa) ----
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// `codigo`, **negrito** e [texto](link). Link que nao e http (outro .md do
+// repositorio) nao existe no Tab5: vira so o texto.
+function linha(s) {
+  return s.split(/(`[^`]*`)/).map((p) => {
+    if (p.length > 1 && p[0] === "`" && p[p.length - 1] === "`") return "<code>" + esc(p.slice(1, -1)) + "</code>";
+    let h = esc(p).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    h = h.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, t, u) =>
+      /^https?:/.test(u) ? '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>" : t);
+    return h.replace(/&lt;(https?:[^&\s]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  }).join("");
+}
+
+// Uma linha de tabela em celulas; o "|" dentro de `codigo` nao separa.
+function celulas(l) {
+  const r = []; let atual = "", dentro = false;
+  for (const ch of l.trim().replace(/^\||\|$/g, "")) {
+    if (ch === "`") dentro = !dentro;
+    if (ch === "|" && !dentro) { r.push(atual.trim()); atual = ""; } else atual += ch;
+  }
+  r.push(atual.trim());
+  return r;
+}
+
+// Cor no codigo Berry: comentario, texto, numero, palavra da linguagem, modulo, funcao.
+const PALAVRAS = new Set("var def end if elif else for while return import class try except as break continue nil true false do self super static raise".split(" "));
+const MODULOS = new Set("tela tema sistema teclado cartao arquivos musica webradio lan idioma transferencia rede ajustes camera espnow mesh gnss json math string".split(" "));
+function colorir(cod) {
+  const re = /(#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)(\s*\()?/g;
+  let fora = 0, h = "", m;
+  while ((m = re.exec(cod))) {
+    h += esc(cod.slice(fora, m.index));
+    if (m[1]) h += '<span class="c">' + esc(m[1]) + "</span>";
+    else if (m[2]) h += '<span class="s">' + esc(m[2]) + "</span>";
+    else if (m[3]) h += '<span class="n">' + m[3] + "</span>";
+    else {
+      const w = m[4];
+      const cls = PALAVRAS.has(w) ? "k" : MODULOS.has(w) ? "m" : m[5] ? "f" : "";
+      h += (cls ? '<span class="' + cls + '">' + w + "</span>" : w) + (m[5] ? esc(m[5]) : "");
+    }
+    fora = re.lastIndex;
+  }
+  return h + esc(cod.slice(fora));
+}
+
+// Texto -> HTML: cada "## " abre uma secao (cartao); "# " do topo e o "Indice"
+// do texto ficam de fora (a capa e o indice ao lado fazem esse papel).
+function desenhar(md) {
+  const L = md.replace(/\r/g, "").split("\n");
+  const secoes = []; let sec = null, i = 0;
+  const por = (html) => { if (!sec) { sec = { titulo: "", html: "" }; secoes.push(sec); } sec.html += html; };
+  while (i < L.length) {
+    const l = L[i];
+    if (l.startsWith("```")) {                                   // bloco de codigo
+      const cod = []; i++;
+      while (i < L.length && !L[i].startsWith("```")) cod.push(L[i++]);
+      i++;
+      por('<div class="codigo"><button class="botao copiar">' + T.copiar + "</button><pre>" + colorir(cod.join("\n")) + "</pre></div>");
+    } else if (/^## /.test(l)) {
+      sec = { titulo: l.slice(3).trim(), html: "" }; secoes.push(sec); i++;
+    } else if (/^# /.test(l)) { i++;
+    } else if (/^### /.test(l)) { por("<h3>" + linha(l.slice(4)) + "</h3>"); i++;
+    } else if (/^\|/.test(l)) {                                   // tabela
+      const ls = []; while (i < L.length && /^\|/.test(L[i])) ls.push(L[i++]);
+      const cab = celulas(ls[0]), corpo = ls.slice(2).map(celulas);
+      por('<div class="tabela"><table><thead><tr>' + cab.map((c) => "<th>" + linha(c) + "</th>").join("") +
+          "</tr></thead><tbody>" + corpo.map((r) => "<tr>" + r.map((c) => "<td>" + linha(c) + "</td>").join("") + "</tr>").join("") +
+          "</tbody></table></div>");
+    } else if (/^\s*[-*] /.test(l)) {                             // lista
+      const it = [];
+      while (i < L.length && /^\s*[-*] /.test(L[i])) {
+        let t = L[i++].replace(/^\s*[-*] /, "");
+        while (i < L.length && /^\s{2,}\S/.test(L[i]) && !/^\s*[-*] /.test(L[i])) t += " " + L[i++].trim();
+        it.push("<li>" + linha(t) + "</li>");
+      }
+      por("<ul>" + it.join("") + "</ul>");
+    } else if (!l.trim()) { i++;
+    } else {                                                      // paragrafo
+      const p = [];
+      while (i < L.length && L[i].trim() && !/^(#|\||```|\s*[-*] )/.test(L[i])) p.push(L[i++]);
+      por("<p>" + linha(p.join(" ")) + "</p>");
+    }
+  }
+  return secoes;
+}
+
+// ---- a pagina ----
+const texto = document.getElementById("texto"), indice = document.getElementById("indice");
+const busca = document.getElementById("busca"), nada = document.getElementById("nada");
+
+function montar(md) {
+  const secoes = desenhar(md).filter((s, k) => k > 0 || s.titulo);   // o texto antes do 1o "##" ja esta na capa
+  let html = "", ind = "", grupo = "";
+  secoes.forEach((s, k) => {
+    if (/^(Índice|Index)$/i.test(s.titulo)) return;
+    const id = "s" + k;
+    const mod = /^`([a-z]+)`\s*(\([^)]*\))?\s*(?:[-–—]\s*(.*))?/.exec(s.titulo);   // "`tela` (screen) - drawing"
+    if (mod) mod[2] = [mod[2], mod[3]].filter(Boolean).join(" ");
+    const g = mod ? T.modulos : (grupo === T.modulos ? T.mais : (grupo || T.aprender));
+    if (g !== grupo) { ind += '<div class="grupo">' + g + "</div>"; grupo = g; }
+    const tit = mod ? "<code>" + mod[1] + "</code>" + (mod[2] ? '<span class="sub">' + linha(mod[2]) + "</span>" : "") : linha(s.titulo);
+    html += '<section id="' + id + '"><h2>' + tit + "</h2>" + s.html + "</section>";
+    ind += '<a href="#' + id + '">' + (mod ? "<code>" + mod[1] + "</code> " + esc(mod[2] || "") : esc(s.titulo.replace(/`/g, ""))) + "</a>";
+  });
+  texto.innerHTML = html;
+  indice.innerHTML = ind;
+  // o item do indice da secao que esta na tela
+  const links = [...indice.querySelectorAll("a")];
+  const ver = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    links.forEach((a) => a.classList.toggle("atual", a.getAttribute("href") === "#" + e.target.id));
+  }), { rootMargin: "-50px 0px -70% 0px" });
+  texto.querySelectorAll("section").forEach((s) => ver.observe(s));
+}
+
+// Copiar um exemplo
+texto.addEventListener("click", (e) => {
+  const b = e.target.closest(".copiar"); if (!b) return;
+  navigator.clipboard.writeText(b.nextElementSibling.textContent).then(() => {
+    b.textContent = T.copiado; setTimeout(() => { b.textContent = T.copiar; }, 1500);
+  });
+});
+
+// Busca: mostra so as linhas de tabela e as secoes que tem a palavra
+busca.addEventListener("input", () => {
+  const q = busca.value.trim().toLowerCase();
+  let alguma = false;
+  texto.querySelectorAll("section").forEach((s) => {
+    let tem = !q || s.querySelector("h2").textContent.toLowerCase().includes(q);
+    s.querySelectorAll("tbody tr").forEach((tr) => {
+      const ok = !q || tem || tr.textContent.toLowerCase().includes(q);
+      tr.classList.toggle("escondido", !ok);
+      if (q && tr.textContent.toLowerCase().includes(q)) tem = true;
+    });
+    if (!tem && q) tem = s.textContent.toLowerCase().includes(q);
+    s.classList.toggle("escondido", !tem);
+    // tabela sem nenhuma linha que sobrou some inteira (nao fica so o cabecalho)
+    s.querySelectorAll(".tabela").forEach((t) => t.classList.toggle("escondido", !!q && !t.querySelector("tbody tr:not(.escondido)")));
+    indice.querySelector('a[href="#' + s.id + '"]')?.classList.toggle("escondido", !tem);
+    alguma = alguma || tem;
+  });
+  document.getElementById("capa").classList.toggle("escondido", !!q);
+  nada.style.display = alguma ? "none" : "block";
+});
+
+fetch("ajuda.md", { cache: "no-store" })
+  .then((r) => { if (!r.ok) throw 0; return r.text(); })
+  .then((md) => { montar(md); if (location.hash) document.querySelector(location.hash)?.scrollIntoView(); })
+  .catch(() => { texto.innerHTML = '<p class="vazio">' + T.erro + "</p>"; });
+</script>
+</body>
+</html>

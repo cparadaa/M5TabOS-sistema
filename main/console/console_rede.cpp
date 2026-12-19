@@ -588,6 +588,13 @@ void c_c6(int argc, char** argv)
     printf(tr("laco: %d ok, %d recusado(s), %d falha(s)\n"), ok, recusou, falhou);
     return;
   }
+  if (argc >= 2 && eh(argv[1], "rastreio")) {
+    // Onde o bring-up do C6 parou da ultima vez (registradores W8-W9 do SDIO, mudanca 10).
+    char t[192];
+    if (tab5_c6_enlace_rastreio(t, sizeof(t))) { printf("%s\n", t); }
+    else { printf("%s", tr("enlace nao esta de pe: 'c6 acordar' antes\n")); }
+    return;
+  }
   if (argc >= 2 && eh(argv[1], "travas")) {
     // Quem impede o light sleep do C6 (a tabela do PM dele, pelo enlace).
     const char* t = tab5_radio_c6_travas(1500);
@@ -1202,7 +1209,7 @@ void c_ssh(int argc, char** argv)
     // a sessao interativa compartilhada. A tela troca sozinha para ela e volta
     // aqui quando ela terminar; o tamanho e o de quem digitar primeiro.
     tab5_ssh_sessao_esquecer_fim();
-    if (!tab5_ssh_sessao_abrir(quem, host, porta, 80, 24)) {
+    if (!tab5_ssh_sessao_abrir(quem, host, porta, 80, 24, sessao()->numero - 1)) {
       printf("%s", tr("ssh: ja ha uma sessao aberta ('ssh fechar' encerra)\n"));
       return;
     }

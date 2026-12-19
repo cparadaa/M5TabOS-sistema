@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "app.h"
 #include "tab5_web.hpp"
+#include "idioma.h"
 #include "berry_vm.hpp"
 #include "berry_apps.hpp"
 #include "berry_scripts.hpp"
@@ -25,6 +26,40 @@ static esp_err_t pagina(httpd_req_t* req)
   return tab5_web_pagina(req, PAGINA_INICIO, PAGINA_FIM, "text/html");
 }
 
+// A AJUDA: a referencia das funcoes, embutida (main/CMakeLists.txt).
+extern const char AJUDA_PT_INICIO[] asm("_binary_BERRY_API_md_start");
+extern const char AJUDA_PT_FIM[]    asm("_binary_BERRY_API_md_end");
+extern const char AJUDA_EN_INICIO[] asm("_binary_BERRY_API_en_md_start");
+extern const char AJUDA_EN_FIM[]    asm("_binary_BERRY_API_en_md_end");
+
+void berry_ajuda(const char** ini, const char** fim)
+{
+  const bool pt = !strcmp(idioma_codigo(idioma_atual()), "pt");
+  *ini = pt ? AJUDA_PT_INICIO : AJUDA_EN_INICIO;
+  *fim = pt ? AJUDA_PT_FIM : AJUDA_EN_FIM;
+}
+
+// A PAGINA da Ajuda no navegador (indice, busca, exemplos com cor); ela busca
+// o texto em "ajuda.md" e o desenha.
+extern const char AJUDA_PAG_INICIO[] asm("_binary_berry_ajuda_html_start");
+extern const char AJUDA_PAG_FIM[]    asm("_binary_berry_ajuda_html_end");
+
+static esp_err_t ajuda(httpd_req_t* req)
+{
+  return tab5_web_pagina(req, AJUDA_PAG_INICIO, AJUDA_PAG_FIM, "text/html");
+}
+
+// O texto da Ajuda. Sem o ETag do tab5_web_pagina: ele e do build, e o texto
+// muda com o idioma (o navegador ficaria com o do idioma de antes).
+static esp_err_t ajuda_md(httpd_req_t* req)
+{
+  const char *ini, *fim;
+  berry_ajuda(&ini, &fim);
+  httpd_resp_set_type(req, "text/plain; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, ini, fim - ini - 1);   // TEXT poe um '\0' no fim
+}
+
 static esp_err_t sem_memoria(httpd_req_t* req)
 {
   return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "sem memoria");
@@ -41,7 +76,10 @@ static esp_err_t lista(httpd_req_t* req)
     r = httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "sem cartao");
   } else {
     size_t k = snprintf(js, 16, "[");
-    for (int i = 0; i < n; ++i) {
+    // Cada item cabe em ITEM_MAX (nome em JSON <= TAB5_ARQ_NOME_MAX + 8, mais os campos);
+    // parar antes de faltar espaco: o 'tam - k' nunca passa do fim.
+    const size_t ITEM_MAX = TAB5_ARQ_NOME_MAX + 8 + 48;
+    for (int i = 0; i < n && k + ITEM_MAX + 2 < (size_t)(LISTA_MAX * 128 + 16); ++i) {
       char nome[TAB5_ARQ_NOME_MAX + 8];
       tab5_web_json_texto(nome, sizeof(nome), it[i].nome);
       k += snprintf(js + k, LISTA_MAX * 128 + 16 - k, "%s{\"nome\":%s,\"bytes\":%lu}",
@@ -184,6 +222,8 @@ static const tab5_web_rota_t ROTAS[] = {
   { "/api/rodar",     HTTP_POST, rodar },
   { "/api/parar_navegador", HTTP_POST, parar_navegador },
   { "/api/navegador", HTTP_GET,  estado_navegador },
+  { "/ajuda",         HTTP_GET,  ajuda },
+  { "/ajuda.md",      HTTP_GET,  ajuda_md },
   // BERRY AO VIVO: os desenhos do app, como comandos, para o painel "Tela ao vivo"
   { "/ws/tela",       HTTP_GET,  berry_espelho_ws, true, berry_espelho_fechou },
 };

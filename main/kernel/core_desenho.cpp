@@ -32,7 +32,24 @@ area_t area_util(void)
 // para kernel/shell.cpp, que a usa pela mesma porta publica em vez da
 // area_util() privada - ver o aviso em kernel/internal.hpp). Antes os apps
 // copiavam as alturas daqui, e a copia envelhecia sozinha.
-area_t sistema_area(void) { return area_util(); }
+// O que o APP aberto reservou no topo da area (app_t.reserva_topo); 0 sem app.
+int reserva_topo_app(void)
+{
+  if (!s_app || !s_app->reserva_topo) { return 0; }
+  const int r = s_app->reserva_topo();
+  return r > 0 ? r : 0;
+}
+
+// Para os apps (desenho e toque): a area util SEM a faixa que o app reservou.
+// area_util() continua inteira, para o motor (limpeza, rolagem, paineis).
+area_t sistema_area(void)
+{
+  area_t a = area_util();
+  const int r = reserva_topo_app();
+  a.y += r;
+  a.altura -= r;
+  return a;
+}
 // limpar_area = true SO quando a tela mudou de conteudo (abriu/fechou app).
 // Nos redesenhos de dado, o conteudo e pintado por cima do anterior.
 // O app precisa saber quando o sistema limpou a area embaixo dele. Sem isso,
@@ -162,9 +179,10 @@ void desenhar_conteudo(bool limpar_area, bool completo_para_apps,
   // TODO quadro passa pelo ritmo (kernel/ritmo): agenda o proximo periodico e
   // da o dt de quem anima. O dono e quem esta desenhando AGORA - trocou, o
   // relogio recomeca.
-  static char DONO_BLOQUEIO, DONO_AVISOS, DONO_HOME;   // so os enderecos importam
+  static char DONO_BLOQUEIO, DONO_AVISOS, DONO_APPS, DONO_HOME;   // so os enderecos importam
   const void* dono = s_bloqueado ? (const void*)&DONO_BLOQUEIO
                    : s_painel_avisos ? (const void*)&DONO_AVISOS
+                   : s_painel_apps ? (const void*)&DONO_APPS
                    : s_app ? (const void*)s_app : (const void*)&DONO_HOME;
   ritmo_quadro(dono, periodo_do_app());
 
@@ -213,6 +231,8 @@ void desenhar_conteudo(bool limpar_area, bool completo_para_apps,
     desenhar_bloqueio(d, bq, limpar_area);
   } else if (s_painel_avisos) {
     desenhar_painel_avisos(d, a, limpar_area);
+  } else if (s_painel_apps) {
+    desenhar_painel_apps(d, a, limpar_area);
   } else if (s_app && s_app == s_app_recusado) {
     desenhar_recusa(d, a);
   } else if (s_app && s_app == s_app_carregando) {
@@ -241,8 +261,9 @@ void desenhar_conteudo(bool limpar_area, bool completo_para_apps,
       const area_t& clip = recorte_app ? *recorte_app : a;
       d.setClipRect(clip.x, clip.y, clip.largura, clip.altura);
       area_t rolada = a;
-      rolada.y     -= s_rol.atual;
-      rolada.altura = altura_do_app(a);
+      const int r = reserva_topo_app();   // a faixa do app fica acima da area que ele recebe
+      rolada.y     += r - s_rol.atual;
+      rolada.altura = altura_do_app(a) - r;
       s_app->desenhar(d, rolada);
       d.clearClipRect();
     } else if (s_app->desenhar) {
@@ -252,7 +273,11 @@ void desenhar_conteudo(bool limpar_area, bool completo_para_apps,
       // (visto no Estresse.be, 14/11/2026). Cortado aqui, para todo app, sem
       // que nenhum precise conferir as proprias coordenadas.
       d.setClipRect(a.x, a.y, a.largura, a.altura);
-      s_app->desenhar(d, a);
+      area_t ap = a;
+      const int r = reserva_topo_app();
+      ap.y += r;
+      ap.altura -= r;
+      s_app->desenhar(d, ap);
       d.clearClipRect();
     }
   } else if (limpar_area) {

@@ -271,10 +271,25 @@ bool berry_verificar(const char* codigo, size_t n, char* erro, size_t erro_tam, 
   return v.ok;
 }
 
+// As funcoes que o sistema chama no script, em ingles: o script pode
+// escrever 'def draw()' no lugar de 'def desenhar()'.
+static const char* evento_en(const char* nome)
+{
+  static const struct { const char* pt; const char* en; } EV[] = {
+    { "abrir", "open" }, { "fechar", "close" }, { "desenhar", "draw" }, { "tocar", "touch" },
+    { "tecla", "key" }, { "dedo", "finger" }, { "aviso", "notice" }, { "fundo", "background" },
+  };
+  for (const auto& e : EV) { if (!strcmp(e.pt, nome)) { return e.en; } }
+  return nullptr;
+}
+
 bool berry_funcao(bvm* vm, const char* nome)
 {
   if (be_getglobal(vm, nome) && be_isfunction(vm, -1)) { return true; }
   be_pop(vm, 1);
+  const char* en = evento_en(nome);
+  if (en && be_getglobal(vm, en) && be_isfunction(vm, -1)) { return true; }
+  if (en) { be_pop(vm, 1); }
   return false;
 }
 

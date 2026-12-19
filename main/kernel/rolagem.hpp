@@ -21,11 +21,13 @@
 // -------------------------------------------------------------------------
 // QUEM USA
 // -------------------------------------------------------------------------
-// Este e o MOTOR. Tem dois consumidores, e so dois:
+// Este e o MOTOR. Tem tres consumidores, todos do kernel:
 //   - kernel/lista  - TODA lista rolavel de app (Mesh, Arquivos, Tarefas).
 //                     O app nunca chama rolagem_* direto: usa lista_*.
 //   - kernel/core   - a rolagem da area inteira (app com altura_conteudo,
 //                     o app Ajustes).
+//   - kernel/editor - o texto do editor (Notas, Editor de Berry): so o
+//                     rolagem_arrastar (o filtro do tremor); mostra linhas inteiras.
 // Um app que precise rolar algo que nao e lista (um mapa, uma pagina
 // horizontal) e sinal de que falta um COMPONENTE no kernel, nao de que o app
 // deva montar a propria rolagem com estas funcoes.

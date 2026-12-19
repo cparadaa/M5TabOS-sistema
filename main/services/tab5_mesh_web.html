@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,7 +37,7 @@ body { display:flex; flex-direction:column; }
 #cab .l1 b { font-size:16px; font-weight:500; }
 #cab .l2 { font-size:13px; color:var(--texto-2); margin-top:2px; }
 #voltar { display:none; }
-#msgs { flex:1; overflow:auto; padding:var(--esp-4); display:flex; flex-direction:column; gap:var(--esp-2); }
+#msgs { flex:1; min-height:0; overflow:auto; padding:var(--esp-4); display:flex; flex-direction:column; gap:var(--esp-2); }
 /* balao: o meu a direita em destaque suave, o dos outros a esquerda */
 .m { max-width:70%; background:var(--superficie-alta); padding:var(--esp-2) var(--esp-3); border-radius:var(--raio-m); border-bottom-left-radius:var(--raio-p);
      align-self:flex-start; white-space:pre-wrap; word-wrap:break-word; }
@@ -47,27 +47,122 @@ body { display:flex; flex-direction:column; }
 .m .falhou { color:var(--perigo); }
 .m .semeco { color:var(--texto-3); }
 .dia { align-self:center; font-size:13px; color:var(--texto-3); margin:var(--esp-2) 0; }
+/* reacoes, citacao e menu (animacoes leves: o peso e do navegador) */
+.m { position:relative; }
+.m.pisca { animation:pisca 1.2s ease; }
+@keyframes pisca { 0%,60% { box-shadow:0 0 0 2px var(--destaque); } 100% { box-shadow:0 0 0 2px transparent; } }
+.cit { border-left:3px solid var(--destaque); background:rgba(0,0,0,.18); border-radius:var(--raio-p); padding:2px var(--esp-2); margin-bottom:var(--esp-1);
+       font-size:13px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cit b { color:var(--destaque); font-weight:500; margin-right:var(--esp-1); }
+.reacoes { display:flex; flex-wrap:wrap; gap:var(--esp-1); margin-top:var(--esp-1); }
+.pil { font-size:13px; background:var(--superficie); border:1px solid var(--linha); border-radius:999px; padding:0 var(--esp-2); cursor:default; }
+.pil.novo { animation:pop .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform:scale(0); } to { transform:scale(1); } }
+.solta { align-self:center; font-size:12px; color:var(--texto-3); }
+.mais { position:absolute; top:2px; right:4px; border:0; background:var(--superficie); color:var(--texto-2); border-radius:50%; width:22px; height:22px;
+        line-height:22px; padding:0; cursor:pointer; opacity:0; transition:opacity .15s; font-size:13px; }
+.m:hover .mais, .mais:focus { opacity:1; }
+@media (hover:none) { .mais { opacity:.7; } }
+#menu { position:fixed; display:none; background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); padding:var(--esp-1); z-index:5; }
+#menu.aberto { display:block; animation:surge .15s ease-out; }
+@keyframes surge { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:scale(1); } }
+#menu .emo { display:flex; gap:2px; }
+#menu .emo button { border:0; background:transparent; font-size:22px; cursor:pointer; border-radius:var(--raio-p); padding:2px 5px; transition:transform .1s; }
+#menu .emo button:hover { transform:scale(1.25); background:var(--superficie-alta); }
+#menu .resp { display:block; width:100%; margin-top:var(--esp-1); border:0; background:transparent; color:var(--texto); font:inherit; text-align:left; padding:var(--esp-1) var(--esp-2); cursor:pointer; border-radius:var(--raio-p); }
+#menu .resp:hover { background:var(--superficie-alta); }
+#respFaixa { display:none; align-items:center; gap:var(--esp-2); padding:var(--esp-2) var(--esp-4); border-top:1px solid var(--linha);
+             border-left:3px solid var(--destaque); font-size:13px; color:var(--texto-2); }
+#respFaixa.aberto { display:flex; animation:desliza .2s ease-out; }
+@keyframes desliza { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+#respFaixa span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #msgs .vazio, #nosTab .vazio { margin:auto; }
 #escrever { display:flex; gap:var(--esp-2); padding:var(--esp-3); border-top:1px solid var(--linha); align-items:flex-end; }
 #texto { flex:1; resize:none; min-height:42px; max-height:140px; }
 #conta { font-size:13px; color:var(--texto-3); width:54px; text-align:right; padding-bottom:var(--esp-3); }
 #conta.muito { color:var(--perigo); }
 #msg { padding:0 var(--esp-4); color:var(--alerta); font-size:13px; }
-/* aba Nos */
+/* aba Radio: cartoes por secao, linhas com chave ou lista, barra de gravar fixa embaixo */
+#radioVista { flex:1; display:none; flex-direction:column; min-height:0; }
+#radioCorpo { flex:1; overflow:auto; padding:var(--esp-4); display:flex; flex-direction:column; gap:var(--esp-4); }
+#radioTopo { display:flex; gap:var(--esp-2) var(--esp-5); flex-wrap:wrap; align-items:center; color:var(--texto-2); font-size:13px; }
+#radioTopo b { color:var(--texto); font-weight:500; }
+.rcartao { background:var(--superficie); border:1px solid var(--linha); border-radius:var(--raio-m); padding:var(--esp-2) var(--esp-4); animation:desliza .3s ease-out backwards; flex:none; }
+.rcartao h3 { font-size:14px; font-weight:500; color:var(--texto-2); margin:var(--esp-2) 0; }
+.rlin { display:flex; align-items:center; justify-content:space-between; gap:var(--esp-3); min-height:48px; border-top:1px solid var(--linha); transition:opacity .2s; }
+.rlin .rrot { flex:1; min-width:0; }
+.rlin small { display:block; color:var(--texto-3); font-size:12px; }
+.rlin.mudou .rrot b::after { content:" •"; color:var(--alerta); }
+.rlin.apagada { opacity:.4; pointer-events:none; }
+.rlin .campo { width:auto; max-width:55%; min-height:36px; flex:none; }
+.rlin input.campo { width:220px; }
+.chave { position:relative; width:44px; height:24px; flex:none; }
+.chave input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; z-index:1; }
+.chave span { position:absolute; inset:0; border-radius:12px; background:var(--superficie-alta); border:1px solid var(--linha); transition:background .2s; }
+.chave span::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:var(--texto-2); transition:transform .2s, background .2s; }
+.chave input:checked + span { background:var(--destaque-suave); border-color:var(--destaque); }
+.chave input:checked + span::after { transform:translateX(20px); background:var(--destaque); }
+.chave input:disabled { cursor:default; }
+#radioBarra { display:flex; gap:var(--esp-2); align-items:center; flex-wrap:wrap; padding:var(--esp-3) var(--esp-4); border-top:1px solid var(--linha); background:var(--superficie); }
+#radioMsg { flex:1; min-width:160px; font-size:13px; color:var(--alerta); }
+#radioVoltar { display:none; }
+/* aba Nos: cada no e uma linha de ~56 px (avatar "squircle" + nomes + chips), no estilo do cliente oficial */
 #nosVista { flex:1; display:none; flex-direction:column; min-height:0; }
 #nosBarra { display:flex; gap:var(--esp-2); padding:var(--esp-3) var(--esp-4); border-bottom:1px solid var(--linha); align-items:center; flex-wrap:wrap; }
 #nosBarra .campo { width:auto; flex:1; min-width:200px; }
-#nosConta { color:var(--texto-2); font-size:13px; }
-#nosTab { flex:1; overflow:auto; display:flex; flex-direction:column; }
-table { width:100%; border-collapse:collapse; font-size:14px; }
-th { position:sticky; top:0; background:var(--fundo); text-align:left; font-weight:500; color:var(--texto-2); padding:var(--esp-2) var(--esp-3);
-     border-bottom:1px solid var(--linha); cursor:pointer; white-space:nowrap; user-select:none; }
-th.ord::after { content:" ▾"; } th.ord.sobe::after { content:" ▴"; }
-td { padding:var(--esp-2) var(--esp-3); border-bottom:1px solid var(--superficie-alta); white-space:nowrap; }
-tr.no { cursor:pointer; } tr.no:hover td { background:var(--superficie); }
-td.fav { color:var(--alerta); width:20px; }
+#nosBarra select.campo { flex:none; min-width:0; }
+#nosConta { color:var(--texto-2); font-size:13px; flex-basis:100%; }
+#nosChips { display:flex; gap:var(--esp-2); flex-wrap:wrap; flex-basis:100%; }
+.fil { font:inherit; font-size:13px; border:1px solid var(--linha); background:var(--superficie); color:var(--texto-2); border-radius:999px;
+       padding:2px var(--esp-3); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
+.fil:hover { color:var(--texto); border-color:var(--texto-3); }
+.fil.atual { background:var(--destaque-suave); color:var(--texto); border-color:var(--destaque); }
+.fil b { font-weight:500; margin-left:var(--esp-1); color:var(--texto-3); }
+#nosTab { flex:1; overflow:auto; display:flex; flex-direction:column; padding:var(--esp-2); gap:2px; }
+.no { display:flex; align-items:center; gap:var(--esp-3); min-height:56px; padding:var(--esp-2) var(--esp-3); border-radius:var(--raio-m); cursor:pointer;
+      transition:background .15s, opacity .2s; flex:none; }
+.no:hover { background:var(--superficie-alta); }
+.no.sel { background:var(--destaque-suave); }
+.no.off { opacity:.7; }
+.no.cascata { animation:desliza .3s ease-out backwards; }
+.av { position:relative; width:56px; height:36px; flex:none; border-radius:11px; display:flex; align-items:center; justify-content:center;
+      font-weight:600; font-size:14px; letter-spacing:.3px; }
+.av .est { position:absolute; top:-6px; right:-6px; width:16px; height:16px; border-radius:50%; background:var(--superficie); display:flex; align-items:center; justify-content:center; }
+.av .est svg { width:11px; height:11px; fill:#f5c542; }
+.no .nm { flex:1; min-width:0; }
+.no .nm b, .no .nm small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.no .nm b { font-weight:600; }
+.cad svg { width:13px; height:13px; fill:var(--texto-2); vertical-align:-1px; }
+.mono { font-family:ui-monospace, Menlo, Consolas, monospace; }
+.chips { display:flex; flex-wrap:wrap; gap:var(--esp-1) var(--esp-2); justify-content:flex-end; align-items:center; font-size:13px; }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:1px var(--esp-2); border-radius:999px; background:var(--superficie-alta); color:var(--texto-2); white-space:nowrap; }
+.chip svg { width:14px; height:14px; fill:currentColor; }
+.chip.bom { color:#3fb86d; } .chip.medio { color:#e8a33e; } .chip.ruim { color:#e07000; } .chip.nada { color:#e05252; }
+.chip.muda { animation:muda 1s ease; }
+@keyframes muda { 0%,50% { background:var(--destaque-suave); box-shadow:0 0 0 2px var(--destaque); } 100% { box-shadow:0 0 0 2px transparent; } }
+.dot { width:8px; height:8px; border-radius:50%; background:#64748b; flex:none; }
+.dot.on { background:#67ea94; }
+.no .botao { min-height:32px; font-size:13px; padding:0 var(--esp-3); flex:none; }
 .fraco { color:var(--texto-2); }
 .bom { color:var(--sucesso); } .medio { color:var(--alerta); } .ruim { color:var(--perigo); }
+/* esqueleto (shimmer) enquanto carrega */
+.esq { height:56px; margin:2px 0; border-radius:var(--raio-m); flex:none; list-style:none;
+       background:linear-gradient(90deg, var(--superficie) 25%, var(--superficie-alta) 50%, var(--superficie) 75%); background-size:200% 100%; animation:brilho 1.2s linear infinite; }
+@keyframes brilho { from { background-position:200% 0; } to { background-position:-200% 0; } }
+/* mensagens novas: entrada, divisor, botao "descer" */
+.m.entra { animation:desliza .3s ease-out; }
+.novas { align-self:stretch; display:flex; align-items:center; gap:var(--esp-3); color:var(--destaque); font-size:13px; margin:var(--esp-2) 0; flex:none; }
+.novas::before, .novas::after { content:""; flex:1; height:1px; background:var(--destaque); opacity:.5; }
+.novas.entra { animation:fade .4s ease-out; }
+@keyframes fade { from { opacity:0; } to { opacity:1; } }
+#descer { position:absolute; right:var(--esp-4); bottom:var(--esp-4); width:44px; height:44px; border-radius:50%; border:1px solid var(--linha); background:var(--superficie-alta);
+          color:var(--texto); font-size:20px; cursor:pointer; display:none; align-items:center; justify-content:center; z-index:2; }
+#descer.aberto { display:flex; animation:fade .25s ease-out; }
+#descer i { position:absolute; top:-6px; right:-6px; min-width:20px; height:20px; border-radius:10px; background:var(--destaque); color:var(--sobre-destaque);
+            font:normal 12px/20px inherit; text-align:center; padding:0 5px; }
+#msgsCaixa { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
+.etiqueta.pop { animation:pop .35s cubic-bezier(.3,1.6,.5,1); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 /* ficha do no e nova conversa */
 #ficha, #nova { position:fixed; inset:0; background:rgba(8,12,24,.7); display:none; align-items:center; justify-content:center; }
 #ficha.aberto, #nova.aberto { display:flex; }
@@ -85,17 +180,19 @@ td.fav { color:var(--alerta); width:20px; }
 @media (max-width:760px) {
   #lado { width:100%; } #principal { display:none; }
   body.conversando #lado { display:none; } body.conversando #principal { display:flex; }
-  #voltar { display:inline-flex; }
+  #voltar, #radioVoltar { display:inline-flex; }
   .m { max-width:88%; }
-  .opc { display:none; }
+  .no { flex-wrap:wrap; }
+  .no .nm { flex-basis:0; }
+  .no .chips { order:3; flex-basis:100%; justify-content:flex-start; }
 }
 </style>
 </head>
 <body>
 <div class="barra">
   <span class="titulo"><span class="marca"></span>Mesh</span>
-  <span id="estado" class="etiqueta">conectando...</span>
-  <div class="acoes"><button id="novaBt" class="botao primario">+ Nova conversa</button></div>
+  <span id="estado" class="etiqueta">{{conectando...}}</span>
+  <div class="acoes"><button id="novaBt" class="botao primario">+ {{Nova conversa}}</button></div>
 </div>
 <div id="tudo">
   <aside id="lado">
@@ -103,54 +200,85 @@ td.fav { color:var(--alerta); width:20px; }
       <b id="eu">Mesh</b>
       <div id="malha"></div>
     </div>
-    <div id="abas"><button id="abaConv" class="atual">Conversas</button><button id="abaNos">Nós</button></div>
-    <ul id="convs" class="lista"></ul>
+    <div id="abas"><button id="abaConv" class="atual">{{Conversas}}</button><button id="abaNos">{{Nós}}</button><button id="abaRadio">{{Rádio}}</button></div>
+    <ul id="convs" class="lista"><li class="esq"></li><li class="esq"></li><li class="esq"></li><li class="esq"></li></ul>
   </aside>
   <main id="principal">
     <div id="convVista" style="display:flex;flex-direction:column;flex:1;min-height:0">
       <div id="cab">
-        <div class="l1"><button id="voltar" class="botao" title="Voltar às conversas">&lt;</button><b id="titulo">Escolha uma conversa</b><small id="sub"></small></div>
+        <div class="l1"><button id="voltar" class="botao" title="{{Voltar às conversas}}">&lt;</button><b id="titulo">{{Escolha uma conversa}}</b><small id="sub"></small></div>
         <div class="l2" id="cabInfo"></div>
       </div>
-      <div id="msgs"><div class="vazio">Escolha uma conversa à esquerda ou toque em Nova conversa.</div></div>
+      <div id="msgsCaixa">
+        <div id="msgs"><div class="vazio">{{Escolha uma conversa à esquerda ou toque em Nova conversa.}}</div></div>
+        <button id="descer" title="{{Ir para o fim da conversa}}">&darr;<i id="descerN"></i></button>
+      </div>
       <div id="msg"></div>
+      <div id="respFaixa"><span id="respTxt"></span><button id="respX" class="botao" title="{{Cancelar}}">&times;</button></div>
       <div id="escrever">
-        <textarea id="texto" class="campo" rows="1" placeholder="Mensagem (Enter envia, Shift+Enter quebra a linha)" disabled></textarea>
+        <textarea id="texto" class="campo" rows="1" placeholder="{{Mensagem (Enter envia, Shift+Enter quebra a linha)}}" disabled></textarea>
         <span id="conta">0/200</span>
-        <button id="enviar" class="botao primario" disabled>Enviar</button>
+        <button id="enviar" class="botao primario" disabled>{{Enviar}}</button>
       </div>
     </div>
     <div id="nosVista">
       <div id="nosBarra">
-        <input id="nosBusca" class="campo" placeholder="Procurar por nome, id ou placa">
-        <label class="fraco"><input type="checkbox" id="soRadio"> só pelo rádio</label>
-        <label class="fraco"><input type="checkbox" id="soFav"> só favoritos</label>
         <span id="nosConta"></span>
+        <input id="nosBusca" class="campo" placeholder="{{Procurar por nome, id ou placa}}">
+        <select id="nosOrdem" class="campo" title="{{Ordenar por}}">
+          <option value="visto">{{Recentes}}</option><option value="nome">{{Nome}}</option>
+          <option value="snr">{{Sinal}}</option><option value="saltos">{{Saltos}}</option><option value="dist">{{Distância}}</option>
+        </select>
+        <div id="nosChips"></div>
       </div>
       <div id="nosTab"></div>
     </div>
+    <div id="radioVista">
+      <div id="radioCorpo">
+        <div id="radioTopo"></div>
+        <div id="radioForm"></div>
+      </div>
+      <div id="radioBarra">
+        <button id="radioVoltar" class="botao">&lt;</button>
+        <span id="radioMsg"></span>
+        <button id="radioHora" class="botao">{{Acertar hora do nó}}</button>
+        <button id="radioReiniciar" class="botao perigo">{{Reiniciar nó}}</button>
+        <button id="radioGravar" class="botao primario" disabled>{{Gravar}}</button>
+      </div>
+    </div>
   </main>
 </div>
+<div id="menu"><div class="emo"></div><button class="resp">{{Responder}}</button></div>
 <div id="ficha"><div class="caixa" id="fichaCaixa"></div></div>
 <div id="nova"><div class="caixa">
-  <h2>Nova conversa</h2>
-  <input id="busca" class="campo" placeholder="Procurar nó pelo nome">
+  <h2>{{Nova conversa}}</h2>
+  <input id="busca" class="campo" placeholder="{{Procurar nó pelo nome}}">
   <ul id="opcoes" class="lista"></ul>
-  <div style="padding:var(--esp-3) var(--esp-4);text-align:right"><button id="fecharNova" class="botao">Fechar</button></div>
+  <div style="padding:var(--esp-3) var(--esp-4);text-align:right"><button id="fecharNova" class="botao">{{Fechar}}</button></div>
 </div></div>
 <script>
 "use strict";
 const LIMITE = 200;   // MESH_PAYLOAD_MAX: o teto do protocolo, em bytes
 const $ = (id) => document.getElementById(id);
 const bytes = (s) => new TextEncoder().encode(s).length;
-let atual = null, ultimo = {}, nos = [], porNum = new Map(), aba = "conv", ordem = { col: "visto", sobe: false };
+let atual = null, ultimo = {}, nos = [], porNum = new Map(), aba = "conv", filtro = "todos", selNo = 0;
 let nConvMsgs = 0;
+let naoLidasVistas = new Map();   // conversa -> contador ja desenhado (para o "pop")
+let respondendo = null;       // {id, nome, texto} da mensagem a que o proximo envio responde
+let msgsAtuais = new Map();   // id -> mensagem da conversa carregada
+const pilulasVistas = new Set();   // reacoes ja desenhadas: so as novas fazem o "pop"
+const EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const TITULO = document.title;
+const suave = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+// Pagina ATIVA = a pessoa esta olhando (aba visivel, janela com foco, app visivel no portal).
+const ativa = () => document.visibilityState === "visible" && document.hasFocus() && visivelNoPortal;
+const trecho = (t) => (t || "").split("\n")[0].slice(0, 60);
 
 async function pedir(metodo, url, corpo) {
   const r = await fetch(url, { method: metodo, body: corpo, cache: "no-store",
                                headers: metodo === "GET" ? {} : { "X-Tab5": "1", "Content-Type": "text/plain; charset=utf-8" } });
   if (r.status === 503 || r.status === 403) throw new Error("o servidor do Tab5 foi desligado - ligue de novo no app Mesh");
-  if (!r.ok) throw new Error(await r.text() || ("erro " + r.status));
+  if (!r.ok) throw new Error(await r.text() || "{{erro %s}}".replace("%s", r.status));
   return r;
 }
 const chave = (c) => c.canal ? "c=1&idx=" + c.idx : "no=" + c.no;
@@ -167,26 +295,26 @@ function hora(t) {
 // "ha 5 min" - pela idade que o Tab5 calculou (nao depende do relogio do PC).
 function ha(s) {
   if (s == null || s < 0) return "";
-  if (s < 60) return "agora";
-  if (s < 3600) return "há " + Math.round(s / 60) + " min";
-  if (s < 86400) return "há " + Math.round(s / 3600) + " h";
-  return "há " + Math.round(s / 86400) + " d";
+  if (s < 60) return "{{agora}}";
+  if (s < 3600) return "{{há %s min}}".replace("%s", Math.round(s / 60));
+  if (s < 86400) return "{{há %s h}}".replace("%s", Math.round(s / 3600));
+  return "{{há %s d}}".replace("%s", Math.round(s / 86400));
 }
 function iniciais(nome) { return (nome || "?").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?"; }
 const snr = (x) => (x / 10).toFixed(1).replace(".", ",") + " dB";
 const classeSnr = (x) => x >= 0 ? "bom" : x >= -70 ? "medio" : "ruim";
-function bateria(n) { return n.bat === 101 ? "na tomada" : n.bat ? n.bat + "%" + (n.mv ? " · " + (n.mv / 1000).toFixed(2).replace(".", ",") + " V" : "") : ""; }
-function saltosTxt(n) { return n.mqtt ? "internet" : n.saltos === 255 ? "?" : n.saltos === 0 ? "direto" : n.saltos + (n.saltos === 1 ? " salto" : " saltos"); }
+function bateria(n) { return n.bat === 101 ? "{{na tomada}}" : n.bat ? n.bat + "%" + (n.mv ? " · " + (n.mv / 1000).toFixed(2).replace(".", ",") + " V" : "") : ""; }
+function saltosTxt(n) { return n.mqtt ? "{{internet}}" : n.saltos === 255 ? "?" : n.saltos === 0 ? "{{direto}}" : (n.saltos === 1 ? "{{%s salto}}" : "{{%s saltos}}").replace("%s", n.saltos); }
 
 // O estado de entrega de uma mensagem nossa (mesh_envio_t).
 function marca(m) {
   switch (m.envio) {
-    case 1: return "enviando…";
-    case 2: return "✓✓ entregue";
-    case 3: return "<span class='falhou'>✗ " + esc(m.erro || "falhou") + "</span>";
-    case 4: return "<span class='falhou'>! sem resposta</span>";
-    case 5: return "✓ na malha";
-    case 6: return "<span class='semeco'>~ sem eco ainda</span>";
+    case 1: return "{{enviando}}…";
+    case 2: return "✓✓ {{entregue}}";
+    case 3: return "<span class='falhou'>✗ " + esc(m.erro || "{{falhou}}") + "</span>";
+    case 4: return "<span class='falhou'>! {{sem resposta}}</span>";
+    case 5: return "✓ {{na malha}}";
+    case 6: return "<span class='semeco'>~ {{sem eco ainda}}</span>";
     default: return "";
   }
 }
@@ -196,6 +324,7 @@ async function conversas() {
   const l = await (await pedir("GET", "api/conversas")).json();
   const ul = $("convs");
   ul.innerHTML = "";
+  const lidasAntes = naoLidasVistas; naoLidasVistas = new Map();
   for (const c of l) {
     const li = document.createElement("li");
     li.className = "item" + (mesma(c, atual) && aba === "conv" ? " atual" : "");
@@ -205,11 +334,14 @@ async function conversas() {
     li.querySelector("small").textContent = (c.sub || "") + (c.ultima ? " · " + hora(c.ultima) : "");
     if (c.nao_lidas && !mesma(c, atual)) {
       const b = document.createElement("span"); b.className = "etiqueta alerta"; b.textContent = c.nao_lidas; li.appendChild(b);
+      // "pop" so quando o contador cresceu desde a ultima desenhada
+      if (c.nao_lidas > (lidasAntes.get(chave(c)) || 0)) b.classList.add("pop");
+      naoLidasVistas.set(chave(c), c.nao_lidas);
     }
     li.onclick = () => abrir(c);
     ul.appendChild(li);
   }
-  if (!l.length) ul.innerHTML = "<li class='vazio'>Nenhuma conversa ainda. Toque em Nova conversa para começar.</li>";
+  if (!l.length) ul.innerHTML = "<li class='vazio'>{{Nenhuma conversa ainda. Toque em Nova conversa para começar.}}</li>";
   const a = l.find((c) => mesma(c, atual));
   if (a) { atual = a; $("titulo").textContent = a.nome; $("sub").textContent = a.sub || ""; }
   // A "assinatura" da ultima mensagem da conversa aberta: so quando ela muda vale reler as mensagens.
@@ -222,26 +354,71 @@ function infoConversa() {
   const el = $("cabInfo");
   if (!atual) { el.textContent = ""; return; }
   if (atual.canal) {
-    el.textContent = "canal " + atual.idx + " · " + nConvMsgs + " mensagens aqui" +
-                     (ultimo.saude && ultimo.saude.total ? " · " + ultimo.saude.online + " de " + ultimo.saude.total + " nós online" : "");
+    el.textContent = "{{canal %1 · %2 mensagens aqui}}".replace("%1", atual.idx).replace("%2", nConvMsgs) +
+                     (ultimo.saude && ultimo.saude.total ? " · " + "{{%1 de %2 nós online}}".replace("%1", ultimo.saude.online).replace("%2", ultimo.saude.total) : "");
     return;
   }
   const n = porNum.get(atual.no);
-  if (!n) { el.textContent = "nó " + atual.no.toString(16); return; }
-  const p = [n.id, n.hw, saltosTxt(n), n.snr10 && !n.mqtt ? "SNR " + snr(n.snr10) : "", bateria(n), n.idade >= 0 ? "visto " + ha(n.idade) : ""];
-  el.innerHTML = esc(p.filter(Boolean).join(" · ")) + " · <a id='verNo' href='#'>ficha do nó</a>";
+  if (!n) { el.textContent = "{{nó %s}}".replace("%s", atual.no.toString(16)); return; }
+  const p = [n.id, n.hw, saltosTxt(n), n.snr10 && !n.mqtt ? "SNR " + snr(n.snr10) : "", bateria(n), n.idade >= 0 ? "{{visto %s}}".replace("%s", ha(n.idade)) : ""];
+  el.innerHTML = esc(p.filter(Boolean).join(" · ")) + " · <a id='verNo' href='#'>{{ficha do nó}}</a>";
   $("verNo").onclick = (ev) => { ev.preventDefault(); ficha(n); };
 }
+
+// ---- rolagem e mensagens novas ---------------------------------------------
+let vistas = new Set(), vistasConv = "";   // ids ja desenhados na conversa aberta (o resto e "novo")
+let pendentes = 0;                         // novas que chegaram com a pessoa lendo mais acima
+let divisor = null;                        // {k, n, animado}: "N mensagens novas" (pagina inativa)
+const kid = (m) => m.id || m.quando + "/" + m.de;
+const distFim = () => { const c = $("msgs"); return c.scrollHeight - c.scrollTop - c.clientHeight; };
+function atualizarBotao() {
+  $("descerN").textContent = pendentes > 99 ? "99+" : pendentes;
+  $("descerN").style.display = pendentes ? "" : "none";
+  $("descer").classList.toggle("aberto", pendentes > 0);
+}
+function atualizarTitulo() { document.title = divisor && divisor.n ? "(" + divisor.n + ") " + TITULO.replace("Tab5 · ", "") : TITULO; }
+function limparNovas() {
+  pendentes = 0; divisor = null;
+  atualizarBotao(); atualizarTitulo();
+  const d = $("msgs").querySelector(".novas"); if (d) d.remove();
+}
+function descerAoFim() { const c = $("msgs"); c.scrollTo({ top: c.scrollHeight, behavior: suave }); }
+$("msgs").addEventListener("scroll", () => { if (ativa() && distFim() < 30 && (pendentes || divisor)) limparNovas(); }, { passive: true });
+$("descer").onclick = descerAoFim;
+function aoVoltarAtencao() {
+  if (!ativa() || !divisor) return;
+  const d = $("msgs").querySelector(".novas");
+  if (d) d.scrollIntoView({ behavior: suave, block: "center" });
+  setTimeout(() => { if (ativa() && distFim() < 30) limparNovas(); }, 2500);   // tudo cabia na tela: ja viu
+}
+document.addEventListener("visibilitychange", aoVoltarAtencao);
+window.addEventListener("focus", aoVoltarAtencao);
 
 async function mensagens(rolar) {
   if (!atual) return;
   const caixa = $("msgs");
-  const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60;
+  const antes = caixa.scrollTop, perto = distFim() < 150;
   const l = await (await pedir("GET", "api/msgs?" + chave(atual))).json();
   nConvMsgs = l.length;
+  const primeira = vistasConv !== chave(atual);   // primeira leitura desta conversa: nada e "novo"
+  if (primeira) { vistas = new Set(); vistasConv = chave(atual); limparNovas(); }
+  const novas = [];   // baloes que acabaram de chegar
   caixa.innerHTML = "";
   let dia = "";
+  // Reacoes nao viram balao: agrupadas pela mensagem alvo.
+  msgsAtuais = new Map(l.filter((m) => m.id && !m.reacao).map((m) => [m.id, m]));
+  const reac = new Map(), soltas = [];
   for (const m of l) {
+    if (!m.reacao) continue;
+    if (msgsAtuais.has(m.resposta)) { if (!reac.has(m.resposta)) reac.set(m.resposta, []); reac.get(m.resposta).push(m); }
+    else soltas.push(m);
+  }
+  for (const m of l) {
+    if (m.reacao) {
+      const alvo = soltas.includes(m);
+      if (alvo) { const s = document.createElement("div"); s.className = "solta"; s.textContent = "{{%s reagiu a uma mensagem}}".replace("%s", m.texto + " " + m.nome); caixa.appendChild(s); }
+      continue;
+    }
     const d = m.quando ? new Date(m.quando * 1000).toDateString() : "";
     if (d && d !== dia) {
       dia = d;
@@ -254,32 +431,115 @@ async function mensagens(rolar) {
     if (m.quando) b.title = new Date(m.quando * 1000).toLocaleString();
     if (!m.minha && atual.canal) {
       const q = document.createElement("div"); q.className = "quem"; q.textContent = m.nome;
-      q.title = "ver a ficha do nó"; q.onclick = () => { const n = porNum.get(m.de); if (n) ficha(n); };
+      q.title = "{{ver a ficha do nó}}"; q.onclick = () => { const n = porNum.get(m.de); if (n) ficha(n); };
       b.appendChild(q);
     }
+    b.dataset.id = m.id; b.dataset.k = kid(m);
+    if (!primeira && !vistas.has(kid(m))) { b.classList.add("entra"); novas.push({ el: b, m }); }
+    if (m.resposta) {
+      const o = msgsAtuais.get(m.resposta);
+      const c = document.createElement("div"); c.className = "cit";
+      c.innerHTML = o ? "<b>" + esc(o.nome) + "</b>" + esc(trecho(o.texto)) : "{{mensagem anterior}}";
+      c.onclick = () => {
+        const el = caixa.querySelector("[data-id='" + m.resposta + "']");
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.remove("pisca"); void el.offsetWidth; el.classList.add("pisca");
+      };
+      b.appendChild(c);
+    }
     b.appendChild(document.createTextNode(m.texto));
+    const mais = document.createElement("button"); mais.className = "mais"; mais.textContent = "⋯"; mais.title = "{{Reagir ou responder}}";
+    mais.onclick = (ev) => { ev.stopPropagation(); abrirMenu(m, mais); };
+    b.appendChild(mais);
+    // Toque longo no celular abre o mesmo menu.
+    let toque = 0;
+    b.addEventListener("touchstart", () => { toque = setTimeout(() => abrirMenu(m, b), 500); }, { passive: true });
+    for (const ev of ["touchend", "touchmove", "touchcancel"]) b.addEventListener(ev, () => clearTimeout(toque), { passive: true });
     const info = document.createElement("div"); info.className = "info";
     let extra = "";
     if (m.minha) extra = marca(m);
-    else if (m.mqtt) extra = "via internet";
+    else if (m.mqtt) extra = "{{via internet}}";
     else {
       const p = [];
-      if (m.saltos < 255) p.push(m.saltos === 0 ? "direto" : m.saltos + (m.saltos === 1 ? " salto" : " saltos"));
+      if (m.saltos < 255) p.push(m.saltos === 0 ? "{{direto}}" : (m.saltos === 1 ? "{{%s salto}}" : "{{%s saltos}}").replace("%s", m.saltos));
       if (m.snr10) p.push("SNR " + snr(m.snr10));
       if (m.rssi) p.push(m.rssi + " dBm");
       extra = esc(p.join(" · "));
     }
     info.innerHTML = esc(hora(m.quando)) + (extra ? " · " + extra : "");
     b.appendChild(info);
+    const rs = reac.get(m.id);
+    if (rs) {
+      const g = document.createElement("div"); g.className = "reacoes";
+      const porEmoji = new Map();
+      for (const r of rs) { if (!porEmoji.has(r.texto)) porEmoji.set(r.texto, []); porEmoji.get(r.texto).push(r.nome); }
+      for (const [e, nomes] of porEmoji) {
+        const p = document.createElement("span"); p.className = "pil";
+        p.textContent = e + " " + nomes.length; p.title = nomes.join(", ");
+        const k = m.id + e + nomes.length;
+        if (!pilulasVistas.has(k)) { pilulasVistas.add(k); p.classList.add("novo"); }
+        g.appendChild(p);
+      }
+      b.appendChild(g);
+    }
     caixa.appendChild(b);
   }
-  if (!l.length) caixa.innerHTML = "<div class='vazio'>Nenhuma mensagem ainda. Escreva a primeira.</div>";
-  if (rolar || noFim) caixa.scrollTop = caixa.scrollHeight;
+  if (!l.length) caixa.innerHTML = "<div class='vazio'>{{Nenhuma mensagem ainda. Escreva a primeira.}}</div>";
+  for (const m of l) vistas.add(kid(m));
+  // Regra da rolagem: pagina ativa e leitor perto do fim -> rola suave; ativa e lendo acima -> botao "descer";
+  // inativa -> nao rola e marca onde comecam as novas.
+  const deOutros = novas.filter((x) => !x.m.minha && !x.m.reacao);
+  if (deOutros.length) {
+    if (ativa()) { if (!perto && !rolar) { pendentes += deOutros.length; atualizarBotao(); } }
+    else {
+      if (!divisor) divisor = { k: kid(deOutros[0].m), n: 0, animado: false };
+      divisor.n += deOutros.length; atualizarTitulo();
+    }
+  }
+  if (divisor) {
+    const alvo = caixa.querySelector("[data-k='" + divisor.k + "']");
+    if (alvo) {
+      const d = document.createElement("div"); d.className = "novas" + (divisor.animado ? "" : " entra");
+      d.textContent = divisor.n === 1 ? "{{1 mensagem nova}}" : "{{%s mensagens novas}}".replace("%s", divisor.n);
+      divisor.animado = true; caixa.insertBefore(d, alvo);
+    }
+  }
+  const seguir = primeira || rolar || (ativa() && perto);
+  if (primeira) caixa.scrollTop = caixa.scrollHeight;
+  else if (seguir) descerAoFim();
+  else caixa.scrollTop = antes;   // reconstruir a lista zera a rolagem: devolve onde a pessoa estava
   infoConversa();
 }
 
+// ---- menu do balao: reagir / responder -----------------------------------------
+function fecharMenu() { $("menu").classList.remove("aberto"); }
+function abrirMenu(m, ancora) {
+  const mn = $("menu"), emo = mn.querySelector(".emo");
+  emo.innerHTML = "";
+  for (const e of EMOJIS) {
+    const b = document.createElement("button"); b.textContent = e;
+    b.onclick = () => { fecharMenu(); enviarTexto(e, m.id, true); };
+    emo.appendChild(b);
+  }
+  mn.querySelector(".resp").onclick = () => { fecharMenu(); responderA(m); };
+  mn.classList.remove("aberto"); void mn.offsetWidth; mn.classList.add("aberto");
+  const r = ancora.getBoundingClientRect();
+  mn.style.left = Math.max(4, Math.min(r.left, innerWidth - mn.offsetWidth - 4)) + "px";
+  mn.style.top = Math.max(4, Math.min(r.bottom + 4, innerHeight - mn.offsetHeight - 4)) + "px";
+}
+function responderA(m) {
+  respondendo = { id: m.id, nome: m.nome, texto: trecho(m.texto) };
+  $("respTxt").textContent = "{{Respondendo a %1: %2}}".replace("%1", m.nome).replace("%2", respondendo.texto);
+  $("respFaixa").classList.add("aberto");
+  $("texto").focus();
+}
+function cancelarResposta() { respondendo = null; $("respFaixa").classList.remove("aberto"); }
+
 async function abrir(c) {
   atual = c;
+  cancelarResposta();
+  limparNovas(); vistasConv = "";
   trocarAba("conv");
   document.body.classList.add("conversando");
   $("titulo").textContent = c.nome; $("sub").textContent = c.sub || "";
@@ -296,74 +556,144 @@ function contar() {
   const t = $("texto"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px";
 }
 
+// Envia texto comum (resposta opcional) ou, com reacao, um emoji de reacao a 'resposta'.
+async function enviarTexto(t, resposta, reacao) {
+  if (!atual || !t) return false;
+  if (bytes(t) > LIMITE) { aviso("{{A mensagem passa de %s bytes (o limite do Meshtastic).}}".replace("%s", LIMITE)); return false; }
+  try {
+    const q = chave(atual) + (resposta ? "&resposta=" + resposta : "") + (reacao ? "&reacao=1" : "");
+    const r = await (await pedir("POST", "api/enviar?" + q, t)).json();
+    if (!r.ok) { aviso(r.erro); return false; }
+    aviso("");
+    await mensagens(!reacao);
+    return true;
+  } catch (e) { aviso(e.message); return false; }
+}
+
 async function enviar() {
   const t = $("texto").value.trim();
   if (!atual || !t) return;
-  if (bytes(t) > LIMITE) { aviso("A mensagem passa de " + LIMITE + " bytes (o limite do Meshtastic)."); return; }
   $("enviar").disabled = true;
-  try {
-    const r = await (await pedir("POST", "api/enviar?" + chave(atual), t)).json();
-    if (!r.ok) { aviso(r.erro); return; }
-    $("texto").value = ""; contar(); aviso("");
-    await mensagens(true);
-  } catch (e) { aviso(e.message); }
-  finally { contar(); }
+  if (await enviarTexto(t, respondendo && respondendo.id, false)) { $("texto").value = ""; cancelarResposta(); }
+  contar();
 }
 
 // ---- nos ----------------------------------------------------------------------
+let nosEm = 0;
 async function carregarNos() {
   nos = await (await pedir("GET", "api/nos")).json();
+  nosEm = Date.now();
   porNum = new Map(nos.map((n) => [n.num, n]));
 }
 
-const COLS = [
-  { k: "fav",    t: "★",       v: (n) => n.fav ? 1 : 0,              h: (n) => n.fav ? "★" : "", cls: "fav" },
-  { k: "nome",   t: "Nome",    v: (n) => (n.nome || "").toLowerCase(), h: (n) => esc(n.nome) },
-  { k: "longo",  t: "Nome longo", v: (n) => (n.longo || "").toLowerCase(), h: (n) => esc(n.longo), opc: 1 },
-  { k: "id",     t: "Id",      v: (n) => n.id || "",                 h: (n) => "<span class='fraco'>" + esc(n.id) + "</span>", opc: 1 },
-  { k: "hw",     t: "Placa",   v: (n) => n.hw || "",                 h: (n) => esc(n.hw), opc: 1 },
-  { k: "saltos", t: "Saltos",  v: (n) => n.mqtt ? 99 : n.saltos,    h: (n) => esc(saltosTxt(n)) },
-  { k: "snr",    t: "SNR",     v: (n) => n.mqtt ? -9999 : n.snr10,   h: (n) => n.mqtt || !n.snr10 ? "" : "<span class='" + classeSnr(n.snr10) + "'>" + snr(n.snr10) + "</span>" },
-  { k: "bat",    t: "Bateria", v: (n) => n.bat || -1,                h: (n) => esc(n.bat === 101 ? "tomada" : n.bat ? n.bat + "%" : ""), opc: 1 },
-  { k: "visto",  t: "Visto",   v: (n) => n.idade >= 0 ? -n.idade : -1e12, h: (n) => esc(ha(n.idade)) },
+// A mesma paleta e a mesma conta do app do Tab5 (cor_do_no: numero % 8), para as cores baterem.
+const PALETA = ["#4C7DFF", "#F27B3D", "#E8608F", "#F2B33D", "#22B5D6", "#9B6BF2", "#9BCB3C", "#2FBF71"];
+function corNo(num) {
+  const h = PALETA[num % PALETA.length];
+  const lum = 0.299 * parseInt(h.slice(1, 3), 16) + 0.587 * parseInt(h.slice(3, 5), 16) + 0.114 * parseInt(h.slice(5, 7), 16);
+  return { fundo: h, texto: lum > 150 ? "#000" : "#fff" };
+}
+// Nome curto (ate 4); senao iniciais de ate 2 palavras do nome longo; senao os 4 ultimos hex do id.
+function sigla(n) {
+  const c = (n.nome || "").trim();
+  if (c && c.length <= 4) return c;
+  const ini = (n.longo || c).split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")[0] || "").join("").slice(0, 2).toUpperCase();
+  return ini || (n.id || "").slice(-4);
+}
+const ICO = {
+  estrela: "<svg viewBox='0 0 24 24'><path d='M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z'/></svg>",
+  nuvem: "<svg viewBox='0 0 24 24'><path d='M7 18a5 5 0 010-10 6 6 0 0111.5 1.5A4.2 4.2 0 0118 18z'/></svg>",
+  bateria: "<svg viewBox='0 0 24 24'><path d='M4 8h14v8H4zM19 10.5h2v3h-2z'/></svg>",
+  tomada: "<svg viewBox='0 0 24 24'><path d='M13 2L5 14h6l-1 8 8-12h-6z'/></svg>",
+  cadeado: "<svg viewBox='0 0 24 24'><path d='M6 10V8a6 6 0 0112 0v2h1v12H5V10zm2 0h8V8a4 4 0 00-8 0z'/></svg>",
+};
+// Config.DeviceConfig.Role; 0 (cliente) e o comum e nao aparece
+const PAPEIS = ["", "{{Cliente mudo}}", "{{Roteador}}", "{{Roteador e cliente}}", "{{Repetidor}}", "{{Rastreador}}", "{{Sensor}}", "{{TAK}}",
+                "{{Cliente escondido}}", "{{Achados e perdidos}}", "{{TAK rastreador}}", "{{Roteador tardio}}", "{{Cliente base}}"];
+const papelTxt = (n) => PAPEIS[n.papel] || "";
+const ouvido = (n) => n.idade >= 0 && n.idade < 7200;   // "ouvido recentemente" = menos de 2 h
+const FILTROS = [
+  ["todos", "{{Todos}}", () => true], ["fav", "{{Favoritos}}", (n) => n.fav], ["agora", "{{Ouvidos agora}}", ouvido],
+  ["radio", "{{Via rádio}}", (n) => !n.mqtt], ["mqtt", "{{Via MQTT}}", (n) => n.mqtt],
 ];
+// Ordenacao: v = valor; sobe = sentido natural (nome e saltos do menor, o resto do maior).
+const ORDENS = {
+  visto:  { v: (n) => n.idade >= 0 ? -n.idade : -1e12, sobe: false },
+  nome:   { v: (n) => (n.longo || n.nome || "").toLowerCase(), sobe: true },
+  snr:    { v: (n) => n.mqtt || !n.snr10 ? -9999 : n.snr10, sobe: false },
+  saltos: { v: (n) => n.mqtt ? 99 : n.saltos, sobe: true },
+  dist:   { v: (n) => { const d = distKm(n); return d < 0 ? 1e9 : d; }, sobe: true },
+};
+// Distancia em km do Tab5 (GPS ou casa, vem de api/estado) ate o no; -1 = sem uma das posicoes.
+let euPos = null;
+function distKm(n) {
+  if (!euPos || !n.lat) return -1;
+  const r = Math.PI / 180, la1 = euPos[0] * r, la2 = n.lat / 1e7 * r;
+  const dla = la2 - la1, dlo = (n.lon / 1e7 - euPos[1]) * r;
+  const a = Math.sin(dla / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dlo / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function distTxt(km) { return km < 1 ? Math.round(km * 1000) + " m" : km < 100 ? km.toFixed(1).replace(".", ",") + " km" : Math.round(km) + " km"; }
+let sinaisVistos = new Map(), nosJaDesenhados = false;   // valor anterior de cada chip: mudou -> pisca
 
 function desenharNos() {
-  const f = $("nosBusca").value.toLowerCase(), soRadio = $("soRadio").checked, soFav = $("soFav").checked;
-  const col = COLS.find((c) => c.k === ordem.col);
-  const l = nos.filter((n) => (!soRadio || !n.mqtt) && (!soFav || n.fav) &&
-                            (n.nome + " " + n.longo + " " + n.id + " " + n.hw).toLowerCase().includes(f))
-               .sort((a, b) => { const x = col.v(a), y = col.v(b); return (x < y ? -1 : x > y ? 1 : 0) * (ordem.sobe ? 1 : -1); });
-  $("nosConta").textContent = l.length + " de " + nos.length + " nós";
-  if (!l.length) { $("nosTab").innerHTML = "<div class='vazio'>Nenhum nó encontrado. Mude o filtro ou aguarde a malha ouvir outros nós.</div>"; return; }
-  let h = "<table><thead><tr>";
-  for (const c of COLS) h += "<th data-k='" + c.k + "' class='" + (c.opc ? "opc " : "") + (c.k === ordem.col ? "ord" + (ordem.sobe ? " sobe" : "") : "") + "'>" + c.t + "</th>";
-  h += "</tr></thead><tbody>";
-  for (const n of l.slice(0, 400)) {
-    h += "<tr class='no' data-num='" + n.num + "'>";
-    for (const c of COLS) h += "<td class='" + (c.opc ? "opc " : "") + (c.cls || "") + "'>" + c.h(n) + "</td>";
-    h += "</tr>";
+  const f = $("nosBusca").value.toLowerCase(), o = ORDENS[$("nosOrdem").value];
+  const filtroFn = FILTROS.find((x) => x[0] === filtro)[2];
+  const l = nos.filter((n) => filtroFn(n) && (n.nome + " " + n.longo + " " + n.id + " " + n.hw).toLowerCase().includes(f))
+               .sort((a, b) => { const x = o.v(a), y = o.v(b); return (x < y ? -1 : x > y ? 1 : 0) * (o.sobe ? 1 : -1); });
+  $("nosConta").textContent = "{{%1 conhecidos · %2 ouvidos recentemente}}".replace("%1", nos.length).replace("%2", nos.filter(ouvido).length);
+  $("nosChips").innerHTML = FILTROS.map((x) => "<button class='fil" + (x[0] === filtro ? " atual" : "") + "' data-f='" + x[0] + "'>" + x[1] +
+                                        "<b>" + nos.filter(x[2]).length + "</b></button>").join("");
+  for (const b of $("nosChips").querySelectorAll(".fil")) b.onclick = () => { filtro = b.dataset.f; desenharNos(); };
+  const tab = $("nosTab"), rolagem = tab.scrollTop;
+  if (!l.length) { tab.innerHTML = "<div class='vazio'>{{Nenhum nó encontrado. Mude o filtro ou aguarde a malha ouvir outros nós.}}</div>"; return; }
+  const novos = new Map();
+  let h = "";
+  l.slice(0, 400).forEach((n, i) => {
+    const cor = corNo(n.num);
+    // um chip; se o texto mudou desde o desenho anterior, ganha a classe que o faz piscar
+    const chip = (k, cls, html) => {
+      const ch = n.num + k; novos.set(ch, html);
+      const mudou = sinaisVistos.has(ch) && sinaisVistos.get(ch) !== html;
+      return "<span class='chip " + cls + (mudou ? " muda" : "") + "'>" + html + "</span>";
+    };
+    let c = "";
+    if (n.mqtt) c += chip("m", "", ICO.nuvem + "{{internet}}");
+    else if (n.saltos !== 255) c += chip("s", "", "↝ " + n.saltos);
+    if (!n.mqtt && n.snr10) c += chip("r", classeSnr(n.snr10) === "bom" ? "bom" : classeSnr(n.snr10) === "medio" ? "medio" : "ruim", "SNR " + snr(n.snr10) + (n.rssi ? " · " + n.rssi + " dBm" : ""));
+    if (n.bat) c += chip("b", n.bat > 100 ? "" : n.bat >= 50 ? "bom" : n.bat >= 20 ? "medio" : "ruim", (n.bat === 101 ? ICO.tomada : ICO.bateria) + (n.bat === 101 ? "{{tomada}}" : n.bat + "%"));
+    const km = distKm(n);
+    if (km >= 0) c += chip("d", "", "⌖ " + distTxt(km));
+    c += chip("v", "", "<span class='dot" + (ouvido(n) ? " on" : "") + "'></span>" + (n.idade >= 0 ? esc(ha(n.idade)) : "{{nunca}}"));
+    h += "<div class='no" + (ouvido(n) ? "" : " off") + (n.num === selNo ? " sel" : "") + (nosJaDesenhados ? "" : " cascata") + "' data-num='" + n.num + "'" +
+         (nosJaDesenhados ? "" : " style='animation-delay:" + Math.min(i, 12) * 25 + "ms'") + ">" +
+         "<div class='av' style='background:" + cor.fundo + ";color:" + cor.texto + "'>" + esc(sigla(n)) + (n.fav ? "<span class='est'>" + ICO.estrela + "</span>" : "") + "</div>" +
+         "<div class='nm'><b>" + esc(n.longo || n.nome) + (n.chave ? " <span class='cad' title='{{Mensagens diretas cifradas}}'>" + ICO.cadeado + "</span>" : "") + "</b><small>" + esc(n.nome) + " · <span class='mono'>" + esc(n.id) + "</span>" + (n.hw ? " · " + esc(n.hw) : "") + (papelTxt(n) ? " · " + esc(papelTxt(n)) : "") + "</small></div>" +
+         "<div class='chips'>" + c + "</div><button class='botao msg'>{{Mensagem}}</button></div>";
+  });
+  sinaisVistos = novos; nosJaDesenhados = true;
+  tab.innerHTML = h; tab.scrollTop = rolagem;
+  for (const el of tab.querySelectorAll(".no")) {
+    const n = porNum.get(+el.dataset.num);
+    el.onclick = () => ficha(n);
+    el.querySelector(".msg").onclick = (ev) => { ev.stopPropagation(); abrir({ canal: false, idx: 0, no: n.num, nome: n.nome, sub: n.longo }); };
   }
-  h += "</tbody></table>";
-  $("nosTab").innerHTML = h;
-  for (const th of $("nosTab").querySelectorAll("th")) {
-    th.onclick = () => { const k = th.dataset.k; ordem = { col: k, sobe: ordem.col === k ? !ordem.sobe : k === "nome" }; desenharNos(); };
-  }
-  for (const tr of $("nosTab").querySelectorAll("tr.no")) tr.onclick = () => ficha(porNum.get(+tr.dataset.num));
 }
 
 function ficha(n) {
+  selNo = n.num; if (aba === "nos") desenharNos();
   const linhas = [
-    ["Id", n.id], ["Número", n.num], ["Placa", n.hw],
-    ["Como chega", saltosTxt(n)], ["SNR", n.mqtt || !n.snr10 ? "" : snr(n.snr10)],
-    ["Bateria", bateria(n)], ["Visto", n.idade >= 0 ? ha(n.idade) + (n.visto ? " (" + new Date(n.visto * 1000).toLocaleString() + ")" : "") : ""],
-    ["Posição", n.lat ? (n.lat / 1e7).toFixed(5) + ", " + (n.lon / 1e7).toFixed(5) : ""],
+    ["Id", n.id], ["{{Número}}", n.num], ["{{Placa}}", n.hw],
+    ["{{Como chega}}", saltosTxt(n)], ["SNR", n.mqtt || !n.snr10 ? "" : snr(n.snr10)], ["RSSI", n.rssi ? n.rssi + " dBm" : ""],
+    ["{{Papel}}", papelTxt(n)], ["{{Mensagens diretas cifradas}}", n.chave ? "{{sim}}" : ""],
+    ["{{Bateria}}", bateria(n)], ["{{Visto}}", n.idade >= 0 ? ha(n.idade) + (n.visto ? " (" + new Date(n.visto * 1000).toLocaleString() + ")" : "") : ""],
+    ["{{Posição}}", n.lat ? (n.lat / 1e7).toFixed(5) + ", " + (n.lon / 1e7).toFixed(5) : ""],
   ].filter((l) => l[1] !== "" && l[1] != null);
   let h = "<h2>" + (n.fav ? "★ " : "") + esc(n.nome) + "</h2><div class='sub'>" + esc(n.longo) + "</div><dl>";
   for (const [k, v] of linhas) h += "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>";
-  h += "</dl><div class='botoes'><button id='fMsg' class='botao primario'>Mensagem direta</button>" +
-       "<button id='fFav' class='botao'>" + (n.fav ? "Tirar dos favoritos" : "Favorito ★") + "</button>" +
-       (n.lat ? "<button id='fMapa' class='botao'>Ver no mapa</button>" : "") + "<button id='fFechar' class='botao'>Fechar</button></div>";
+  h += "</dl><div class='botoes'><button id='fMsg' class='botao primario'>{{Mensagem direta}}</button>" +
+       "<button id='fFav' class='botao'>" + (n.fav ? "{{Tirar dos favoritos}}" : "{{Favorito}} ★") + "</button>" +
+       (n.lat ? "<button id='fMapa' class='botao'>{{Ver no mapa}}</button>" : "") + "<button id='fFechar' class='botao'>{{Fechar}}</button></div>";
   $("fichaCaixa").innerHTML = h;
   $("ficha").classList.add("aberto");
   $("fFechar").onclick = () => $("ficha").classList.remove("aberto");
@@ -375,13 +705,268 @@ function ficha(n) {
   if (n.lat) $("fMapa").onclick = () => window.open("https://www.openstreetmap.org/?mlat=" + n.lat / 1e7 + "&mlon=" + n.lon / 1e7 + "#map=14/" + n.lat / 1e7 + "/" + n.lon / 1e7, "_blank", "noopener");
 }
 
+// ---- aba Radio: a configuracao do no (a mesma da tela do Tab5) ------------------
+// pend = o que a pessoa mudou e ainda nao gravou (chave -> valor novo); d = o que o no confirmou.
+const rc = { d: null, pend: {}, gravando: false, t: 0, canais: [], wf: { ssid: "", psk: "", aberta: false } };
+const SIM_NAO = [[0, "{{desligado}}"], [1, "{{ligado}}"]];
+// tipo: "chave" (0/1), "lista" ([valor, rotulo]...), "texto". inv = a chave mostra o contrario do valor.
+const RC_SECOES = [
+  ["{{Nó}}", [
+    { k: "longo", t: "texto", rot: "{{nome longo}}", max: 39 }, { k: "curto", t: "texto", rot: "{{nome curto}}", max: 4 },
+    { k: "papel", t: "lista", rot: "{{papel na malha}}", opc: [[0, "{{cliente}}"], [1, "{{cliente mudo (não repete)}}"], [8, "{{cliente oculto}}"],
+      [5, "{{rastreador}}"], [6, "{{sensor}}"], [2, "{{roteador}}"], [11, "{{roteador tardio}}"]] },
+    { k: "nodeinfo_s", t: "lista", rot: "{{apresentar o nó a cada}}", opc: [[0, "{{padrão (3 h)}}"], [3600, "1 h"], [10800, "3 h"], [21600, "6 h"], [43200, "12 h"], [86400, "24 h"]] },
+    { k: "rebroadcast", t: "lista", rot: "{{repetir mensagens}}", opc: [[0, "{{Todos}}"], [1, "{{Todos sem decifrar}}"], [2, "{{Só da rede local}}"],
+      [3, "{{Só nós conhecidos}}"], [4, "{{Nenhum (só cliente)}}"], [5, "{{Só o essencial}}"]] },
+    { k: "buzina", t: "lista", rot: "{{bipe do nó}}", opc: [[0, "{{Tudo}}"], [1, "{{Desligada}}"], [2, "{{Só notificações}}"], [3, "{{Só do sistema}}"], [4, "{{Só mensagem direta}}"]] },
+    { k: "led_apagado", t: "chave", rot: "{{LED piscando}}", inv: true },
+    { k: "tz", t: "fuso", rot: "{{fuso da telinha do nó}}" },
+  ]],
+  ["{{Posição}}", [
+    { k: "precisao", t: "lista", rot: "{{compartilhar a localização}}", opc: [[0, "{{não compartilhar}}"], [32, "{{exata}}"], [18, "{{aproximada (~90 m)}}"],
+      [16, "{{aproximada (~360 m)}}"], [14, "{{aproximada (~1,5 km)}}"], [12, "{{só a cidade (~6 km)}}"]] },
+    { k: "pos_s", t: "lista", rot: "{{enviar a posição a cada}}", opc: [[0, "{{padrão (15 min)}}"], [300, "5 min"], [900, "15 min"], [1800, "30 min"], [3600, "1 h"], [21600, "6 h"], [43200, "12 h"]] },
+    { k: "pos_inteligente", t: "chave", rot: "{{enviar também ao se mover}}", sub: "{{manda a posição também quando o nó se move}}" },
+    { k: "pos_dist", t: "lista", rot: "{{distância mínima (inteligente)}}", opc: [[0, "{{padrão}}"], [25, "25 m"], [50, "50 m"], [100, "100 m"], [200, "200 m"], [500, "500 m"]], dep: "pos_inteligente" },
+    { k: "pos_interv", t: "lista", rot: "{{intervalo mínimo (inteligente)}}", opc: [[0, "{{padrão}}"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [1800, "30 min"]], dep: "pos_inteligente" },
+    { k: "gps_modo", t: "chave", rot: "{{GPS do próprio nó}}", sub: "{{o nó usa o GPS dele}}" },
+  ]],
+  ["{{LoRa}}", [
+    { k: "saltos", t: "lista", rot: "{{saltos (hop limit)}}", opc: [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"]], padrao: 3 },
+    { k: "tx_dbm", t: "lista", rot: "{{potência de transmissão}}", opc: [[0, "{{máximo da região}}"], [10, "10 dBm"], [14, "14 dBm"], [17, "17 dBm"], [20, "20 dBm"], [22, "22 dBm"], [27, "27 dBm"], [30, "30 dBm"]] },
+    { k: "ok_mqtt", t: "chave", rot: "{{minhas mensagens no MQTT}}", sub: "{{autoriza o MQTT a levar as mensagens deste nó}}" },
+    { k: "ignora_mqtt", t: "chave", rot: "{{ignorar mensagens vindas do MQTT}}", sub: "{{descarta o que chega ao nó vindo de um servidor MQTT}}" },
+  ]],
+  ["{{Bluetooth do nó}}", [{ k: "bt", t: "chave", rot: "{{Bluetooth do nó}}", sub: "{{pareamento do rádio do nó}}" }]],
+  ["{{Tela do nó}}", [
+    { k: "tela_s", t: "lista", rot: "{{tela do nó apaga em}}", opc: [[0, "{{padrão (10 min)}}"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"]] },
+    { k: "girar", t: "chave", rot: "{{girar a tela 180°}}" },
+    { k: "relogio12", t: "chave", rot: "{{relógio de 12 horas}}" },
+    { k: "unidades", t: "lista", rot: "{{unidades}}", opc: [[0, "{{Métrico}}"], [1, "{{Imperial}}"]] },
+  ]],
+  ["{{MQTT do nó}}", [
+    { k: "mqtt", t: "chave", rot: "{{MQTT do nó}}", sub: "{{o nó fala com o servidor MQTT}}" },
+    { k: "uplink", t: "chave", rot: "{{mandar ao MQTT o que recebe}}", sub: "{{o que o nó recebe pelo rádio sobe ao MQTT}}" },
+    { k: "mqtt_proxy", t: "chave", rot: "{{internet do Tab5 (proxy)}}", sub: "{{o Tab5 empresta a internet ao nó}}" },
+  ]],
+  ["{{Telemetria}}", [{ k: "tele_s", t: "lista", rot: "{{telemetria a cada}}", opc: [[0, "{{padrão (30 min)}}"], [900, "15 min"], [1800, "30 min"], [3600, "1 h"], [7200, "2 h"], [21600, "6 h"]] }]],
+  ["{{Vizinhos}}", [
+    { k: "viz", t: "chave", rot: "{{informar vizinhos}}" },
+    { k: "viz_s", t: "lista", rot: "{{informar a cada}}", opc: [[14400, "4 h"], [21600, "6 h"], [43200, "12 h"], [86400, "24 h"]], padrao: 14400 },
+    { k: "viz_lora", t: "chave", rot: "{{enviar pelo rádio (não só MQTT)}}" },
+  ]],
+];
+const RC_REGIOES = ["{{não definida}}", "US", "EU_433", "EU_868", "CN", "JP", "ANZ", "KR", "TW", "RU", "IN", "NZ_865", "TH", "LORA_24", "UA_433", "UA_868",
+                    "MY_433", "MY_919", "SG_923", "PH_433", "PH_868", "PH_915", "ANZ_433", "KZ_433", "KZ_863", "NP_865", "BR_902"];
+const RC_PRESETS = ["LongFast", "LongSlow", "VeryLongSlow", "MediumSlow", "MediumFast", "ShortSlow", "ShortFast", "LongModerate", "ShortTurbo", "LongTurbo"];
+
+// O valor que o no confirmou (0 = padrao vira o valor que a lista mostra: saltos 3, vizinhos 4 h).
+function rcAtual(f) {
+  const d = rc.d;
+  if (f.k === "longo" || f.k === "curto" || f.k === "tz" || f.k === "precisao") return d[f.k];
+  if (f.k === "uplink") return d.uplink;
+  const v = d.campos[f.k].v;
+  return v === 0 && f.padrao ? f.padrao : v;
+}
+const rcValor = (f) => f.k in rc.pend ? rc.pend[f.k] : rcAtual(f);
+const rcTodos = () => RC_SECOES.flatMap((s) => s[1]);
+const rcCampo = (k) => rcTodos().find((f) => f.k === k);
+// A linha existe? So some se a secao do no nao veio no dump.
+function rcExiste(f) {
+  const d = rc.d;
+  if (f.k === "longo" || f.k === "curto") return true;
+  if (f.k === "tz") return d.tz_conhecido;
+  if (f.k === "precisao") return d.precisao >= 0;
+  if (f.k === "uplink") return d.uplink >= 0;
+  return d.campos[f.k] && d.campos[f.k].ok;
+}
+function rcMudar(k, v) {
+  const f = rcCampo(k);
+  if (v === rcAtual(f)) delete rc.pend[k]; else rc.pend[k] = v;
+}
+
+function rcLinha(f, livre) {
+  const v = rcValor(f), mudou = f.k in rc.pend;
+  const apagada = f.dep && !rcValor(rcCampo(f.dep));
+  let ctl = "";
+  let sub = f.sub || "";
+  if (f.t === "chave") {
+    const ligada = f.inv ? v === 0 : v === 1;
+    const semGps = f.k === "gps_modo" && v === 2;
+    if (semGps) sub = "{{a placa não tem GPS}}";
+    ctl = "<label class='chave'><input type='checkbox' data-k='" + f.k + "'" + (ligada ? " checked" : "") + (livre && !semGps ? "" : " disabled") + "><span></span></label>";
+  } else if (f.t === "texto") {
+    ctl = "<input class='campo' data-k='" + f.k + "' maxlength='" + f.max + "' value='" + esc(v).replace(/'/g, "&#39;") + "'" + (livre ? "" : " disabled") + ">";
+  } else {
+    let opc = f.opc;
+    if (f.t === "fuso") opc = [["", "UTC"], [rc.d.tz_tab5, "{{igual ao Tab5}}"]];
+    if (!opc.some((o) => o[0] === v)) opc = opc.concat([[v, f.t === "fuso" ? String(v) : "{{valor %s}}".replace("%s", v)]]);   // fora da lista (posto por outro cliente)
+    ctl = "<select class='campo' data-k='" + f.k + "'" + (livre && !apagada ? "" : " disabled") + ">" +
+          opc.map((o) => "<option value='" + esc(o[0]) + "'" + (o[0] === v ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+  }
+  return "<div class='rlin" + (mudou ? " mudou" : "") + (apagada ? " apagada" : "") + "'><div class='rrot'><b style='font-weight:400'>" + f.rot + "</b>" +
+         (sub ? "<small>" + sub + "</small>" : "") + "</div>" + ctl + "</div>";
+}
+
+// Cartoes que nao sao "linhas pendentes": Wi-Fi do no, posicao fixa e canais (so leitura, como no Tab5).
+function rcCartaoWifi(livre) {
+  const d = rc.d, w = rc.wf;
+  const estado = d.wifi_ligado ? "{{ligado}}" + (d.wifi_ssid ? " {{em}} " + esc(d.wifi_ssid) : "") : "{{desligado}}";
+  const dis = livre ? "" : " disabled";
+  return "<div class='rcartao'><h3>{{Wi-Fi do nó}}</h3>" +
+    "<div class='rlin'><div class='rrot'><b style='font-weight:400'>{{Wi-Fi do nó}}</b><small>" + estado + "</small></div>" +
+    "<button class='botao' data-wifi='" + (d.wifi_ligado ? 0 : 1) + "'" + dis + ">" + (d.wifi_ligado ? "{{Desligar}}" : "{{Ligar}}") + "</button></div>" +
+    "<div class='rlin'><div class='rrot'><b style='font-weight:400'>{{rede Wi-Fi do nó (até 32 letras)}}</b></div>" +
+    "<input class='campo' id='wfSsid' data-wf='ssid' maxlength='32' autocomplete='off' value='" + esc(w.ssid).replace(/'/g, "&#39;") + "'" + dis + "></div>" +
+    "<div class='rlin'><div class='rrot'><b style='font-weight:400'>{{senha (8 a 63 letras)}}</b></div>" +
+    "<input class='campo' id='wfPsk' data-wf='psk' type='password' maxlength='63' autocomplete='new-password' value='" + esc(w.psk).replace(/'/g, "&#39;") + "'" + (livre && !w.aberta ? "" : " disabled") + "></div>" +
+    "<div class='rlin'><div class='rrot'><b style='font-weight:400'>{{rede aberta}}</b><small>{{sem senha}}</small></div>" +
+    "<label class='chave'><input type='checkbox' data-wf='aberta'" + (w.aberta ? " checked" : "") + dis + "><span></span></label></div>" +
+    "<div class='rlin'><div class='rrot'><small>{{Trocar a rede liga o Wi-Fi do nó e ele reinicia. A senha do nó nunca é lida de volta: informe nome e senha juntos.}}</small></div>" +
+    "<button class='botao primario' data-wifi='rede'" + dis + ">{{Gravar a rede}}</button></div></div>";
+}
+function rcCartaoPosFixa(livre) {
+  const d = rc.d, semGps = !d.pos_fixa && !d.gps_fixo;
+  return "<div class='rcartao'><h3>{{Posição fixa do nó}}</h3>" +
+    "<div class='rlin'><div class='rrot'><b style='font-weight:400'>{{posição fixa do nó}}</b><small>" +
+    (d.pos_fixa ? "{{fixa}}" : d.gps_fixo ? "{{pode fixar no GPS do Tab5}}" : "{{GPS do Tab5 sem sinal}}") + "</small></div>" +
+    "<button class='botao' data-pos='fixar'" + (livre && d.gps_fixo ? "" : " disabled") + (semGps ? " title='{{GPS do Tab5 sem sinal}}'" : "") + ">{{Fixar com o GPS do Tab5}}</button>" +
+    "<button class='botao' data-pos='soltar'" + (livre && d.pos_fixa ? "" : " disabled") + ">{{Tirar posição fixa}}</button></div></div>";
+}
+function rcCartaoCanais() {
+  const linhas = rc.canais.map((c) => "<div class='rlin'><div class='rrot'><b style='font-weight:400'>" +
+    (c.idx === 0 ? "{{Canal 0 (principal)}}" : "{{Canal}} " + c.idx) + "</b></div><span>" + (c.nome ? esc(c.nome) : "{{sem nome}}") + "</span></div>").join("");
+  return linhas ? "<div class='rcartao'><h3>{{Canais}}</h3>" + linhas +
+    "<div class='rlin'><small>{{A edição de canais chega numa próxima etapa.}}</small></div></div>" : "";
+}
+
+function radioDesenhar() {
+  const d = rc.d, livre = !!d && d.estado === 1 && !rc.gravando;
+  const n = Object.keys(rc.pend).length;
+  if (!d) { $("radioForm").innerHTML = ""; $("radioTopo").innerHTML = ""; }
+  else if (d.estado !== 1 && !rc.gravando) {
+    $("radioTopo").innerHTML = "";
+    $("radioForm").innerHTML = "<div class='vazio'>{{Sem o nó, ou a configuração ainda chegando.}}</div>";
+  } else {
+    $("radioTopo").innerHTML = "<span>{{Firmware}}: <b>" + esc(d.firmware || "-") + "</b></span><span>{{Placa}}: <b>" + esc(d.hw || "-") + "</b></span>" +
+      "<span>{{Região / modem}}: <b>" + (d.regiao >= 0 ? esc(RC_REGIOES[d.regiao] || "{{outra}}") + " / " + (d.usa_preset ? esc(RC_PRESETS[d.preset] || "{{outro}}") : "{{personalizado}}") : "-") + "</b></span>";
+    $("radioForm").innerHTML = RC_SECOES.map((s) => {
+      const linhas = s[1].filter(rcExiste).map((f) => rcLinha(f, livre)).join("");
+      return linhas ? "<div class='rcartao'><h3>" + s[0] + "</h3>" + linhas + "</div>" : "";
+    }).join("") + (d.wifi_conhecido ? rcCartaoWifi(livre) : "") + rcCartaoPosFixa(livre) + rcCartaoCanais();
+  }
+  const parado = !d || d.estado !== 1 || rc.gravando;
+  $("radioGravar").disabled = parado || n === 0;
+  $("radioGravar").textContent = "{{Gravar}}" + (n ? " (" + n + ")" : "");
+  $("radioHora").disabled = parado; $("radioReiniciar").disabled = parado;
+  if (rc.gravando) $("radioMsg").textContent = "{{Gravado. O nó está reiniciando…}}";
+}
+
+// Muda o pendente a cada toque. Texto so atualiza a barra (redesenhar tiraria o foco); o resto redesenha (linhas apagadas, regra MQTT x proxy).
+$("radioForm").addEventListener("input", (e) => {
+  if (e.target.dataset.wf === "ssid" || e.target.dataset.wf === "psk") { rc.wf[e.target.dataset.wf] = e.target.value.replace(/[^\x20-\x7e]/g, ""); return; }
+  const k = e.target.dataset.k;
+  if (!k || e.target.type !== "text") return;
+  const limpo = e.target.value.replace(/[^\x20-\x7e]/g, "");   // o nó só mostra ASCII
+  if (limpo !== e.target.value) e.target.value = limpo;
+  if (limpo) rcMudar(k, limpo); else delete rc.pend[k];
+  radioDesenharBarra();
+});
+$("radioForm").addEventListener("change", (e) => {
+  if (e.target.dataset.wf === "aberta") { rc.wf.aberta = e.target.checked; if (rc.wf.aberta) rc.wf.psk = ""; radioDesenhar(); return; }
+  const k = e.target.dataset.k;
+  if (!k || e.target.type === "text") return;
+  const f = rcCampo(k);
+  if (e.target.type === "checkbox") {
+    const lig = e.target.checked;
+    rcMudar(k, k === "gps_modo" ? (lig ? 1 : 0) : f.inv ? (lig ? 0 : 1) : (lig ? 1 : 0));
+    // MQTT x proxy (a regra do no): sem MQTT o proxy nao tem o que levar; proxy ligado leva o MQTT junto
+    if (k === "mqtt" && !lig && rcValor(rcCampo("mqtt_proxy")) === 1) rcMudar("mqtt_proxy", 0);
+    if (k === "mqtt_proxy" && lig && rcValor(rcCampo("mqtt")) === 0) rcMudar("mqtt", 1);
+  } else {
+    rcMudar(k, k === "tz" ? e.target.value : +e.target.value);
+  }
+  radioDesenhar();
+});
+function radioDesenharBarra() {
+  const n = Object.keys(rc.pend).length;
+  $("radioGravar").disabled = n === 0 || rc.gravando;
+  $("radioGravar").textContent = "{{Gravar}}" + (n ? " (" + n + ")" : "");
+}
+
+async function radioCarregar() {
+  clearTimeout(rc.t);
+  try { rc.d = await (await pedir("GET", "api/radio")).json(); } catch (e) { rc.d = null; aviso(e.message); }
+  if (aba !== "radio") return;
+  try { rc.canais = await (await pedir("GET", "api/canais")).json(); } catch (e) { rc.canais = []; }
+  if (rc.gravando && rc.d && rc.d.estado === 1) { rc.gravando = false; rc.pend = {}; $("radioMsg").textContent = ""; }
+  if (!document.activeElement || !$("radioForm").contains(document.activeElement)) radioDesenhar();   // nao tira o foco de quem digita
+  // Sem o no, com a configuracao chegando ou reiniciando: pergunta de novo a cada 3 s.
+  if (rc.gravando || !rc.d || rc.d.estado !== 1) rc.t = setTimeout(radioCarregar, 3000);
+}
+
+// Manda o pendente (mais o que a pessoa juntar em 'extra') numa transacao so: o no grava e reinicia.
+async function radioEnviar(extra) {
+  const q = Object.keys(rc.pend).map((k) => k + "=" + encodeURIComponent(rc.pend[k])).concat(extra || []).join("&");
+  try {
+    const r = await (await pedir("POST", "api/radio?" + q, "")).json();
+    if (!r.ok) { $("radioMsg").textContent = r.motivo || "{{não deu para gravar}}"; return; }
+    rc.gravando = true;
+    rc.wf = { ssid: "", psk: "", aberta: false };   // a senha nao fica na pagina
+    radioDesenhar();
+    rc.t = setTimeout(radioCarregar, 3000);
+  } catch (e) { $("radioMsg").textContent = e.message; }
+}
+async function radioGravar() {
+  if (!Object.keys(rc.pend).length || !confirm("{{O nó vai gravar e reiniciar. Continuar?}}")) return;
+  radioEnviar();
+}
+// Wi-Fi do no: data-wifi = 0/1 (desliga/liga) ou "rede" (troca a rede com nome e senha).
+function radioWifi(a) {
+  const w = rc.wf;
+  let extra;
+  if (a === "rede") {
+    if (!w.ssid || (!w.aberta && (w.psk.length < 8 || w.psk.length > 63))) { $("radioMsg").textContent = "{{Wi-Fi: informe a rede E a senha (8 a 63 letras)}}"; return; }
+    extra = ["wifi_ssid=" + encodeURIComponent(w.ssid), "wifi_psk=" + encodeURIComponent(w.aberta ? "" : w.psk)].concat(w.aberta ? ["wifi_aberta=1"] : []);
+  } else extra = ["wifi=" + a];
+  if (confirm("{{O nó vai gravar e reiniciar. Continuar?}}")) radioEnviar(extra);
+}
+$("radioForm").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.wifi !== undefined) radioWifi(b.dataset.wifi);
+  else if (b.dataset.pos === "fixar") radioAcao("fixar", "{{GPS do Tab5 sem sinal}}", "{{posição do GPS enviada ao nó}}");
+  else if (b.dataset.pos === "soltar") radioAcao("soltar", "{{não deu para remover}}", "{{posição fixa removida}}");
+});
+async function radioAcao(a, texto, ok) {
+  try {
+    const r = await (await pedir("POST", "api/radio/acao?a=" + a, "")).json();
+    if (!r.ok) { $("radioMsg").textContent = texto; return; }
+    $("radioMsg").textContent = ok;
+    if (a === "reiniciar") { rc.gravando = true; radioDesenhar(); rc.t = setTimeout(radioCarregar, 3000); }
+    if (a === "fixar" || a === "soltar") { clearTimeout(rc.t); rc.t = setTimeout(radioCarregar, 4000); }   // o no reapresenta a posicao
+  } catch (e) { $("radioMsg").textContent = e.message; }
+}
+$("radioGravar").onclick = radioGravar;
+$("radioHora").onclick = () => radioAcao("hora", "{{o Tab5 ainda não sabe a hora}}", "{{Hora do nó acertada.}}");
+$("radioReiniciar").onclick = () => { if (confirm("{{O nó vai reiniciar. Continuar?}}")) radioAcao("reiniciar", "{{não deu para reiniciar}}", "{{Gravado. O nó está reiniciando…}}"); };
+$("radioVoltar").onclick = () => { document.body.classList.remove("conversando"); };
+
 function trocarAba(a) {
   aba = a;
   $("abaConv").className = a === "conv" ? "atual" : "";
   $("abaNos").className = a === "nos" ? "atual" : "";
   $("convVista").style.display = a === "conv" ? "flex" : "none";
   $("nosVista").style.display = a === "nos" ? "flex" : "none";
-  if (a === "nos") { document.body.classList.add("conversando"); carregarNos().then(desenharNos).catch((e) => aviso(e.message)); }
+  $("radioVista").style.display = a === "radio" ? "flex" : "none";
+  $("abaRadio").className = a === "radio" ? "atual" : "";
+  clearTimeout(rc.t);
+  if (a === "radio") { document.body.classList.add("conversando"); radioCarregar(); }
+  if (a === "nos") {
+    document.body.classList.add("conversando");
+    if (!nosJaDesenhados) $("nosTab").innerHTML = "<div class='esq'></div>".repeat(6);   // esqueleto ate chegar
+    carregarNos().then(desenharNos).catch((e) => aviso(e.message));
+  }
 }
 
 // ---- saude e vigia ----------------------------------------------------------
@@ -399,9 +984,9 @@ async function saude() {
     const s = await (await pedir("GET", "api/saude")).json();
     ultimo.saude = s;
     const p = [s.enlace];
-    if (s.tem_metricas || s.tem_local) p.push("canal " + (s.uso_canal10 / 10).toFixed(1).replace(".", ",") + "% · TX " + (s.airtime10 / 10).toFixed(1).replace(".", ",") + "%");
-    if (s.total) p.push(s.online + "/" + s.total + " online");
-    if (s.tem_local) p.push("rx " + s.rx + " · tx " + s.tx + (s.ruins ? " · ruins " + s.ruins : ""));
+    if (s.tem_metricas || s.tem_local) p.push("{{canal %1 · TX %2}}".replace("%1", (s.uso_canal10 / 10).toFixed(1).replace(".", ",") + "%").replace("%2", (s.airtime10 / 10).toFixed(1).replace(".", ",") + "%"));
+    if (s.total) p.push(s.online + "/" + s.total + " {{online}}");
+    if (s.tem_local) p.push("rx " + s.rx + " · tx " + s.tx + (s.ruins ? " · {{ruins}} " + s.ruins : ""));
     $("malha").textContent = p.filter(Boolean).join(" · ");
   } catch (e) { /* o vigia mostra */ }
   finally { saudeOcupada = false; }
@@ -410,14 +995,15 @@ async function saude() {
 
 let vigiaOcupado = false, temporizadorVigia = 0;
 async function vigiar() {
-  if (vigiaOcupado || escondida()) return;
+  if (vigiaOcupado) return;   // nao para escondida: as mensagens novas contam (so fica mais devagar)
   vigiaOcupado = true;
   clearTimeout(temporizadorVigia);
   try {
     const e = await (await pedir("GET", "api/estado")).json();
     $("eu").textContent = e.eu_nome || "Mesh";
+    euPos = e.eu_lat || e.eu_lon ? [e.eu_lat / 1e7, e.eu_lon / 1e7] : null;
     $("estado").className = "etiqueta " + (e.no_ar ? "sucesso" : "alerta");
-    $("estado").textContent = e.no_ar ? "nó no ar" : "sem o nó (cabo, Bluetooth ou internet)";
+    $("estado").textContent = e.no_ar ? "{{nó no ar}}" : "{{sem o nó (cabo, USB, Bluetooth ou internet)}}";
     if (e.conv !== ultimo.conv || e.msgs !== ultimo.msgs || e.nao_lidas !== ultimo.nao_lidas) await conversas();
     // As mensagens so quando a conversa ABERTA mudou (a assinatura vem de api/conversas) ou
     // quando o estado de entrega mudou (envios): mensagem de outra conversa nao custa leitura do cartao.
@@ -426,11 +1012,13 @@ async function vigiar() {
       await mensagens(false);
       ultimo.assLida = ass;
     }
+    // Aba Nos aberta: renova a lista a cada ~10 s (os chips que mudam piscam).
+    if (aba === "nos" && Date.now() - nosEm > 10000 && !escondida()) { nosEm = Date.now(); await carregarNos(); desenharNos(); }
     Object.assign(ultimo, { conv: e.conv, msgs: e.msgs, envios: e.envios, nao_lidas: e.nao_lidas });
     if ($("msg").textContent.startsWith("o servidor")) aviso("");
   } catch (err) { aviso(err.message); $("estado").className = "etiqueta perigo"; }
   finally { vigiaOcupado = false; }
-  if (!escondida()) temporizadorVigia = setTimeout(vigiar, 2000);
+  temporizadorVigia = setTimeout(vigiar, escondida() ? 5000 : 2000);
 }
 
 function aoMudarVisibilidade() { if (!escondida()) { vigiar(); saude(); } }
@@ -462,23 +1050,25 @@ function listarNova() {
     li.onclick = fn; ul.appendChild(li);
   };
   const cs2 = canaisNova.filter((c) => c.nome.toLowerCase().includes(f));
-  if (cs2.length) { sec("Canais"); for (const c of cs2) item("#", false, c.nome, "canal " + c.idx, () => { fecharNova(); abrir({ canal: true, idx: c.idx, no: 0, nome: c.nome, sub: "canal " + c.idx }); }); }
+  if (cs2.length) { sec("{{Canais}}"); for (const c of cs2) item("#", false, c.nome, "{{canal %s}}".replace("%s", c.idx), () => { fecharNova(); abrir({ canal: true, idx: c.idx, no: 0, nome: c.nome, sub: "{{canal %s}}".replace("%s", c.idx) }); }); }
   const ns = nos.filter((n) => (n.nome + " " + n.longo).toLowerCase().includes(f))
                 .sort((a, b) => (b.fav - a.fav) || ((a.idade < 0 ? 1e12 : a.idade) - (b.idade < 0 ? 1e12 : b.idade))).slice(0, 80);
   if (ns.length) {
-    sec("Nós (mensagem direta)");
+    sec("{{Nós (mensagem direta)}}");
     for (const n of ns) {
       const sub = [n.longo !== n.nome ? n.longo : "", ha(n.idade), saltosTxt(n)].filter(Boolean).join(" · ");
       item(iniciais(n.nome), true, (n.fav ? "★ " : "") + n.nome, sub, () => { fecharNova(); abrir({ canal: false, idx: 0, no: n.num, nome: n.nome, sub: n.longo }); });
     }
   }
-  if (!cs2.length && !ns.length) sec("nada encontrado");
+  if (!cs2.length && !ns.length) sec("{{nada encontrado}}");
 }
 function fecharNova() { $("nova").classList.remove("aberto"); }
 
 $("texto").addEventListener("input", contar);
 $("texto").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } });
 $("enviar").onclick = enviar;
+$("respX").onclick = cancelarResposta;
+document.addEventListener("click", fecharMenu);
 $("novaBt").onclick = abrirNova;
 $("fecharNova").onclick = fecharNova;
 $("busca").addEventListener("input", listarNova);
@@ -487,8 +1077,9 @@ $("ficha").addEventListener("click", (e) => { if (e.target.id === "ficha") $("fi
 $("voltar").onclick = () => { document.body.classList.remove("conversando"); };
 $("abaConv").onclick = () => trocarAba("conv");
 $("abaNos").onclick = () => trocarAba("nos");
-for (const id of ["nosBusca", "soRadio", "soFav"]) $(id).addEventListener("input", desenharNos);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fecharNova(); $("ficha").classList.remove("aberto"); } });
+$("abaRadio").onclick = () => trocarAba("radio");
+for (const id of ["nosBusca", "nosOrdem"]) $(id).addEventListener("input", desenharNos);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fecharMenu(); cancelarResposta(); fecharNova(); $("ficha").classList.remove("aberto"); } });
 carregarNos().catch(() => {});
 vigiar();
 saude();

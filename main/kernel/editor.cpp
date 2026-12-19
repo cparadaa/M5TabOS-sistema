@@ -15,7 +15,6 @@
 
 static const float TAM     = 3.2f;   // a mesma letra da barra de escrita da conversa
 static const int   MARGEM  = 16;
-static const int   ARRASTO = 12;     // px de dedo antes de virar rolagem
 static const int   MENU_BT_L = 160, MENU_BT_A = 76, MENU_VAO = 12;   // o menu do toque longo (4 botoes)
 static const int   MENU_N = 4;                                        // Palavra, Linha, Tudo, Colar
 // MODO CODIGO: a coluna dos numeros de linha tem a largura dos DIGITOS do
@@ -31,6 +30,53 @@ static void fonte(const editor_t* e, lgfx::LovyanGFX& d)
   else           { tab5_fonte_corpo(d); tab5_texto(d, TAM); }
 }
 static int margem(const editor_t* e) { return e->codigo ? e->calha : MARGEM; }
+
+// MODO CODIGO COM ACENTO. A FreeMono12pt7b so tem ASCII: "ã" saia como
+// quadrado. Como no tab5_mono (Terminal): cada caractere ocupa UMA celula da
+// grade mono; o ASCII sai na mono e o resto (acento, simbolo) na fonte do
+// corpo, centrado na celula. Medir e desenhar contam celulas, nao bytes.
+static int codepoints(const char* t)
+{
+  int n = 0;
+  for (; *t; ++t) { if (((uint8_t)*t & 0xC0) != 0x80) { ++n; } }
+  return n;
+}
+
+// Largura de 't' na fonte atual do editor (a mono ja escolhida em modo codigo).
+static int largura(const editor_t* e, lgfx::LovyanGFX& d, const char* t)
+{
+  return e->codigo ? codepoints(t) * (int)d.textWidth("0") : (int)d.textWidth(t);
+}
+
+// Desenha 't' (topo em y) na grade mono; devolve o x depois do ultimo caractere.
+static int mono_desenhar(lgfx::LovyanGFX& d, const char* t, int x, int y)
+{
+  const int cw = (int)d.textWidth("0"), alt = (int)d.fontHeight();
+  char run[160];
+  int n = 0;
+  auto soltar = [&]() { if (n) { run[n] = 0; d.drawString(run, x, y); x += n * cw; n = 0; } };
+  while (*t) {
+    const uint8_t c = (uint8_t)*t;
+    if (c < 0x80) { run[n++] = (char)c; ++t; if (n == (int)sizeof(run) - 1) { soltar(); } continue; }
+    soltar();
+    const int k = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+    char g[5];
+    int m = 0;
+    for (; m < k && t[m]; ++m) { g[m] = t[m]; }
+    g[m] = 0;
+    t += m;
+    tab5_fonte_corpo(d);
+    tab5_texto(d, 2.2f);   // o mesmo tamanho do tab5_mono
+    d.setTextDatum(middle_center);
+    d.drawString(g, x + cw / 2, y + alt / 2);
+    d.setFont(&fonts::FreeMono12pt7b);
+    d.setTextSize(1);
+    d.setTextDatum(top_left);
+    x += cw;
+  }
+  soltar();
+  return x;
+}
 
 // A calha para o texto de agora: os digitos das linhas do ARQUIVO (os '\n', nao
 // as da tela - que dependem da largura, que depende da calha).
@@ -85,16 +131,16 @@ static void apagar(editor_t* e, bool depois)
 // QUEBRA EM LINHAS: por palavra; por caractere so quando uma palavra sozinha
 // nao cabe. O '\n' fecha a linha e pertence a ela. ini[k] = inicio da linha k.
 // ---------------------------------------------------------------------------
-static bool cabe(lgfx::LovyanGFX& d, const char* s, int n, int larg)
+static bool cabe(const editor_t* e, lgfx::LovyanGFX& d, const char* s, int n, int larg)
 {
   char t[160];
   if (n >= (int)sizeof(t)) { return false; }
   memcpy(t, s, n);
   t[n] = 0;
-  return (int)d.textWidth(t) <= larg;
+  return largura(e, d, t) <= larg;
 }
 
-static int fim_da_linha(lgfx::LovyanGFX& d, const char* s, int i, int fp, int larg)
+static int fim_da_linha(const editor_t* e, lgfx::LovyanGFX& d, const char* s, int i, int fp, int larg)
 {
   if (i >= fp) { return fp; }
   int bom = i, j = i;
@@ -103,13 +149,13 @@ static int fim_da_linha(lgfx::LovyanGFX& d, const char* s, int i, int fp, int la
     while (fim < fp && s[fim] != ' ') { ++fim; }
     int prox = fim;
     while (prox < fp && s[prox] == ' ') { ++prox; }
-    if (!cabe(d, s + i, fim - i, larg)) { break; }
+    if (!cabe(e, d, s + i, fim - i, larg)) { break; }
     bom = prox;
     j = prox;
   }
   if (bom > i) { return bom; }
   int c = i;
-  for (int nx = seguinte(s, c, fp); c < fp && cabe(d, s + i, nx - i, larg); nx = seguinte(s, c, fp)) { c = nx; }
+  for (int nx = seguinte(s, c, fp); c < fp && cabe(e, d, s + i, nx - i, larg); nx = seguinte(s, c, fp)) { c = nx; }
   return c > i ? c : seguinte(s, i, fp);   // sempre anda
 }
 
@@ -123,7 +169,7 @@ static void quebrar(editor_t* e, lgfx::LovyanGFX& d)
   while (i < len && n < max) {
     int fp = i;
     while (fp < len && s[fp] != '\n') { ++fp; }
-    const int fim = fim_da_linha(d, s, i, fp, e->larg);
+    const int fim = fim_da_linha(e, d, s, i, fp, e->larg);
     if (fim < fp) { i = fim; e->ini[n++] = (int16_t)i; continue; }
     if (fp == len) { break; }
     i = fp + 1;                     // o '\n' e desta linha; a seguinte comeca depois
@@ -160,7 +206,7 @@ static int posicao_em(editor_t* e, int k, int alvo)
     const int n = i - ini;
     if (n >= (int)sizeof(t)) { break; }
     memcpy(t, e->txt + ini, n); t[n] = 0;
-    const int dd = abs((int)d.textWidth(t) - alvo);
+    const int dd = abs(largura(e, d, t) - alvo);
     if (dd < dist) { dist = dd; melhor = i; }
     if (i >= fim) { break; }
   }
@@ -174,7 +220,7 @@ static int x_do_cursor(editor_t* e)
   int n = e->cursor - e->ini[k];
   if (n >= (int)sizeof(t)) { n = sizeof(t) - 1; }
   memcpy(t, e->txt + e->ini[k], n); t[n] = 0;
-  return (int)e->disp->textWidth(t);
+  return largura(e, *e->disp, t);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +236,7 @@ bool editor_abrir(editor_t* e, char* buf, int cap)
   e->ini = ini;
   e->cursor = (int)strlen(buf);
   e->requebrar = e->sujo = true;
+  rolagem_definir(&e->rol, ROLAGEM_VERTICAL, ROLAGEM_INICIO);   // zerado, a ancora seria o px 0
   return true;
 }
 
@@ -249,7 +296,7 @@ static void pintar_codigo(lgfx::LovyanGFX& d, const char* t, int x, int y, bool 
   char pedaco[160];
   int i = 0;
   const int n = (int)strlen(t);
-  if (comentario) { d.setTextColor(C_COMENT); d.drawString(t, x, y); return; }   // continuacao de um comentario
+  if (comentario) { d.setTextColor(C_COMENT); mono_desenhar(d, t, x, y); return; }   // continuacao de um comentario
   while (i < n) {
     int j = i;
     uint16_t cor = C_RESTO;
@@ -275,8 +322,7 @@ static void pintar_codigo(lgfx::LovyanGFX& d, const char* t, int x, int y, bool 
     memcpy(pedaco, t + i, (size_t)(j - i));
     pedaco[j - i] = 0;
     d.setTextColor(cor);
-    d.drawString(pedaco, x, y);
-    x += (int)d.textWidth(pedaco);
+    x = mono_desenhar(d, pedaco, x, y);
     i = j;
   }
 }
@@ -401,7 +447,7 @@ void editor_desenhar(editor_t* e, lgfx::LovyanGFX& d, const area_t& r, bool comp
     if (e->menu) {
       static const char* const ROT[MENU_N] = { N_("Palavra"), N_("Linha"), N_("Tudo"), N_("Colar") };
       for (int b = 0; b < MENU_N; ++b) {
-        const bool apagado = (b == 3 && transf_vazia()) || (b < 3 && !e->txt[0]);
+        const bool apagado = (b == 3 && (transf_vazia() || e->so_ler)) || (b < 3 && !e->txt[0]);
         tab5_botao(d, e->menu_x + b * (MENU_BT_L + MENU_VAO), e->menu_y, MENU_BT_L, MENU_BT_A, tr(ROT[b]),
                    apagado ? TEMA_SUPERFICIE_ALTA : TEMA_DESTAQUE,
                    apagado ? TEMA_TEXTO_3 : TEMA_SOBRE_DESTAQUE);
@@ -494,7 +540,10 @@ void editor_tocar_nivel(editor_t* e, int x, int y, bool pressionado)
   const area_t a = sistema_area();
   const int ys = a.y + y;
   const bool no_texto = ys >= e->ret.y && ys < e->ret.y + e->alt_texto;
-  if (toque_longo(&e->lp, x, y, pressionado) && no_texto) {
+  // Rolando devagar o dedo anda menos que a folga do toque longo: o menu abria
+  // no meio da rolagem. Com a rolagem ja em curso, nao e toque longo.
+  const bool longo = toque_longo(&e->lp, x, y, pressionado);
+  if (longo && !e->arrastando && no_texto) {
     sistema_consumir_toque();
     // O menu logo acima do dedo, inteiro dentro do texto.
     e->menu_pos = pos_no_ponto(e, a.x + x, ys);
@@ -508,14 +557,31 @@ void editor_tocar_nivel(editor_t* e, int x, int y, bool pressionado)
     return;
   }
   // ROLAR COM O DEDO: por linhas inteiras, sem mexer no cursor.
-  if (!pressionado) { e->arrastando = false; e->arr_y = -1; return; }
-  if (!no_texto) { return; }
-  if (e->arr_y < 0) { e->arr_y = y; e->arr_topo = e->topo; return; }
-  if (!e->arrastando && abs(y - e->arr_y) > ARRASTO) { e->arrastando = true; sistema_consumir_toque(); }
-  if (e->arrastando && e->passo > 0) {
-    const int t = e->arr_topo - (y - e->arr_y) / e->passo;
-    if (t != e->topo) { e->topo = t; marcar(e, false); }
+  if (!pressionado) {
+    // Fim da rolagem: o cursor vem para a parte visivel - senao o "cursor
+    // sempre a vista" do desenho puxava a tela de volta para onde ele estava.
+    if (e->arrastando && e->n_lin > 0) {
+      const int lc = linha_do(e, e->cursor), ult = e->topo + e->linhas_vis - 1;
+      if (lc < e->topo)                     { e->cursor = e->ini[e->topo]; }
+      else if (lc > ult && ult < e->n_lin)  { e->cursor = e->ini[ult]; }
+      marcar(e, false);
+    }
+    e->arrastando = false;
+    rolagem_arrastar(&e->rol, y, false);   // solta a ancora
+    return;
   }
+  // O MOTOR DE ROLAGEM DO SISTEMA (kernel/rolagem): folga de partida e filtro
+  // do tremor do GT911 - seguindo cada amostra, a rolagem lenta ia e voltava.
+  // Ele conta pixels; a tela mostra linhas inteiras (a mais perto).
+  if (e->passo <= 0) { return; }
+  const int topo_max = e->n_lin > e->linhas_vis ? e->n_lin - e->linhas_vis : 0;
+  e->rol.max = topo_max * e->passo;
+  if (!e->arrastando) { e->rol.atual = e->topo * e->passo; }   // o topo pode ter mudado pelo cursor
+  rolagem_arrastar(&e->rol, y, no_texto);
+  if (!e->arrastando && e->rol.rolando) { e->arrastando = true; sistema_consumir_toque(); }
+  if (!e->arrastando) { return; }
+  const int t = (e->rol.atual + e->passo / 2) / e->passo;
+  if (t != e->topo) { e->topo = t; marcar(e, false); }
 }
 
 void editor_tocar(editor_t* e, int x, int y)
@@ -537,7 +603,7 @@ void editor_tocar(editor_t* e, int x, int y)
         if (b == 0)      { copiar_palavra(e, e->menu_pos); }
         else if (b == 1) { copiar_linha(e, e->menu_pos); }
         else             { transf_copiar(e->txt); sistema_recado(tr("Copiado")); }
-      } else if (no_botao && b == 3) {
+      } else if (no_botao && b == 3 && !e->so_ler) {
         editor_colar(e);
       }
     }
@@ -545,7 +611,7 @@ void editor_tocar(editor_t* e, int x, int y)
   }
   if (!e->disp || e->passo <= 0 || ys < e->ret.y || ys >= e->ret.y + e->alt_texto) { return; }
   e->cursor = pos_no_ponto(e, xs, ys);
-  if (!tecvirt_aberto(&e->kb) && !tab5_teclado_presente()) {
+  if (!e->so_ler && !tecvirt_aberto(&e->kb) && !tab5_teclado_presente()) {
     tecvirt_abrir(&e->kb, e->codigo ? TECVIRT_CODIGO : TECVIRT_PARAGRAFO);   // a tecla verde e a de nova linha
     pedir_completo();
   }
@@ -564,6 +630,9 @@ void editor_teclar(editor_t* e, const char* texto, uint8_t codigo, uint8_t mod)
 {
   const bool ctrl = (mod & TAB5_TECLA_CTRL) != 0;
   const int len = (int)strlen(e->txt);
+  // So leitura: so as setas (mover o cursor e rolar); nada que mude o texto.
+  if (e->so_ler && codigo != TAB5_TECLA_ESQUERDA && codigo != TAB5_TECLA_DIREITA &&
+      codigo != TAB5_TECLA_CIMA && codigo != TAB5_TECLA_BAIXO) { return; }
   switch (codigo) {
     case TAB5_TECLA_ENTER:    nova_linha(e); return;
     case TAB5_TECLA_APAGAR:   apagar(e, false); return;

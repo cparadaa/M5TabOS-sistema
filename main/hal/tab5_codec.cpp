@@ -136,11 +136,6 @@ void tab5_codec_volume(uint8_t v)
   s_mudou.store(true);
 }
 
-uint8_t tab5_codec_volume_atual(void)
-{
-  return s_volume.load();
-}
-
 void tab5_codec_vigiar(uint32_t agora_ms)
 {
   const bool tocando = M5.Speaker.isRunning();
@@ -157,11 +152,6 @@ void tab5_codec_vigiar(uint32_t agora_ms)
       ESP_LOGI(TAG, "fone %s: alto-falante %s", fone_agora() ? "ligado" : "desligado", deve_ligar ? "ligado" : "desligado");
     }
   }
-}
-
-bool tab5_codec_fone(void)
-{
-  return fone_agora();
 }
 
 void tab5_codec_estado(char* txt, size_t n)

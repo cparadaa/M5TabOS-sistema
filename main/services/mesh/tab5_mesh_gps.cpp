@@ -65,7 +65,7 @@ bool enviar_posicao(void)
 
   // Para o no: sem saltos (nao sai dele). Difusao: 3 saltos (ver tab5_mesh_enviar).
   const mesh_pb_envelope_t env = { com_no ? s_meu_num : MESH_PB_DIFUSAO, -1, PORT_POSICAO, pos,
-                                   pb_tamanho(&w), esp_random() | 1u, (uint8_t)(com_no ? 0 : 3), false };
+                                   pb_tamanho(&w), esp_random() | 1u, (uint8_t)(com_no ? 0 : 3), false, 0, false };
   uint8_t quadro[96];
   const size_t n = pb_tamanho(&w) ? mesh_pb_to_radio(&env, quadro, sizeof(quadro)) : 0;
   const bool ok = n && enlace_enviar(quadro, n);

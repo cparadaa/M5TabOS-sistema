@@ -60,6 +60,10 @@ int eh_host_mcu_transport_inform_slave_ps_exit(void);
  * init. Used before resetting the shared SDMMC controller. 0 = ok. */
 int eh_host_mcu_transport_stop_rx(void);
 
+/* M5tabOS (mudanca 10): le ate 8 bytes dos registradores de rastreio do C6
+ * (W8-W9). So SDIO, com o cartao iniciado. 0 = ok; negativo = sem leitura. */
+int eh_host_mcu_transport_ler_rastreio(uint8_t *buf, uint16_t n);
+
 /* M5tabOS: the feature auto-init task (spawned on the CP INIT event) is
  * joinable. _join waits for it and frees it (eh_host_deinit calls it before
  * tearing the features down). _wait blocks until this bring-up's auto-init

@@ -375,14 +375,14 @@ static void publicar(bool forcar)
     switch (t.fase) {
       case TAB5_ARQ_CONTANDO:
       case TAB5_ARQ_COPIANDO:
-        snprintf(r, sizeof(r), "%s %d%%", t.mover ? "Movendo" : "Copiando", pct);
+        snprintf(r, sizeof(r), "%s %d%%", t.mover ? tr("Movendo") : tr("Copiando"), pct);
         notif_publicar(s_notif, 1, NOTIF_ESTADO, r);
         break;
       case TAB5_ARQ_APAGANDO:
         notif_publicar(s_notif, 1, NOTIF_ESTADO, t.mover ? tr("Movendo: limpando a origem") : tr("Esvaziando a lixeira"));
         break;
       case TAB5_ARQ_FEITO:
-        snprintf(r, sizeof(r), "%s: %d arquivo(s)", t.mover ? "Movido" : "Copiado", t.itens_feitos);
+        snprintf(r, sizeof(r), tr("%s: %d arquivo(s)"), t.mover ? tr("Movido") : tr("Copiado"), t.itens_feitos);
         notif_publicar(s_notif, 1, NOTIF_INFO, r);
         break;
       case TAB5_ARQ_FALHOU:

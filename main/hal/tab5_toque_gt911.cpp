@@ -10,9 +10,6 @@
 
 static const char* TAG = "toque_gt911";
 
-// Contador de falhas de I2C (so diagnostico).
-static volatile uint32_t s_falhas = 0;
-
 // Comando do GT911: escrever 0 em 0x814E diz ao chip que o relatorio foi lido.
 static constexpr uint8_t CMD_LIMPAR[] = { 0x81, 0x4E, 0x00 };
 
@@ -56,7 +53,6 @@ public:
       if (_falhou) {
         _dados[0] = 0;
         _segurando = false;
-        s_falhas = s_falhas + 1;
         return 0;
       }
     }
@@ -168,7 +164,6 @@ bool tab5_toque_gt911_instalar(void) {
   return true;
 }
 
-uint32_t tab5_toque_gt911_falhas(void) { return s_falhas; }
 
 // ---------------------------------------------------------------------------
 // VIGIA DO TOQUE (o toque ficava surdo por um tempo, voltava sozinho, e o

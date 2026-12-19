@@ -75,6 +75,18 @@ typedef struct {
   // reenviada agora: borda de erro e "falhou - reenviar" no rodape.
   uint32_t id;
   bool     reenviar;
+  // OPCIONAIS (vazio = sem), para o app que tem resposta e reacao (o Mesh):
+  //  - autor: quem escreveu, para a faixa "Respondendo a <autor>" (sempre preenchido pelo app);
+  //  - citacao_nome/citacao: o balao e uma RESPOSTA - nome e trecho de 1 linha da original
+  //    (sem quebra de linha), com a cor do nome em cor_citacao (0 = destaque);
+  //  - reacoes: o texto da pilula embaixo do balao ("👍 3  ❤️ 1"), ja montado pelo app;
+  //  - quem_reagiu: o aviso que a pilula mostra ao toque ("👍 Ana, Beto").
+  char     autor[16];
+  char     citacao_nome[16];
+  uint16_t cor_citacao;
+  char     citacao[64];
+  char     reacoes[40];
+  char     quem_reagiu[128];
 } conversa_msg_t;
 
 typedef int  (*conversa_contar_t)(void* ctx);
@@ -83,6 +95,24 @@ typedef bool (*conversa_enviar_t)(const char* texto, void* ctx);
 // O toque em "reenviar" de uma mensagem (o 'id' que conversa_msg_t trouxe). O
 // app decide e cuida do toque duplo: o componente chama a cada toque.
 typedef void (*conversa_reenviar_t)(uint32_t id, void* ctx);
+
+// O MENU DE SEGURAR (so quando o app der 'reagir' ou 'enviar_resposta'): o toque
+// num emoji chama reagir com o id da mensagem; "Responder" faz o proximo envio
+// sair por enviar_resposta (id da original). Devolve false = nao enviou.
+typedef void (*conversa_reagir_t)(uint32_t id, const char* emoji, void* ctx);
+typedef bool (*conversa_enviar_resposta_t)(const char* texto, uint32_t resposta_id, void* ctx);
+
+// A CONVERSA SEM LIMITE (so o Mesh usa; tudo opcional, o ESP-NOW ignora): o app guarda
+// so uma janela do historico, que desliza para tras e para frente conforme se rola.
+//  - chave: quem e a mensagem i, igual entre uma carga e outra (0 = nao sabe). E o que
+//    deixa a tela parada quando a janela anda: o componente acha o mesmo item de novo;
+//  - perto_da_ponta: a rolagem chegou perto de uma ponta da janela (-1 = a mais antiga,
+//    +1 = a mais nova). O app devolve true se vai carregar mais (e depois chama
+//    conversa_ponta_liberar) e false se nao ha mais nada ali;
+//  - descer: o toque no botao "descer" (a seta redonda no canto, com o contador).
+typedef uint32_t (*conversa_chave_t)(int i, void* ctx);
+typedef bool     (*conversa_ponta_t)(int ponta, void* ctx);
+typedef void     (*conversa_descer_t)(void* ctx);
 
 struct conversa_balao_s;
 
@@ -108,6 +138,15 @@ typedef struct {
   // estilo muda a medida dos baloes: escolha-o antes do primeiro desenho.
   conversa_estilo_t   estilo;
   conversa_reenviar_t reenviar;
+  // RESPOSTA E REACAO (nullptr = segurar num balao so copia, como sempre).
+  conversa_reagir_t          reagir;
+  conversa_enviar_resposta_t enviar_resposta;
+  // A CONVERSA SEM LIMITE (nullptr = como sempre). Depois do conversa_abrir.
+  conversa_chave_t  chave;
+  conversa_ponta_t  perto_da_ponta;
+  conversa_descer_t descer;       // com ele, o botao "descer" aparece quando se esta longe do fim
+  int               descer_n;     // o contador do botao: mensagens chegadas desde que saiu do fim (0 = sem)
+  bool              descer_sempre;   // o botao aparece mesmo no fim da janela (ha mais mensagens adiante)
 
   // Estado interno - o app nao mexe.
   lista_t   lista;
@@ -133,7 +172,26 @@ typedef struct {
   lgfx::LovyanGFX* disp;                 // para medir texto ao tocar no campo (so a tarefa de interface)
   bool      pode_escrever;        // o do ultimo desenho (o toque obedece o que esta na tela)
   area_t    tec;                  // onde o teclado abre (tela); largura 0 = o proprio retangulo
-  toque_longo_t lp;               // segurar num balao copia; no campo, cola
+  toque_longo_t lp;               // segurar num balao copia (ou abre o menu); no campo, cola
+  // O MENU aberto sobre uma mensagem (copiado na hora: a lista pode andar) e a
+  // RESPOSTA armada (resp_id != 0: a faixa "Respondendo a" esta acima da barra).
+  bool      menu_aberto;
+  uint32_t  menu_id;
+  char      menu_texto[CONVERSA_TEXTO];
+  char      menu_autor[16];
+  uint32_t  resp_id;
+  char      resp_autor[16];
+  char      resp_trecho[64];
+  // A ancora que mantem a tela parada quando a janela anda (conversa_ancorar), a faixa
+  // "N mensagens novas" (conversa_novas), o aviso de ponta e o botao descer.
+  bool      anc_ativa;
+  int       anc_i, anc_dy;
+  uint32_t  anc_chave;
+  uint32_t  novas_chave;
+  int       novas_n;
+  bool      novas_ir;
+  bool      ponta_pedida;
+  int       descer_sig, descer_cx, descer_cy;   // como o botao foi pintado (0 = escondido) e onde (tela)
 } conversa_t;
 
 void conversa_abrir(conversa_t* c, pintura_t* p, conversa_contar_t contar, conversa_ler_t ler,
@@ -158,6 +216,21 @@ bool conversa_teclado_aberto(const conversa_t* c);
 // estreita e erro de digitacao). 'ka' em coordenadas de TELA, com a MESMA base
 // do retangulo da conversa. Chamar antes de conversa_desenhar.
 void conversa_area_teclado(conversa_t* c, const area_t& ka);
+
+// A JANELA VAI ANDAR (conversa sem limite): chame ANTES de trocar os itens. Guarda o item
+// que esta no topo da tela e onde ele esta; ao re-medir, o componente o acha de novo (pela
+// 'chave') e poe a rolagem para ele ficar no mesmo lugar, e desloca o cache das medidas em vez
+// de re-medir tudo. Sem chave ou sem item, nao faz nada. Depois, conversa_mudou.
+void conversa_ancorar(conversa_t* c);
+// O app respondeu ao aviso de perto_da_ponta (a carga acabou): ele pode ser chamado de novo.
+void conversa_ponta_liberar(conversa_t* c);
+// A faixa "N mensagens novas" antes da mensagem de chave 'chave' (0 = sem faixa) e a conversa
+// aberta rolada para ela ficar no topo da tela (se ha mensagens depois dela para tanto).
+void conversa_novas(conversa_t* c, uint32_t chave, int n);
+// Vai ate a mensagem mais nova da janela (o fim da lista).
+void conversa_ao_fim(conversa_t* c);
+// Esta colada no fim (vendo a mensagem mais recente)?
+bool conversa_no_fim(const conversa_t* c);
 
 // A conversa mostrada mudou (outro canal, outra pessoa): fecha o teclado, volta
 // ao fim da lista e re-mede. O rascunho fica - e do usuario, nao da conversa.

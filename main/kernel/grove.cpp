@@ -103,6 +103,8 @@ static void disparar(bool reabrir)
 static bool cabo_mudou(void)
 {
   const grove_dono_t dono = tab5_grove_dono();
+  // Um app Berry usa G53/G54 como pinos: o fio e dele, nada de sondar por cima.
+  if (dono == GROVE_DONO_PINOS) { return false; }
   if (dono == GROVE_DONO_MESH) {
     if (tab5_mesh_silencio_ms() <= MESH_MUDO_MS) { return false; }
     ESP_LOGW(TAG, "radio mudo ha %us - devolvendo o Grove e sondando", (unsigned)(MESH_MUDO_MS / 1000));

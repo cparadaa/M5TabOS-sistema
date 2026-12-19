@@ -66,6 +66,8 @@ bool tab5_ssh_esquecer(const char* host, int porta);
 // senha) ficam no estado, e qualquer espectador responde.
 // Tudo seguro de qualquer tarefa e sem bloquear (a escrita vai por uma fila);
 // os retornos de assinatura rodam na tarefa da sessao e nao devem demorar.
+#define TAB5_SSH_LINHA_MAX 256   // bytes de uma linha do historico (com o NUL)
+
 typedef enum {
   TAB5_SSH_LIVRE = 0,     // nenhuma sessao
   TAB5_SSH_CONECTANDO,
@@ -84,10 +86,18 @@ typedef struct {
   int      cols, linhas;
   uint32_t versao;          // muda a cada mudanca de estado
   uint32_t tela;            // muda a cada mudanca na tela (o app redesenha)
+  bool     altela;          // a tela alternativa (nano, top, vim) esta ligada: nao ha historico nela
+  int      hist_n;          // linhas de historico que ha agora (ver tab5_ssh_sessao_historico_linha)
+  uint32_t hist_total;      // linhas ja guardadas desde o comeco; sobe a cada linha nova (quem esta
+                            // lendo la atras soma a diferenca para a tela nao andar)
 } tab5_ssh_sessao_info_t;
 
 // Abre (CONECTANDO). false = ja ha sessao, ou o pool nao deu tarefa.
-bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int cols, int linhas);
+// 'console' = o console local (tab5_terminal) que abriu, ou -1: as ultimas linhas
+// dele sao escritas na propria tela do emulador antes da saida do servidor (a
+// conversa segue em linha continua, e rolando para cima elas estao la) e, quando
+// a sessao termina, o que ela mostrou volta para o fim dele.
+bool tab5_ssh_sessao_abrir(const char* usuario, const char* host, int porta, int cols, int linhas, int console);
 void tab5_ssh_sessao_info(tab5_ssh_sessao_info_t* out);
 void tab5_ssh_sessao_confirmar(bool aceitar);   // em CONFIRMAR
 void tab5_ssh_sessao_senha(const char* senha);  // em SENHA (copiada e zerada depois)
@@ -115,5 +125,9 @@ typedef struct {
   bool     negrito, sublinhado;
 } tab5_ssh_celula_t;
 bool tab5_ssh_sessao_celulas(int linha, tab5_ssh_celula_t* out, int max);
+// O HISTORICO: o que saiu do alto da tela, so o texto (UTF-8, sem cor), de
+// i = 0 (a mais antiga) a hist_n - 1. Ha a partir da semeadura e some com a
+// sessao. false = fora do que ha.
+bool tab5_ssh_sessao_historico_linha(int i, char* out, size_t n);
 // O cursor (linha, coluna) e se ele aparece agora.
 void tab5_ssh_sessao_cursor(int* linha, int* coluna, bool* visivel);

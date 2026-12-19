@@ -53,7 +53,6 @@ size_t wr_anel_ocupado(const wr_anel_t* a)
   return (size_t)(a->escrito.load(std::memory_order_acquire) - a->lido.load(std::memory_order_acquire));
 }
 
-size_t wr_anel_livre(const wr_anel_t* a) { return WR_ANEL_BYTES - wr_anel_ocupado(a); }
 
 size_t wr_anel_escrever(wr_anel_t* a, const uint8_t* dados, size_t n)
 {

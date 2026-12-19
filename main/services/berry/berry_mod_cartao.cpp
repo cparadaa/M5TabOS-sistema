@@ -34,9 +34,10 @@ static bool pasta_do_app(void)
 }
 
 // So nomes simples (sem barra, sem ..): o script nao sai da pasta dele.
-static bool caminho(bvm* vm, char* out, size_t tam)
+// O nome e o argumento 'idx'. Usado tambem por tela.imagem (berry_interno.hpp).
+bool berry_arquivo_do_app(bvm* vm, int idx, char* out, size_t tam)
 {
-  const char* nome = arg_txt(vm, 1);
+  const char* nome = arg_txt(vm, idx);
   if (!C->app || !nome[0] || strchr(nome, '/') || strchr(nome, '\\') || strstr(nome, "..") || strlen(nome) > 48) {
     be_raise(vm, "cartao_error", "nome de arquivo invalido (so o nome, sem pasta)");
     return false;
@@ -45,21 +46,24 @@ static bool caminho(bvm* vm, char* out, size_t tam)
   snprintf(out, tam, "%s/%s", C->app->pasta, nome);
   return true;
 }
+static bool caminho(bvm* vm, char* out, size_t tam) { return berry_arquivo_do_app(vm, 1, out, tam); }
 
 static const long LER_MAX = 64 * 1024;
 
-// ler(nome) - o arquivo inteiro como texto, ou nil se nao existe (ate 64 KB).
-static int c_ler(bvm* vm)
+// O arquivo inteiro (ate LER_MAX) como texto na pilha do Berry, ou nil.
+// O cartao ja montado; desmonta. De cartao.ler e arquivos.ler.
+static int ler_inteiro(bvm* vm, const char* cam)
 {
-  char cam[160];
-  if (!caminho(vm, cam, sizeof(cam)) || !tab5_sd_montar()) { be_return_nil(vm); }
+  // Le pelo caminho (arquivos.ler aceita subpasta), mas antes grava o que
+  // estava pendente: a leitura ve a ultima escrita (regra de hal/tab5_sd.hpp).
+  tab5_sd_gravar_pendentes();
   FILE* f = fopen(cam, "rb");
   char* buf = nullptr;
   long n = 0;
   if (f) {
     n = tab5_sd_tamanho(f);
     if (n > LER_MAX) { n = LER_MAX; }
-    buf = (char*)heap_caps_malloc(n + 1, MALLOC_CAP_SPIRAM);
+    buf = n >= 0 ? (char*)heap_caps_malloc(n + 1, MALLOC_CAP_SPIRAM) : nullptr;   // -1 = o fseek falhou
     if (buf) { n = (long)fread(buf, 1, n, f); }
     fclose(f);
   }
@@ -70,20 +74,33 @@ static int c_ler(bvm* vm)
   be_return(vm);
 }
 
-static int escrever(bvm* vm, const char* modo)
+// ler(nome) - o arquivo inteiro como texto, ou nil se nao existe (ate 64 KB).
+static int c_ler(bvm* vm)
 {
   char cam[160];
-  if (!caminho(vm, cam, sizeof(cam)) || !tab5_sd_montar()) { be_pushbool(vm, false); be_return(vm); }
+  if (!caminho(vm, cam, sizeof(cam)) || !tab5_sd_montar()) { be_return_nil(vm); }
+  return ler_inteiro(vm, cam);
+}
+
+// GRAVAR pelas portas do cartao (hal/tab5_sd.hpp), nunca fopen direto:
+// substituir troca o arquivo inteiro de uma vez (queda de energia no meio
+// deixa o antigo ou o novo, nunca metade); acrescentar vai na ordem certa e,
+// com o cartao emprestado ao computador, espera no diario em vez de se perder.
+static int escrever(bvm* vm, bool substituir)
+{
+  char cam[160];
+  if (!caminho(vm, cam, sizeof(cam))) { be_pushbool(vm, false); be_return(vm); }   // valida o nome
+  char rel[48];
+  pasta_rel(C->app->nome, rel, sizeof(rel));
+  const char* nome = arg_txt(vm, 1);
   const char* t = arg_txt(vm, 2);
-  FILE* f = fopen(cam, modo);
-  bool ok = false;
-  if (f) { ok = fwrite(t, 1, strlen(t), f) == strlen(t); ok = (fclose(f) == 0) && ok; }
-  tab5_sd_desmontar();
+  const size_t n = strlen(t);
+  const bool ok = substituir ? tab5_sd_substituir(rel, nome, t, n) : tab5_sd_acrescentar(rel, nome, t, n);
   be_pushbool(vm, ok);
   be_return(vm);
 }
-static int c_gravar(bvm* vm)  { return escrever(vm, "wb"); }   // gravar(nome, texto): substitui
-static int c_anexar(bvm* vm)  { return escrever(vm, "ab"); }   // anexar(nome, texto): no fim
+static int c_gravar(bvm* vm)  { return escrever(vm, true); }    // gravar(nome, texto): substitui
+static int c_anexar(bvm* vm)  { return escrever(vm, false); }   // anexar(nome, texto): no fim
 
 static int c_existe(bvm* vm)
 {
@@ -153,6 +170,8 @@ static bool arq_meu(bvm* vm, const char* rel, char* out, size_t tam)
 static bool arq_qualquer(bvm* vm, const char* c, char* out, size_t tam)
 {
   if (c[0] != '/') { return arq_meu(vm, c, out, tam); }
+  // ".." subiria por cima das regras de visibilidade (pastas ocultas e com senha).
+  if (strstr(c, "..") || strchr(c, '\\')) { be_raise(vm, "arquivos_error", "caminho invalido: sem .."); return false; }
   snprintf(out, tam, "%s", c);
   size_t n = strlen(out);
   while (n > 1 && out[n - 1] == '/') { out[--n] = '\0'; }
@@ -226,21 +245,7 @@ static int a_ler(bvm* vm)
 {
   char cam[TAB5_ARQ_CAMINHO_MAX];
   if (!arq_meu(vm, arg_txt(vm, 1), cam, sizeof(cam)) || !tab5_sd_montar()) { be_return_nil(vm); }
-  FILE* f = fopen(cam, "rb");
-  char* buf = nullptr;
-  long n = 0;
-  if (f) {
-    n = tab5_sd_tamanho(f);
-    if (n > LER_MAX) { n = LER_MAX; }
-    buf = n >= 0 ? (char*)heap_caps_malloc(n + 1, MALLOC_CAP_SPIRAM) : nullptr;
-    if (buf) { n = (long)fread(buf, 1, n, f); }
-    fclose(f);
-  }
-  tab5_sd_desmontar();
-  if (!buf) { be_return_nil(vm); }
-  be_pushnstring(vm, buf, (size_t)n);
-  heap_caps_free(buf);
-  be_return(vm);
+  return ler_inteiro(vm, cam);
 }
 
 // copiar(origem [, subpasta]) - traz um arquivo ou pasta (ou uma lista deles,

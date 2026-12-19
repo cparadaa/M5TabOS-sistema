@@ -3,6 +3,7 @@
 // (tarefa, fila de envio, envios em voo) so conhece este contrato; cada via
 // o implementa num arquivo seu:
 //   mesh/tab5_mesh_enlace_serial.cpp   cabo Grove: UART + quadros 0x94 0xC3
+//   mesh/tab5_mesh_enlace_usb.cpp      cabo USB-A: serial CDC + os mesmos quadros (mesh/mesh_quadro.hpp)
 //   mesh/tab5_mesh_enlace_rede.cpp     internet (MQTT) e Bluetooth (BLE)
 //
 // O que passa por aqui e SEMPRE o corpo protobuf puro: ToRadio para enviar,
@@ -18,7 +19,7 @@
 #define MESH_ENLACE_QUADRO_MAX 1024
 
 typedef struct {
-  const char* nome;   // "Grove", "internet", "Bluetooth" (para o log)
+  const char* nome;   // "Grove", "USB", "internet", "Bluetooth" (para o log)
 
   // Instala o que a via precisa (UART, tomar o Grove, ligar o BLE...). false =
   // nao deu; o enlace desfaz o que ja tinha feito e loga o motivo.
@@ -52,6 +53,7 @@ typedef struct {
 } mesh_enlace_t;
 
 extern const mesh_enlace_t MESH_ENLACE_SERIAL;
+extern const mesh_enlace_t MESH_ENLACE_USB;
 extern const mesh_enlace_t MESH_ENLACE_INTERNET;
 extern const mesh_enlace_t MESH_ENLACE_BLE;
 

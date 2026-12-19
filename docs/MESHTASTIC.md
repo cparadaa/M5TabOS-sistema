@@ -93,10 +93,16 @@ pequeno do serviço:
 - **power** (3): `is_power_saving`, `ls_secs`, `min_wake_secs`.
 - **network** (4): `wifi_enabled`, `wifi_ssid`, `wifi_psk`, `ntp_server` -
   o Wi-Fi do próprio C6L, que alimenta o MQTT dele.
-- **display** (5): tela do C6L (`screen_on_secs`, `flip_screen`, `units`).
+- **display** (5): tela do C6L (`screen_on_secs`, `flip_screen`, `units`,
+  `use_12h_clock`).
 - **lora** (6): `region` (BR_902 = 26), `modem_preset` (LONG_FAST = 0 …),
   `hop_limit`, `tx_enabled`, `tx_power`, `channel_num`,
   `sx126x_rx_boosted_gain`, `ignore_mqtt`, `config_ok_to_mqtt`.
+  O Tab5 também edita (device) `rebroadcast_mode` (6), `buzzer_mode` (13),
+  `led_heartbeat_disabled` (12) e `tzdef` (11, texto POSIX do fuso; vazio = a
+  telinha mostra UTC); (position) `broadcast_smart_minimum_distance` (10) e
+  `_interval_secs` (11); (neighbor_info) `enabled`, `update_interval` (mín.
+  14400 s) e `transmit_over_lora`.
 - **bluetooth** (7): `enabled`, `mode` (PIN aleatório/fixo/sem), `fixed_pin`.
 - **security** (8): chaves, `admin_key` (até 3), `serial_enabled`,
   `admin_channel_enabled`. **Não mexer** sem saber: trava o nó para fora.

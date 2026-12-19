@@ -42,7 +42,6 @@ void tab5_usb_phy_para_o_otg(void)
   usb_wrap_ll_phy_select(&USB_WRAP, 0);       // OTG -> PHY 0 (USB-C), JTAG -> PHY 1
 }
 
-bool tab5_usb_phy_no_otg(void) { return s_phy_no_otg; }
 
 // O estado dos registradores que decidem se o computador ve o console - no
 // LOG DO CARTAO, porque e justamente quando o console nao volta que o cabo

@@ -28,7 +28,7 @@ set(M5_SEM_APPS "" CACHE STRING "Apps (nome da pasta sem app_) fora deste build"
 # OS APPS DO SISTEMA, na ordem de fabrica da home (ver "A LISTA DE
 # APLICATIVOS" abaixo). E tambem o que a variante sistema e a berry levam, e o
 # que ferramentas/publicar.sh copia para o repositorio publico.
-set(m5_apps_sistema mesh espnow config arquivos notas musica webradio lan video terminal editor tarefas energia imu camera exemplo)
+set(m5_apps_sistema mesh espnow config arquivos notas musica webradio lan video terminal editor tarefas energia imu radar camera exemplo)
 
 # QUEM FICA DE FORA: os de -DM5_SEM_APPS, os da VARIANTE (variantes/*.cmake,
 # ver docs/VARIANTES.md) e, com M5_SO_SISTEMA, todo app que nao e do sistema.
@@ -195,6 +195,18 @@ if(M5_BERRY)
     target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/../berry_exemplos/Ola.be" TEXT)
     # A PAGINA DO EDITOR WEB (services/berry_web): servida da flash, inteira.
     target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/berry_web.html" TEXT)
+    # A pagina da Ajuda no navegador (desenha o texto de docs/BERRY_API*.md).
+    target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/services/berry_ajuda.html" TEXT)
+    # A AJUDA DO EDITOR (app Editor e editor web): a propria docs/BERRY_API.md
+    # e a traducao BERRY_API.en.md (berry_ajuda escolhe pelo idioma). O editor
+    # do aparelho guarda posicoes em int16: cada uma ate 32 KB.
+    foreach(m5_ajuda BERRY_API.md BERRY_API.en.md)
+        file(SIZE "${CMAKE_CURRENT_SOURCE_DIR}/../docs/${m5_ajuda}" m5_ajuda_tam)
+        if(m5_ajuda_tam GREATER 32000)
+            message(FATAL_ERROR "docs/${m5_ajuda} tem ${m5_ajuda_tam} bytes; a Ajuda do Editor cabe ate 32000")
+        endif()
+        target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_SOURCE_DIR}/../docs/${m5_ajuda}" TEXT)
+    endforeach()
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE M5_COM_BERRY=0)
 endif()

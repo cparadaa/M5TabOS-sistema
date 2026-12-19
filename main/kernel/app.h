@@ -319,6 +319,17 @@ typedef struct {
   // tab5_escrever) desenham o texto sobre essa cor. Cada app liga isto quando
   // for migrado para o tema - enquanto false, continua tudo no preto de antes.
   bool fundo_tema;
+
+  // RESERVA NO TOPO DA AREA (opcional, nullptr = nenhuma). Devolve, em px, quanto
+  // do topo da area util o app quer so para ele (uma faixa de estado, p.ex.).
+  // CONTRATO: sistema_area(), o 'a' do desenhar() e as coordenadas do toque ja
+  // vem SEM essa faixa (desenho e toque usam sempre a mesma area). O sistema nao
+  // pinta nada nela: o app a desenha no proprio desenhar(), em
+  // sistema_area().y - reserva (o recorte do app a inclui). E funcao, e nao
+  // numero, porque a faixa pode aparecer e sumir: quando o valor muda, o app
+  // pede sistema_pedir_redesenho_completo() para as paginas se refazerem.
+  // Um toque na faixa chega com y < 0.
+  int (*reserva_topo)(void);
 } app_t;
 
 // ---------------------------------------------------------------------------
@@ -426,7 +437,6 @@ static inline uint32_t sistema_ritmo_ms(uint32_t acordado_ms, uint32_t repouso_m
 #define ECONOMIA_SEGURA_RECURSOS (1u << 2)   // algum recurso em uso proibe o sono leve (kernel/recursos)
 void     sistema_economia_segurar(uint32_t quem, bool sim);
 uint32_t sistema_economia_seguros(void);   // os bits de quem segura agora (0 = ninguem)
-uint32_t sistema_acordado_bits(void);      // os bits SISTEMA_ACORDADO_* pedidos agora (so leitura, para o console)
 
 // ---------------------------------------------------------------------------
 // AVISOS - o servico diz o que mudou, o app interessado e redesenhado na hora

@@ -37,6 +37,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "tab5_mesh.hpp"
+#include "mesh_tz.hpp"   // mesh_tz_posix: o fuso do Tab5 no formato do no
 
 // O que da para mudar. Cada um e UM campo de UMA secao (ver CAMPOS no .cpp).
 typedef enum {
@@ -58,6 +59,18 @@ typedef enum {
   // publico (endereco que nao e IP privado) descarta a mensagem de outro no
   // sem o carimbo (MQTT.cpp, onSend: "DontMqttMeBro"). Desligado e o padrao.
   MESH_CFG_OK_MQTT,
+  MESH_CFG_REBROADCAST,    // Config.device.rebroadcast_mode (quais mensagens o no repete)
+  MESH_CFG_LED_APAGADO,    // Config.device.led_heartbeat_disabled (a tela mostra invertido)
+  MESH_CFG_BUZINA,         // Config.device.buzzer_mode
+  MESH_CFG_POS_DIST,       // Config.position.broadcast_smart_minimum_distance (m)
+  MESH_CFG_POS_INTERV,     // Config.position.broadcast_smart_minimum_interval_secs
+  MESH_CFG_GIRAR,          // Config.display.flip_screen
+  MESH_CFG_RELOGIO12,      // Config.display.use_12h_clock
+  MESH_CFG_UNIDADES,       // Config.display.units (0 metrico, 1 imperial)
+  MESH_CFG_IGNORA_MQTT,    // Config.lora.ignore_mqtt
+  MESH_CFG_VIZ,            // ModuleConfig.neighbor_info.enabled
+  MESH_CFG_VIZ_S,          // ModuleConfig.neighbor_info.update_interval (minimo 14400 no firmware)
+  MESH_CFG_VIZ_LORA,       // ModuleConfig.neighbor_info.transmit_over_lora
   MESH_CFG_N
 } mesh_cfg_campo_t;
 
@@ -93,6 +106,8 @@ typedef struct {
   bool     wifi_conhecido;         // a secao network veio no dump
   bool     wifi_ligado;            // Config.network.wifi_enabled
   char     wifi_ssid[33];          // Config.network.wifi_ssid (a senha nunca e lida)
+  bool     tz_conhecido;           // a secao device veio no dump
+  char     tz[33];                 // Config.device.tzdef ("" = a telinha do no mostra UTC)
   char     aviso[96];              // ultimo ClientNotification do no
   uint32_t aviso_ms;               // uptime nosso quando chegou; 0 = nenhum
 } mesh_cfg_t;
@@ -117,8 +132,16 @@ typedef struct {
   int32_t precisao;                // ver mesh_cfg_t.precisao
   bool    uplink_muda;             // set_channel no primario com o uplink novo
   bool    uplink;
+  bool    tz_muda;                 // tzdef (string, vai na secao device)
+  char    tz[33];
 } mesh_cfg_mudanca_t;
 bool mesh_cfg_gravar(const mesh_cfg_mudanca_t* m);
+
+// Interruptor do Wi-Fi mexido SEM rede nova: a secao network e regravada inteira
+// e a senha do no nao volta no dump, entao reenvia a rede atual COM a senha que
+// o Tab5 guardou (services/tab5_mesh_wifi_no), para o no nao perder a dele.
+// Chamar antes de mesh_cfg_gravar, com wifi_muda ja marcado.
+void mesh_cfg_wifi_reenviar_atual(mesh_cfg_mudanca_t* m, const mesh_cfg_t* c);
 
 // A REGRA MQTT x PROXY do no, aplicada nas duas pontas da MESMA transacao
 // (o app chama depois de decidir o valor novo do campo que a pessoa tocou e

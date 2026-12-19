@@ -95,7 +95,7 @@ uma compila no servidor, é gravada e testada no Tab5 antes da próxima.
 8. **Estrutura de configuração no padrão Meshtastic** (apps do celular e web
    client): "Rádio" (Usuário, Canais, Dispositivo, Posição, Energia, Rede,
    Tela, LoRa, Bluetooth, Segurança) e "Módulos" (MQTT, Serial, Telemetria,
-   etc.), mais a parte do Tab5 (via de conexão: Grove/Internet/Bluetooth).
+   etc.), mais a parte do Tab5 (via de conexão: Grove/Internet/Bluetooth/USB-A, esta última com o C6L espetado na USB-A, serial CDC em `mesh/tab5_mesh_enlace_usb.cpp`).
    Desenho aprovado em 23/11: página "Configurar" no trilho, lista de seções
    (Conexão do Tab5, Rádio, Módulos, Tab5, Manutenção) e a página escolhida ao
    lado; cores só do `tab5_tema.hpp`; barra "Gravar no nó" com borda amarela

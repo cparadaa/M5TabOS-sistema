@@ -509,6 +509,12 @@ void tab5_terminal_tela(int t, bool aberta)
   if (x) { x->app_aberto = aberta; }
 }
 
+void tab5_terminal_colunas(int t, int colunas)
+{
+  term_t* const x = inst(t);
+  if (x) { x->sessao.colunas = colunas; }
+}
+
 bool tab5_terminal_enviar(int t, const char* linha)
 {
   if (!linha) { return false; }
@@ -579,6 +585,14 @@ void tab5_terminal_interromper(int t)
   destravar();
   if (algo) { x->parar = true; }
   else      { aviso(x, "^C\n"); }
+}
+
+void tab5_terminal_acrescentar(int t, const char* texto, term_tipo_t tipo)
+{
+  term_t* const x = inst(t);
+  if (!x || !texto) { return; }
+  escrever(x, texto, (int)strlen(texto), tipo);
+  escrever(x, "\n", 1, tipo);   // uma linha vazia tambem e linha (por_byte)
 }
 
 bool tab5_terminal_ocupado(int t)

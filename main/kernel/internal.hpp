@@ -72,13 +72,14 @@ extern bool         s_sujo_dados;      // so um VALOR mudou - pede repintura inc
 extern bool         s_nav_travada;     // navegacao travada (teclado/captura na tela)
 extern bool         s_bloqueado;       // tela de bloqueio na frente de tudo (home ou app ficam por baixo)
 extern bool         s_painel_avisos;   // central de avisos aberta por cima do app/home
+extern bool         s_painel_apps;     // painel de apps (recentes + fundo) por cima do app/home
 
 // O APP ESTA ESCONDIDO atras de algo do sistema (bloqueio ou central de
 // avisos). Enquanto for verdade ele nao recebe toque, tecla nem aviso - nao
 // esta visivel, e um app que "le" o que mostra (conversa) marcaria como lido
 // o que ninguem viu. UMA regra so, para nao esquecer um dos dois em algum
 // dos caminhos de entrada.
-static inline bool sistema_app_encoberto(void) { return s_bloqueado || s_painel_avisos; }
+static inline bool sistema_app_encoberto(void) { return s_bloqueado || s_painel_avisos || s_painel_apps; }
 
 // HA UM APP ABERTO DE VERDADE: ao_abrir() ja rodou. Nem "abrindo..." (SD
 // montando) nem recusado (tela de motivo do sistema) - nesses dois o app nao
@@ -165,9 +166,12 @@ void home_ordem_carregar(void);
 void desenhar_bloqueio(lgfx::LovyanGFX& d, const area_t& a, bool completo);
 void bloquear_tela(void);
 // A TELA ACABOU DE LIGAR (boot ou despertar): a UNICA regra de quando a
-// tela de bloqueio aparece. Ajuste ligado e ainda nao bloqueada: bloqueia;
-// ja bloqueada: sorteia outra animacao. Quem liga a tela chama isto, e so.
+// tela de bloqueio aparece. Ajuste ligado e ainda nao bloqueada: bloqueia.
+// Quem liga a tela chama isto, e so.
 void bloqueio_ao_ligar_tela(void);
+// A TELA VAI APAGAR: bloqueia (ajuste ligado), sorteia outra animacao e ja
+// pinta o fundo dela em 'a' (a area do bloqueio), para o despertar so mostrar.
+void bloqueio_ao_apagar_tela(const area_t& a);
 void desbloquear_tela(void);
 
 // CENTRAL DE AVISOS (shell.cpp). Tocar a barra de status abre uma lista de
@@ -178,6 +182,14 @@ void painel_avisos_abrir(bool abrir);
 bool painel_avisos_mudou(void);
 bool painel_avisos_dados_mudou(void);   // so o miniplayer (passada de dados)
 void desenhar_painel_avisos(lgfx::LovyanGFX& d, const area_t& a, bool completo);
+
+// PAINEL DE APPS (shell_apps.cpp): os apps usados por ultimo e as partes de
+// fundo rodando. Abre com o deslize para cima a partir da faixa de navegacao.
+void painel_apps_abrir(bool abrir);
+bool painel_apps_mudou(void);
+void desenhar_painel_apps(lgfx::LovyanGFX& d, const area_t& a, bool completo);
+void painel_apps_tocar(const area_t& a, int tx, int ty);
+void apps_recentes_anotar(const app_t* app);   // abrir_app anota cada app aberto
 
 void atualizar_linha_servicos(void);   // testa e redesenha a faixa GROVE/CARTAO da home, se mudou
 

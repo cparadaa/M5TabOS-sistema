@@ -26,6 +26,7 @@
 #include "tab5_unicode.hpp"   // tab5_utf8_valido
 #include "tab5_memoria.hpp"
 #include "tab5_wifi.hpp"
+#include "tab5_traduzivel.h"   // N_(): marca o texto; a tela traduz com tr()
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -387,12 +388,12 @@ static ses_resultado_t erro_de_abertura(wr_sessao_t* s, esp_http_client_handle_t
   int codigo = 0, flags = 0;
   esp_http_client_get_and_clear_last_tls_error(h, &codigo, &flags);
   ESP_LOGW(TAG, "abrir: %s (tls %d, flags 0x%x)", esp_err_to_name(e), codigo, (unsigned)flags);
-  if (flags != 0) { return fatal(s, "certificado inválido"); }
+  if (flags != 0) { return fatal(s, N_("certificado inválido")); }
   // Nao conectou: o endereco guardado pelo DNS pode ser de um servidor fora do
   // ar. Esquecer faz a proxima tentativa perguntar de novo (e talvez cair em
   // outro endereco do mesmo nome).
   if (e == ESP_ERR_HTTP_CONNECT) { tab5_wifi_dns_esquecer(); }
-  definir_erro(s, "sem conexão");
+  definir_erro(s, N_("sem conexão"));
   return SES_FALHA;
 }
 
@@ -456,17 +457,17 @@ static bool abrir(wr_sessao_t* s, esp_http_client_handle_t h, ses_resultado_t* r
     zerar_cabecalhos(s);
     const esp_err_t e = esp_http_client_open(h, 0);
     if (e != ESP_OK) { *r = erro_de_abertura(s, h, e); return false; }
-    if (esp_http_client_fetch_headers(h) < 0) { definir_erro(s, "sem resposta"); *r = SES_FALHA; return false; }
+    if (esp_http_client_fetch_headers(h) < 0) { definir_erro(s, N_("sem resposta")); *r = SES_FALHA; return false; }
     const int status = esp_http_client_get_status_code(h);
 
     if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-      if (redir >= REDIRECIONA_MAX) { *r = fatal(s, "redirecionamentos demais"); return false; }
+      if (redir >= REDIRECIONA_MAX) { *r = fatal(s, N_("redirecionamentos demais")); return false; }
       // O cliente nao deixa um https mandar para http (ESP_ERR_HTTP_REDIRECT_DOWNGRADE).
       char destino[WEBRADIO_URL];
       if (esp_http_client_set_redirection(h) != ESP_OK
        || esp_http_client_get_url(h, destino, sizeof(destino)) != ESP_OK
        || !wr_url_valida(destino)) {
-        *r = fatal(s, "redirecionamento inválido");
+        *r = fatal(s, N_("redirecionamento inválido"));
         return false;
       }
       esp_http_client_close(h);
@@ -480,7 +481,7 @@ static bool abrir(wr_sessao_t* s, esp_http_client_handle_t h, ses_resultado_t* r
         snprintf(t, sizeof(t), "servidor recusou (HTTP %d)", status);
         *r = fatal(s, t);
       } else {
-        definir_erro(s, "servidor indisponível");
+        definir_erro(s, N_("servidor indisponível"));
         *r = SES_FALHA;
       }
       return false;
@@ -490,13 +491,13 @@ static bool abrir(wr_sessao_t* s, esp_http_client_handle_t h, ses_resultado_t* r
     // destino, como num redirecionamento (conta no mesmo limite).
     bool pls = false;
     const conteudo_t conteudo = classificar(s, h, &pls);
-    if (conteudo == CONTEUDO_HLS) { *r = fatal(s, "HLS não suportado"); return false; }
+    if (conteudo == CONTEUDO_HLS) { *r = fatal(s, N_("HLS não suportado")); return false; }
     if (conteudo == CONTEUDO_AUDIO) { return true; }
-    if (redir >= REDIRECIONA_MAX) { *r = fatal(s, "redirecionamentos demais"); return false; }
+    if (redir >= REDIRECIONA_MAX) { *r = fatal(s, N_("redirecionamentos demais")); return false; }
     char destino[WEBRADIO_URL];
-    if (!url_da_playlist(s, h, pls, destino, sizeof(destino))) { *r = fatal(s, "playlist inválida"); return false; }
+    if (!url_da_playlist(s, h, pls, destino, sizeof(destino))) { *r = fatal(s, N_("playlist inválida")); return false; }
     esp_http_client_close(h);
-    if (esp_http_client_set_url(h, destino) != ESP_OK) { *r = fatal(s, "playlist inválida"); return false; }
+    if (esp_http_client_set_url(h, destino) != ESP_OK) { *r = fatal(s, N_("playlist inválida")); return false; }
   }
 }
 
@@ -515,7 +516,7 @@ static bool conferir_resposta(wr_sessao_t* s, esp_http_client_handle_t h, bool s
     dica = WR_FMT_AAC;
   } else if (tipo[0] && strcmp(tipo, "application/octet-stream")) {
     ESP_LOGW(TAG, "tipo recusado: %s", tipo);
-    *r = fatal(s, "formato não suportado");
+    *r = fatal(s, N_("formato não suportado"));
     return false;
   }
 
@@ -597,7 +598,7 @@ static ses_resultado_t conexao(wr_sessao_t* s, bool sem_icy, int64_t* transmitiu
   c.event_handler = ao_evento;
   c.user_data = s;                               // o evento escreve nos cabecalhos desta sessao
   esp_http_client_handle_t h = esp_http_client_init(&c);
-  if (!h) { definir_erro(s, "sem memória"); return SES_FALHA; }
+  if (!h) { definir_erro(s, N_("sem memória")); return SES_FALHA; }
   if (!sem_icy) { esp_http_client_set_header(h, "Icy-MetaData", "1"); }
 
   ses_resultado_t r = SES_FALHA;
@@ -642,12 +643,12 @@ static void tarefa_rede(void* arg)
     // SEM WI-FI: espera ate 15 s (voltando assim que conectar), sem contar tentativa.
     if (tab5_wifi_estado() != TAB5_WIFI_CONECTADO) {
       s->fase.store(WR_REDE_ESPERANDO);
-      definir_erro(s, "sem Wi-Fi");
+      definir_erro(s, N_("sem Wi-Fi"));
       for (uint32_t t = 0; t < SEM_WIFI_ESPERA_MS && tab5_wifi_estado() != TAB5_WIFI_CONECTADO; t += 100) {
         if (!esperar_ms(s, 100)) { break; }
       }
       if (!s->parar.load() && esp_timer_get_time() - sem_conseguir_desde >= DESISTE_US) {
-        definir_erro(s, "sem Wi-Fi");
+        definir_erro(s, N_("sem Wi-Fi"));
         desistiu = true;
       }
       continue;
@@ -659,7 +660,7 @@ static void tarefa_rede(void* arg)
       s->fase.store(WR_REDE_CONECTANDO);
       r = conexao(s, sem_icy, &transmitiu_us);
     } else {
-      definir_erro(s, "pouca memória");
+      definir_erro(s, N_("pouca memória"));
     }
 
     if (r == SES_PARADA) { break; }
@@ -671,7 +672,7 @@ static void tarefa_rede(void* arg)
     if (transmitiu_us >= BOM_US) { espera_s = 1; }
     contar_reconexao(s);
     if (esp_timer_get_time() - sem_conseguir_desde >= DESISTE_US) {
-      definir_erro(s, "estação fora do ar");
+      definir_erro(s, N_("estação fora do ar"));
       desistiu = true;
       break;
     }

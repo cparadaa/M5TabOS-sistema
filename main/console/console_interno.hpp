@@ -149,6 +149,7 @@ void c_enviar(int argc, char** argv);
 
 // BANCADA
 void c_grove(int argc, char** argv);
+void c_pinos(int argc, char** argv);
 int  cmd_i2c(int argc, char** argv);
 void cmd_camera(int argc, char** argv);
 void cmd_foto(void);

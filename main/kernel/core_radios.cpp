@@ -10,6 +10,7 @@
 #include "grove.hpp"
 #include "tab5_mesh.hpp"
 #include "tab5_mesh_ble.hpp"
+#include "tab5_usb.hpp"
 #include "esp_log.h"
 #include "core_interno.hpp"
 
@@ -37,6 +38,7 @@ static void bt_mesh_subir(void*)
 // cobre a falta do no e o proprio servico, que abre a internet enquanto o
 // BLE procura.
 static void mesh_internet_subir(void*) { tab5_mesh_iniciar_internet(); }
+static void mesh_usb_subir(void*) { tab5_mesh_iniciar(); }   // para a internet, se for ela, e sobe a USB-A
 static void mesh_internet_descer(void*)
 {
   if (tab5_mesh_servico_ativo() && tab5_mesh_via() == AJUSTES_MESH_INTERNET) { tab5_mesh_parar(); }
@@ -48,6 +50,14 @@ void vigiar_mesh_internet(uint32_t t)
   if (t - s_ultima < 15000) { return; }
   s_ultima = t;
   const bool ativo_net = tab5_mesh_servico_ativo() && tab5_mesh_via() == AJUSTES_MESH_INTERNET;
+  // CABO USB-A ESCOLHIDO E O C6L ESPETADO: o cabo e o principal, como no Grove.
+  // O Grove tem a sondagem para subir o servico; a USB-A nao tinha ninguem - no
+  // boot com o C6L ja espetado a internet subia como tapa-buraco e ficava, ate
+  // escolher a via de novo. Esta vigia sobe a USB-A (derrubando a internet).
+  if (ajustes_mesh_via() == AJUSTES_MESH_USB && tab5_usb_serial_presente()) {
+    if (!tab5_mesh_servico_ativo() || ativo_net) { sistema_trabalho_solto(mesh_usb_subir, nullptr); }
+    return;
+  }
   // INTERNET ESCOLHIDA em Ajustes: e a via, nao o tapa-buraco - roda mesmo com
   // o C6L no cabo (a prioridade do Grove ja foi exercida no achado; ver
   // kernel/grove.cpp). So precisa do Wi-Fi.

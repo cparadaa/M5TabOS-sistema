@@ -10,6 +10,8 @@
 #include "tela_virtual.hpp"
 #include "tab5_glifos.hpp"
 #include "berry_espelho.hpp"
+#include "tab5_imagem.hpp"
+#include "tab5_sd.hpp"
 #include "berry_interno.hpp"
 
 // O TECLADO VIRTUAL DO SISTEMA (um so: so um app Berry fica aberto por vez).
@@ -124,6 +126,43 @@ static int t_liberar(bvm* vm)
   delete c;
   C->app->camadas[n - 1] = nullptr;
   be_return_nil(vm);
+}
+
+// tela.imagem(c, nome) - le uma imagem da pasta do app (JPG, PNG, BMP, QOI;
+// do GIF, o primeiro quadro) para dentro da camada c: na maior escala que
+// cabe (so reduz), centralizada, o resto preto. Depois e so colar a camada
+// em todo quadro - a imagem fica na memoria. LE O CARTAO E DECODIFICA (dezenas
+// a centenas de ms): chame no abrir() ou num toque, nunca a cada quadro.
+static int t_imagem(bvm* vm)
+{
+  lgfx::LGFX_Sprite* c = camada_de(vm, 1);
+  char cam[160];
+  if (!c || !berry_arquivo_do_app(vm, 2, cam, sizeof(cam))) { be_pushbool(vm, false); be_return(vm); }
+  bool ok = false;
+  if (tab5_sd_montar()) {
+    tab5_sd_gravar_pendentes();   // a leitura ve a ultima escrita (hal/tab5_sd.hpp)
+    ok = tab5_imagem_desenhar(cam, c, nullptr);
+    tab5_sd_desmontar();
+  }
+  be_pushbool(vm, ok);
+  be_return(vm);
+}
+
+// tela.imagem_tamanho(nome) -> [largura, altura] da imagem, ou nil (para criar
+// a camada do tamanho certo antes de tela.imagem).
+static int t_imagem_tamanho(bvm* vm)
+{
+  char cam[160];
+  if (!berry_arquivo_do_app(vm, 1, cam, sizeof(cam)) || !tab5_sd_montar()) { be_return_nil(vm); }
+  int l = 0, a = 0;
+  const bool ok = tab5_imagem_tamanho(cam, &l, &a);
+  tab5_sd_desmontar();
+  if (!ok) { be_return_nil(vm); }
+  lista_nova(vm);
+  l_int(vm, l);
+  l_int(vm, a);
+  fim(vm);
+  be_return(vm);
 }
 
 static int t_colar(bvm* vm);   // depois do medir_prim (e medida como desenho)
@@ -406,6 +445,7 @@ const membro_t BERRY_MOD_TELA[] = {
   { "cortar", t_cortar },
   { "arredondado", t_arredondado }, { "triangulo", t_triangulo }, { "pixel", t_pixel },
   { "camada", t_camada }, { "alvo", t_alvo }, { "colar", t_colar }, { "liberar", t_liberar },
+  { "imagem", t_imagem }, { "imagem_tamanho", t_imagem_tamanho },
   { "ESQUERDA", nullptr, 0 }, { "CENTRO", nullptr, 1 }, { "DIREITA", nullptr, 2 },
   { "PRETO", nullptr, TFT_BLACK }, { "BRANCO", nullptr, TFT_WHITE },
   { "VERMELHO", nullptr, TFT_RED }, { "VERDE", nullptr, TFT_GREEN },

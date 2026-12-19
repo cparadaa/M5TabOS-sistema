@@ -745,6 +745,7 @@ static const comando_t COMANDOS[] = {
     "c6 sono\to estado e os contadores dos dois lados\n"
     "c6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\n"
     "c6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\n"
+    "c6 rastreio\tonde o bring-up do C6 parou (passo, trava do SDIO, eventos); com o enlace de pe\n"
     "c6 travas\tas travas de PM do C6 (quem impede o light sleep dele)\n"
     "c6 laco <N>\tteste: dorme e acorda N vezes com esperas sorteadas"),
     N_("Exige o WiFi ligado. A gravacao confere a imagem antes, e o C6 volta\n"
@@ -909,6 +910,12 @@ static const comando_t COMANDOS[] = {
     c_grove,
     N_("grove cru 9600\tum GPS esta falando no cabo?\n"
     "grove trocar\tdepois de plugar outro modulo") },
+  { "pinos", "", G_BANCADA,
+    N_("mapa dos GPIOs: quem do sistema usa cada um e o que o app liga nos livres"),
+    N_("pinos\tos 55 pinos (G0-G54), o dono de cada um e o uso atual"),
+    N_("Os livres sao os do modulo Berry 'pinos'. O mapa mora em hal/tab5_pinos.cpp:\n"
+    "um driver novo que pegar um pino entra la e o pino sai da lista do usuario."),
+    c_pinos },
   { "i2c", "", G_BANCADA,
     N_("procura dispositivos I2C num par de pinos"),
     N_("i2c <sda> <scl>\tvarre os enderecos (ex.: i2c 49 50)\n"
@@ -1218,13 +1225,80 @@ static void imprimir_recuado(const char* t, const char* recuo)
   }
 }
 
-// Linhas "esquerda\tdireita" em duas colunas. A esquerda que nao cabe na
-// coluna fica sozinha, e a explicacao desce para a linha de baixo, alinhada -
-// cortar um caminho de arquivo no meio estragaria o exemplo para copiar.
+// AJUDA EM DUAS COLUNAS, NA LARGURA DE QUEM LE. A coluna da explicacao fica
+// em 32 numa tela larga (a serial, o PC, o Terminal deitado); numa estreita
+// (o Terminal em pe, ~50 colunas) ela chega para a esquerda, e a explicacao
+// longa quebra por palavra ALINHADA na propria coluna, em vez de continuar no
+// comeco da linha. A esquerda que nao cabe na coluna fica sozinha e a
+// explicacao desce, com recuo curto - cortar um caminho de arquivo no meio
+// estragaria o exemplo para copiar.
 #define AJUDA_COLUNA 32
+#define AJUDA_LARGURA_PADRAO 100   // quem nao diz a largura (a serial): nao quebra antes disso
+
+// Caracteres (nao bytes) de um trecho UTF-8: o acento nao conta dobrado.
+static int letras(const char* t, int n)
+{
+  int k = 0;
+  for (int i = 0; i < n; ++i) { if (((uint8_t)t[i] & 0xC0) != 0x80) { ++k; } }
+  return k;
+}
+
+static int largura_sessao(void)
+{
+  const int c = sessao()->colunas;
+  return c > 0 ? c : AJUDA_LARGURA_PADRAO;
+}
+
+// Onde a explicacao comeca (contando os 2 espacos da margem).
+static int ajuda_coluna(void)
+{
+  const int larg = largura_sessao();
+  if (larg >= 80) { return AJUDA_COLUNA; }
+  const int c = larg * 2 / 5;
+  return c < 12 ? 12 : c;
+}
+
+// Escreve 'dir' a partir da coluna 'recuo', quebrando por palavra na largura
+// da sessao; a primeira linha ja esta na coluna (quem chama escreveu o resto).
+static void explicacao_quebrada(const char* dir, int n, int recuo)
+{
+  const int cabe = largura_sessao() - recuo;
+  bool primeira = true;
+  while (n > 0) {
+    // o pedaco que cabe, cortado no ultimo espaco (palavra maior que a linha vai inteira)
+    int fim = n, corte = -1, k = 0;
+    for (int i = 0; i < n; ++i) {
+      if (((uint8_t)dir[i] & 0xC0) != 0x80) { if (++k > (cabe > 8 ? cabe : 8)) { fim = i; break; } }
+      if (dir[i] == ' ') { corte = i; }
+    }
+    if (fim < n && corte > 0) { fim = corte; }
+    printf("%*s%.*s\n", primeira ? 0 : recuo, "", fim, dir);
+    primeira = false;
+    while (fim < n && dir[fim] == ' ') { ++fim; }
+    dir += fim; n -= fim;
+  }
+  if (primeira) { printf("\n"); }
+}
+
+// Uma linha de ajuda: "  " + esquerda + explicacao na coluna.
+static void linha_ajuda(const char* prefixo, const char* esq, int ne, const char* dir, int nd)
+{
+  const int col = ajuda_coluna();
+  const int a = letras(prefixo, (int)strlen(prefixo)) + letras(esq, ne);
+  if (2 + a + 1 <= col) {
+    printf("  %s%.*s%*s", prefixo, ne, esq, col - 2 - a, "");
+    explicacao_quebrada(dir, nd, col);
+  } else {
+    printf("  %s%.*s\n", prefixo, ne, esq);
+    // sem espaco para a coluna: recuo curto numa tela estreita, a coluna numa larga
+    const int recuo = largura_sessao() >= 80 ? col : 6;
+    printf("%*s", recuo, "");
+    explicacao_quebrada(dir, nd, recuo);
+  }
+}
+
 static void imprimir_colunas(const char* texto, const char* prefixo, bool traduzir)
 {
-  const int larg = AJUDA_COLUNA - (int)strlen(prefixo);
   const bool ingles = traduzir && help_em_ingles();
   for (const char* t0 = texto; t0 && *t0; ) {
     const char* fim = strchr(t0, '\n');
@@ -1238,8 +1312,7 @@ static void imprimir_colunas(const char* texto, const char* prefixo, bool traduz
       printf("  %s%.*s\n", prefixo, n, t);
     } else {
       const int a = (int)(tab - t);
-      if (a <= larg) { printf("  %s%-*.*s %.*s\n", prefixo, larg, a, t, n - a - 1, tab + 1); }
-      else           { printf("  %s%.*s\n  %*s %.*s\n", prefixo, a, t, AJUDA_COLUNA, "", n - a - 1, tab + 1); }
+      linha_ajuda(prefixo, t, a, tab + 1, n - a - 1);
     }
     t0 += n0 + (fim ? 1 : 0);
   }
@@ -1321,6 +1394,12 @@ static const linux_t LINUX[] = {
   { "ssh <usuario>@<host>","ssh <user>@<host>",   "ssh",        "terminal remoto",                      "remote shell" },
 };
 
+// Uma linha de ajuda com os dois lados ja prontos (sem TAB).
+static void ajuda_par(const char* esq, const char* dir)
+{
+  linha_ajuda("", esq, (int)strlen(esq), dir, (int)strlen(dir));
+}
+
 static void ajuda_linux(void)
 {
   const bool en = help_em_ingles();
@@ -1328,14 +1407,14 @@ static void ajuda_linux(void)
   printf("%s\n", en ? tr("THE USUAL COMMANDS (as in Linux)") : tr("OS COMANDOS DE SEMPRE (como no Linux)"));
   for (const linux_t& l : LINUX) {
     if (!achar(l.cmd)) { continue; }
-    printf("  %-*s %s\n", AJUDA_COLUNA, en ? l.forma_en : l.forma_pt, en ? l.en : l.pt);
+    ajuda_par(en ? l.forma_en : l.forma_pt, en ? l.en : l.pt);
   }
   printf("\n%s\n", en ? tr("MORE") : tr("MAIS"));
-  printf("  %-*s %s\n", AJUDA_COLUNA, en ? tr("help system") : tr("help sistema"),
+  ajuda_par(en ? tr("help system") : tr("help sistema"),
          en ? tr("M5tabOS commands: display, card, network, Mesh, power...") : tr("os comandos do M5tabOS: tela, cartao, rede, Mesh, energia..."));
-  printf("  %-*s %s\n", AJUDA_COLUNA, "help app", en ? tr("app commands") : tr("os comandos dos apps"));
-  printf("  %-*s %s\n", AJUDA_COLUNA, en ? tr("help <command>") : tr("help <comando>"), en ? tr("what it is for, with examples") : tr("para que serve, com exemplos"));
-  printf("  %-*s %s\n", AJUDA_COLUNA, en ? tr("help all") : tr("help tudo"), en ? tr("everything, explained") : tr("tudo, explicado"));
+  ajuda_par("help app", en ? tr("app commands") : tr("os comandos dos apps"));
+  ajuda_par(en ? tr("help <command>") : tr("help <comando>"), en ? tr("what it is for, with examples") : tr("para que serve, com exemplos"));
+  ajuda_par(en ? tr("help all") : tr("help tudo"), en ? tr("everything, explained") : tr("tudo, explicado"));
   printf("\n%s\n", en ? tr("Case does not matter.") : tr("Maiusculas tanto faz."));
 }
 

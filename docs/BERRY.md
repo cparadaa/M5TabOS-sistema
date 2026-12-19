@@ -1,5 +1,7 @@
 # Apps em Berry
 
+*[English version](BERRY.en.md)*
+
 Um app em [Berry](https://berry.readthedocs.io) é **um arquivo `.be` no cartão**.
 Não precisa compilar nada nem instalar ferramenta: escreva num editor de texto,
 copie para o cartão (pelo modo pendrive, o ícone aparece assim que ejetar).
@@ -105,6 +107,8 @@ As funções que desenham só valem **dentro de `desenhar()`**.
 | `tela.alvo(c)` / `tela.alvo()` | desvia todo desenho de `tela` para a camada `c` / volta para a tela |
 | `tela.colar(c, x, y [, rx, ry, rl, ra])` | copia a camada (ou o pedaço `rx, ry, rl, ra` dela) para a tela |
 | `tela.liberar(c)` | apaga a camada e devolve a memória |
+| `tela.imagem(c, nome)` | lê uma imagem (JPG, PNG, BMP, QOI; do GIF o 1º quadro) da pasta do app para a camada `c`, na maior escala que cabe (só reduz), centralizada. `true` = leu. Lê o cartão e decodifica: chame no `abrir()`, não a cada quadro; depois é só `tela.colar` |
+| `tela.imagem_tamanho(nome)` | `[largura, altura]` da imagem, ou `nil` - para criar a camada do tamanho certo |
 | `tela.PRETO`, `BRANCO`, `VERMELHO`, `VERDE`, `AZUL`, `AMARELO`, `CIANO`, `LARANJA`, `CINZA`, `CINZA_CLARO`, `ROXO`, `ROSA` | cores prontas |
 
 ## Módulo `sistema`
@@ -340,6 +344,37 @@ posição continua em `sistema.gps()`.
   guarda uns 2 s; cheia, o que chega depois se perde e a foto envelhece.
 - **Para gravar, só posição fresca** (`idade` pequena): quando a GSV chega sem
   posição, o parser segura a última - gravar isso repetiria o mesmo ponto.
+
+## Módulo `pinos`
+
+Os **pinos livres** do Tab5 para ligar o que você quiser: LED, botão, sensor
+analógico, servo, sensor I2C, módulo serial. A tabela completa está na
+[BERRY_API.md](BERRY_API.md#pinos---os-pinos-livres-m5-bus-e-grove); o motor é
+`main/hal/tab5_pinos.cpp`.
+
+- **Quais:** M5-Bus (atrás) G2 G3 G4 G5 G6 G7 G16 G17 G18 G19 G35 G45 G47 G48
+  G51 G52, e o Grove G53 G54 só com ele livre (sem Mesh nem GPS). Os pinos que
+  o sistema usa por dentro (cartão, C6, som, câmera, tela, I2C interno, RS485,
+  teclado) e G37/G38 (console) ficam bloqueados. G35 é pino de boot: não o
+  segure em nível baixo ao ligar.
+- **3,3 V:** nunca ligue 5 V num pino.
+- **Dono:** um pino é de um app por vez; fechar o app (ou apagar a máquina
+  dele) devolve tudo. Erro vira exceção `pinos_error` com o motivo.
+- **I2C por programa** (os dois controladores do P4 já têm dono): até 400 kHz;
+  para fio longo, resistores de 4,7k no SDA e SCL.
+- **Serial ou PWM ligados seguram o sono leve** (senão a serial perde bytes e
+  o PWM para): gasta mais bateria com a tela apagada.
+- **Mapa:** no console, `pinos` mostra os 55 GPIOs, o dono de cada um e o
+  que o app está usando agora.
+
+```berry
+pinos.saida(5)
+pinos.escrever(5, 1)                 # acende um LED no G5
+mv = pinos.analogico(16)             # potenciômetro no G16
+i = pinos.i2c(18, 19)                # SDA G18, SCL G19
+print(pinos.i2c_procurar(i))         # ex.: [118] = 0x76 (BME280)
+t = pinos.i2c_ler(i, 0x76, 1, 0xD0)  # lê o registro 0xD0
+```
 
 ## Módulo `musica`
 

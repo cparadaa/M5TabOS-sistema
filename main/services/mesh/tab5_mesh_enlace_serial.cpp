@@ -15,6 +15,7 @@
 #include "tab5_hora.hpp"
 #include "tab5_mesh.hpp"
 #include "mesh/tab5_mesh_enlace.hpp"
+#include "mesh/mesh_quadro.hpp"
 #include "mesh/tab5_mesh_interno.hpp"
 
 static const char *TAG = "mesh";
@@ -27,7 +28,7 @@ static const char *TAG = "mesh";
 // de buffer e byte perdido de verdade. Escritos so pela tarefa do servico
 // (os de envio, sob s_tx).
 static struct {
-  uint32_t rx_bytes, tx_bytes, tx_quadros, fora_de_quadro, grandes;
+  uint32_t rx_bytes, tx_bytes, tx_quadros;
   uint32_t ev_fifo, ev_cheio, ev_quadro, ev_paridade, ev_break;
 } s_g;
 static volatile bool s_rastro = false;   // 'mesh rastro': cada quadro no log
@@ -38,15 +39,11 @@ static QueueHandle_t s_uart_ev = nullptr;
 // sobe de novo. Quem impede escrever em UART fechada e o HAL (tab5_grove).
 static Trava s_tx;
 
-// A MAQUINA DE QUADROS fica aqui, e nao na tarefa, porque o quadro pode chegar
-// em pedacos (varias chamadas de serial_receber) e porque um bloco lido pode
-// trazer o fim de um quadro e o comeco de outro: o que sobra em s_entrada
-// (s_ent_pos..s_ent_len) espera a proxima chamada.
-static int      s_estado = 0;      // 0=procura 0x94  1=viu 0x94  2=tamanho  3=corpo
-static size_t   s_usado = 0;
-static size_t   s_falta = 0;
-static uint8_t  s_tam_hi = 0;
-static uint8_t  s_quadro[MESH_ENLACE_QUADRO_MAX];
+// A MAQUINA DE QUADROS (mesh/mesh_quadro.hpp) fica aqui, e nao na tarefa, porque
+// o quadro pode chegar em pedacos (varias chamadas de serial_receber) e porque
+// um bloco lido pode trazer o fim de um quadro e o comeco de outro: o que
+// sobra em s_entrada (s_ent_pos..s_ent_len) espera a proxima chamada.
+static mesh_quadro_t s_q;
 static uint8_t  s_entrada[512];
 static size_t   s_ent_pos = 0, s_ent_len = 0;
 
@@ -58,8 +55,8 @@ void tab5_mesh_grove_diag(char* out, size_t tam)
            "Grove: recebidos %lu bytes em %lu quadros bons, %lu bytes fora de quadro, %lu grandes demais\n"
            "       enviados %lu bytes em %lu quadros | ultimo quadro do no ha %lu ms\n"
            "UART:  estouro de FIFO %lu, buffer cheio %lu, erro de quadro %lu, paridade %lu, break %lu\n",
-           (unsigned long)s_g.rx_bytes, (unsigned long)s_c_quadros, (unsigned long)s_g.fora_de_quadro,
-           (unsigned long)s_g.grandes, (unsigned long)s_g.tx_bytes, (unsigned long)s_g.tx_quadros,
+           (unsigned long)s_g.rx_bytes, (unsigned long)s_c_quadros, (unsigned long)s_q.fora,
+           (unsigned long)s_q.grandes, (unsigned long)s_g.tx_bytes, (unsigned long)s_g.tx_quadros,
            (unsigned long)(s_ultimo_quadro_ms ? tab5_agora_ms() - s_ultimo_quadro_ms : 0),
            (unsigned long)s_g.ev_fifo, (unsigned long)s_g.ev_cheio, (unsigned long)s_g.ev_quadro,
            (unsigned long)s_g.ev_paridade, (unsigned long)s_g.ev_break);
@@ -72,7 +69,7 @@ static bool serial_iniciar(void)
 {
   memset(&s_g, 0, sizeof(s_g));
   // A maquina de quadros recomeca do zero a cada subida do servico.
-  s_estado = 0; s_usado = 0; s_falta = 0; s_tam_hi = 0;
+  mesh_quadro_zerar(&s_q);
   s_ent_pos = 0; s_ent_len = 0;
   // A UART e do HAL: ele toma a posse do Grove, instala o driver e, se falhar,
   // desfaz tudo (inclusive a posse - o servico ainda nao esta ativo, entao
@@ -110,7 +107,8 @@ static bool serial_enviar(const uint8_t* corpo, size_t n)
   // cabecalho e o corpo de uma mensagem: o no lia um tamanho e recebia outro
   // quadro no lugar - as duas se perdiam sem erro nenhum.
   s_tx.travar();
-  uint8_t cab[4] = { 0x94, 0xC3, (uint8_t)(n >> 8), (uint8_t)(n & 0xFF) };
+  uint8_t cab[4];
+  mesh_quadro_cabecalho(n, cab);
   // O contrato do enlace: false se nao escreveu. A escrita devolve -1 em erro
   // ou com a UART fechada (servico parando ou parado); o que foi aceito vai
   // para o buffer de 512 bytes do driver.
@@ -140,52 +138,6 @@ void mesh_serial_acordar(void)
 // ---------------------------------------------------------------------------
 // receber
 // ---------------------------------------------------------------------------
-// Um byte para a maquina de quadros. true = fechou um quadro (esta em s_quadro,
-// com s_usado bytes).
-static bool alimentar(uint8_t b)
-{
-  switch (s_estado) {
-    case 0: if (b == 0x94) { s_estado = 1; } else { ++s_g.fora_de_quadro; } break;
-    case 1: s_estado = (b == 0xC3) ? 2 : (b == 0x94 ? 1 : 0); break;
-    case 2: s_tam_hi = b; s_estado = 3; break;
-    case 3: {
-      s_falta = ((size_t)s_tam_hi << 8) | b;
-      s_usado = 0;
-      if (s_falta == 0) { s_estado = 0; }
-      else if (s_falta > sizeof(s_quadro)) {
-        // PULA O CORPO, nao volta a procurar cabecalho dentro dele.
-        //
-        // Voltando ao estado 0 a maquina passava a varrer os proprios bytes
-        // do frame descartado atras de 0x94 0xC3 - e essa dupla aparece por
-        // acaso em dado binario. Encontrando uma, ela lia um "tamanho" que e
-        // lixo e engolia o frame BOM que vinha depois. Uma mensagem some, e
-        // nada no log diz por que.
-        ESP_LOGW(TAG, "quadro de %u bytes nao cabe - pulando", (unsigned)s_falta);
-        ++s_g.grandes;
-        s_estado = 5;
-      }
-      else { s_estado = 4; }
-      break;
-    }
-    case 5:                      // engolindo um frame grande demais
-      if (--s_falta == 0) { s_estado = 0; }
-      break;
-    case 4:
-      s_quadro[s_usado++] = b;
-      if (s_usado >= s_falta) {
-        if (s_rastro) {
-          int cf = s_usado ? (s_quadro[0] >> 3) : 0;
-          if (cf == 1 && s_usado > 5) { cf = s_quadro[5] >> 3; }   // o id (fixo32) antes da variante
-          ESP_LOGW("grove", "RX campo %d, %u bytes", cf, (unsigned)s_usado);
-        }
-        s_estado = 0;
-        return true;
-      }
-      break;
-  }
-  return false;
-}
-
 static size_t serial_receber(uint8_t* buf, size_t max, uint32_t espera_ms)
 {
   // SO LE A UART QUANDO NAO SOBROU NADA do bloco anterior: os bytes que ficaram
@@ -226,17 +178,17 @@ static size_t serial_receber(uint8_t* buf, size_t max, uint32_t espera_ms)
   }
 
   // Alimenta a maquina ate fechar UM quadro; o resto do bloco fica para a
-  // proxima chamada.
-  while (s_ent_pos < s_ent_len) {
-    if (alimentar(s_entrada[s_ent_pos++])) {
-      // Nao cabe no buffer de quem chamou: descarta inteiro (meio quadro
-      // seria lido como lixo). Hoje nao acontece: o laco usa o mesmo teto.
-      if (s_usado > max) { ++s_g.grandes; return 0; }
-      memcpy(buf, s_quadro, s_usado);
-      return s_usado;
-    }
+  // proxima chamada. Quadro que nao cabe no buffer de quem chamou e descartado
+  // inteiro (hoje nao acontece: o laco usa o mesmo teto).
+  const uint32_t grandes = s_q.grandes;
+  const size_t n = mesh_quadro_extrair(&s_q, s_entrada, s_ent_len, &s_ent_pos, buf, max);
+  if (s_q.grandes != grandes) { ESP_LOGW(TAG, "quadro grande demais - descartado"); }
+  if (n && s_rastro) {
+    int cf = buf[0] >> 3;
+    if (cf == 1 && n > 5) { cf = buf[5] >> 3; }   // o id (fixo32) antes da variante
+    ESP_LOGW("grove", "RX campo %d, %u bytes", cf, (unsigned)n);
   }
-  return 0;
+  return n;
 }
 
 // Serial (Grove): so depois do aperto de mao - o radio terminou o dump de

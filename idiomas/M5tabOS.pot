@@ -4,6 +4,2278 @@ msgstr ""
 "X-Language-Name: \n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+#: main/services/berry_ajuda.html main/services/berry_web.html main/services/tab5_camera_web.html main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/services/tab5_terminal_web.html main/services/tab5_web_portal.html main/services/tab5_webradio_web.html
+msgid "pt-BR"
+msgstr ""
+
+#: main/services/berry_ajuda.html main/app_editor/app_editor.cpp
+msgid "Ajuda do Berry"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Buscar função, módulo ou palavra"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Índice"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Apps em Berry no Tab5"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Um app em Berry é um arquivo .be na pasta apps/Berry do cartão. Você escreve o script, o sistema chama as suas funções (abrir, desenhar, tocar...) e você usa os módulos abaixo para desenhar, tocar música, falar com a rede e o resto do Tab5."
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "1. Aprenda a linguagem"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "2. Veja as funções que o sistema chama"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "3. Use os módulos"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "4. Copie um exemplo pronto"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Carregando…"
+msgstr ""
+
+#: main/services/berry_ajuda.html main/app_webradio/app_webradio.cpp
+msgid "Nada encontrado."
+msgstr ""
+
+#: main/services/berry_ajuda.html main/app_arquivos/app_arquivos.cpp main/app_notas/app_notas.cpp main/kernel/conversa.cpp
+msgid "Copiar"
+msgstr ""
+
+#: main/services/berry_ajuda.html main/app_notas/app_notas.cpp main/kernel/conversa.cpp main/kernel/editor.cpp main/services/tab5_arquivos.cpp
+msgid "Copiado"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Aprender"
+msgstr ""
+
+#: main/services/berry_ajuda.html main/app_mesh/app_mesh_cfg.cpp
+msgid "Módulos"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Mais"
+msgstr ""
+
+#: main/services/berry_ajuda.html
+msgid "Não consegui ler a Ajuda do Tab5."
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "Editor"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Todas as funções do sistema, com exemplos"
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "Ajuda"
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "Salvar"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Compila sem rodar"
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "Verificar"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Mostra aqui a tela do app Berry que roda no Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Tela ao vivo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Ctrl+Shift+Enter: salva, verifica e roda por trás no Tab5; só a Tela ao vivo mostra (o Tab5 segue como estava)"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Rodar no navegador"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Ctrl+Enter: salva, verifica e abre no Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Rodar no Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Scripts"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Novo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Ler a lista de novo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Atualizar"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Scripts abertos"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Escolha um script à esquerda, ou + Novo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Desconectado"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Parar o app que roda no navegador"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Diminuir o zoom"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Zoom de 25% a 200% (Ctrl + roda do mouse também)"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Aumentar o zoom"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Cabe na janela do navegador"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Ajustar"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Fechar a tela ao vivo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Abra um app Berry no Tab5 (Rodar no Tab5) ou rode só no navegador (Rodar no navegador) para ver a tela aqui."
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Arraste para mudar o zoom, mantendo a proporção da tela do Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "(não salvo)"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Fechar a aba"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Fechar %s"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "o servidor do Tab5 foi desligado (%s)"
+msgstr ""
+
+#: main/services/berry_web.html main/services/tab5_mesh_web.html
+msgid "erro %s"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "nenhum script ainda"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Não salvou %s. Descartar as mudanças?"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "O script tem %1 bytes; o limite é %2 (o editor do Tab5 não abriria)."
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "salvo automaticamente"
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "salvo"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "linha %s:"
+msgstr ""
+
+#: main/services/berry_web.html main/app_editor/app_editor.cpp
+msgid "verificado: sem erros de sintaxe"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "a Tela ao vivo não conectou ao Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "salvo e rodando só no navegador (o Tab5 não mostra nada)"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "salvo e aberto no Tab5"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "salvo - o app novo aparece na tela inicial do Tab5 (toque nele para rodar)"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Nome do script (sem .be):"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Use letras sem acento, números, espaço, _, -, ( ou )."
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "%s já existe."
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Só no navegador · clique na tela e digite"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Ao vivo no Tab5 · clique na tela e digite"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "app do navegador parado"
+msgstr ""
+
+#: main/services/berry_web.html main/services/tab5_camera_web.html
+msgid "quadros/s"
+msgstr ""
+
+#: main/services/berry_web.html
+msgid "Sem internet no PC: o editor com cores não carregou, a caixa de texto simples funciona igual."
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Câmera"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "ligando a câmera..."
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Ligando"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "480×640 ou 720×960"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Normal"
+msgstr ""
+
+#: main/services/tab5_camera_web.html main/app_video/app_video.cpp
+msgid "Pausar"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Baixa o quadro inteiro do sensor, 1200×1600"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Foto"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "ligando a câmera do Tab5..."
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "a câmera não entregou o quadro"
+msgstr ""
+
+#: main/services/tab5_camera_web.html main/console/console_lan.cpp main/console/console_sistema.cpp
+msgid "erro"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Sem quadro"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Sem quadro do Tab5 (%s) - tentando de novo..."
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Ao vivo"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "KB cada"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Pausado"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "pausado - a câmera do Tab5 desliga em 5 s"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Continuar"
+msgstr ""
+
+#: main/services/tab5_camera_web.html
+msgid "Alta"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_web_portal.html main/app_lan/app_lan.cpp main/app_mesh/app_mesh_cfg.cpp
+msgid "Rede"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Analisar"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/services/tab5_terminal_web.html main/app_arquivos/app_arquivos.cpp main/app_lan/app_lan.cpp main/app_notas/app_notas.cpp main/kernel/shell_home.cpp
+msgid "Cancelar"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Baixar"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Verificar portas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Testar qualidade"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Analise a rede primeiro para liberar Verificar portas e Testar qualidade."
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Analise só redes suas ou com permissão."
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp main/app_tarefas/app_tarefas.cpp main/app_tarefas/app_tarefas_resumo.cpp
+msgid "Resumo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Redes em volta"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Aparelhos"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Topologia"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Qualidade"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Histórico"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Filtrar por IP, nome, fabricante, MAC ou tipo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/hal/tab5_grove.cpp main/services/tab5_lan_tipo.cpp
+msgid "desconhecido"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/services/tab5_lan_tipo.cpp
+msgid "roteador"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "este Tab5"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "equip. de rede"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "celular"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "computador"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "impressora"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "câmera"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "casa inteligente"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "videogame"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "caixa de som"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan_tipo.cpp
+msgid "armazenamento"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp main/console/console_lan.cpp main/services/tab5_lan_oui.cpp
+msgid "MAC privado"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "relógio do Tab5 sem acerto"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Toque em Analisar para começar."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Rede /%1: só %2.0/24 foi varrido."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Só o gateway apareceu: esta rede pode isolar os aparelhos (visitantes, empresa ou celular)."
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_lan/app_lan.cpp
+msgid "Canal"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_lan/app_lan.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Sinal"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Segurança"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Padrão"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "País"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "IP do Tab5"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Máscara"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp main/services/tab5_lan.cpp
+msgid "IP público"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "(aproximado)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "MAC do Tab5"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Analisado em"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "levou %s s"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Sem análise ainda."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Cada barra: quantas redes no canal e o sinal mais forte (dBm). Verde = canal desta rede. O Tab5 só vê 2,4 GHz."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "(oculta)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_arquivos/app_arquivos.cpp main/app_tarefas/app_tarefas_lista.cpp
+msgid "Nome"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Fabricante"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Tipo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Portas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "nenhuma"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Detalhe"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Nome (fonte)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Portas abertas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "não verificadas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp main/app_tarefas/app_tarefas_lista.cpp
+msgid "Serviços"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "IP anterior"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "era %s"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "novo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "telnet aberto (inseguro)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Nenhum aparelho."
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Internet"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "(aprox.)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "IP público desconhecido"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_lan/app_lan.cpp
+msgid "Roteador"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "sem dados"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_lan/app_lan.cpp main/console/console_mesh.cpp main/services/tab5_webradio_rede.cpp
+msgid "sem resposta"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Mínimo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Máximo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Perda"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Ruim: o problema está no Wi-Fi (o roteador responde mal)."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Ruim: o Wi-Fi está bom, mas a internet está ruim (veja o provedor)."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Bom: Wi-Fi e internet respondem rápido."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Ok: funciona, mas poderia responder mais rápido."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Sem teste ainda. Analise a rede e toque em Testar qualidade."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Feito em %s"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Ping no gateway"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Ping na internet (%s)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_mesh_web.html main/app_lan/app_lan.cpp main/console/console_mesh.cpp main/hal/tab5_wifi.cpp main/kernel/conversa.cpp
+msgid "falhou"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Mediana"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Maior"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Velocidade de download"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "%1 MB em %2 s"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "falhou:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "não medida"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "É o máximo que o Tab5 recebe (Wi-Fi 2,4 GHz pelo C6); não é a velocidade do seu plano."
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Caminho até a internet"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "(não chegou ao fim)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Salto"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Tempo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Nenhum."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Não havia análise anterior desta rede para comparar."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Novos"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Sumiram"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Mudaram de IP"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Redes guardadas no cartão"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "O índice ainda não foi lido (acontece ao salvar uma análise)."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Nenhuma."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Quando"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Sumidos"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "sem hora"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_arquivos/app_arquivos.cpp main/app_musica/app_musica.cpp main/app_notas/app_notas.cpp
+msgid "Apagar"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Apagar a análise guardada de %s?"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Não apagou:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "o cartão está em uso?"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "sem resposta do Tab5"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "resumo"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "redes em volta"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "aparelhos"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "nomes"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "serviços"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "salvando"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/console/console_lan.cpp main/services/tab5_lan.cpp
+msgid "portas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "caminho até a internet"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/services/tab5_lan.cpp
+msgid "velocidade"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Analisando"
+msgstr ""
+
+#: main/services/tab5_lan_web.html main/app_lan/app_lan.cpp
+msgid "Verificando portas"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Testando a qualidade"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Sem resposta do Tab5 (o rádio pode estar procurando redes). Tentando de novo..."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "%s aparelho(s)"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Portas verificadas:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Qualidade testada:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Análise pronta:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Análise cancelada."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Erro:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Nenhuma análise ainda neste boot."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Não começou:"
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Verificar portas abre conexões em 24 portas de cada aparelho (cerca de 1 min)."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Em rede de empresa isso pode disparar alarme de segurança. Só faça em rede sua ou com permissão."
+msgstr ""
+
+#: main/services/tab5_lan_web.html
+msgid "Testar qualidade baixa até cerca de 20 MB da internet (uns 30 s). Continuar?"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_terminal/terminal_ssh.cpp
+msgid "conectando..."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nova conversa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "Conversas"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "Nós"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Rádio"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Voltar às conversas"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Escolha uma conversa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Escolha uma conversa à esquerda ou toque em Nova conversa."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Ir para o fim da conversa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Mensagem (Enter envia, Shift+Enter quebra a linha)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Enviar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Procurar por nome, id ou placa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Ordenar por"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/shell_apps.cpp
+msgid "Recentes"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Saltos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Distância"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Acertar hora do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Reiniciar nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Gravar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/conversa.cpp
+msgid "Responder"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Procurar nó pelo nome"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/services/tab5_web_janelas.js
+msgid "Fechar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_energia/app_energia.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "agora"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "há %s min"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "há %s h"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "há %s d"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "na tomada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/console/console_lan.cpp
+msgid "internet"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "direto"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "%s salto"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "%s saltos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/console/console_mesh.cpp
+msgid "enviando"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/console/console_mesh.cpp
+msgid "entregue"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "na malha"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "sem eco ainda"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nenhuma conversa ainda. Toque em Nova conversa para começar."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "canal %1 · %2 mensagens aqui"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "%1 de %2 nós online"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "nó %s"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "visto %s"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "ficha do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_conversa.cpp
+msgid "%s reagiu a uma mensagem"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "ver a ficha do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_conversa.cpp
+msgid "mensagem anterior"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Reagir ou responder"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "via internet"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nenhuma mensagem ainda. Escreva a primeira."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/conversa.cpp
+msgid "1 mensagem nova"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "%s mensagens novas"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Respondendo a %1: %2"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "A mensagem passa de %s bytes (o limite do Meshtastic)."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Cliente mudo"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Roteador e cliente"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Repetidor"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_config/app_config_rede.cpp
+msgid "Rastreador"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Sensor"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "TAK"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Cliente escondido"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Achados e perdidos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "TAK rastreador"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Roteador tardio"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Cliente base"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_arquivos/app_arquivos.cpp main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Todos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "Favoritos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Ouvidos agora"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Via rádio"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Via MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "%1 conhecidos · %2 ouvidos recentemente"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nenhum nó encontrado. Mude o filtro ou aguarde a malha ouvir outros nós."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/recursos.cpp
+msgid "tomada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "nunca"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Mensagens diretas cifradas"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Mensagem"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Número"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Placa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Como chega"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Papel"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/console/console_rede.cpp main/console/console_sistema.cpp main/console/console_testes.cpp
+msgid "sim"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/services/tab5_web_portal.html main/app_energia/app_energia.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Bateria"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "Visto"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Posição"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Mensagem direta"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Tirar dos favoritos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_desenho.cpp
+msgid "Favorito"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Ver no mapa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/console/console_bancada.cpp main/console/console_cartao.cpp main/console/console_mesh.cpp main/console/console_rede.cpp main/console/console_sistema.cpp main/hal/tab5_ble.cpp main/kernel/shell_barra.cpp
+msgid "desligado"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/console/console_bancada.cpp main/console/console_cartao.cpp main/console/console_rede.cpp main/console/console_sistema.cpp
+msgid "ligado"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "nome longo"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "nome curto"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "papel na malha"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "cliente"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "cliente mudo (não repete)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "cliente oculto"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "rastreador"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "sensor"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "roteador tardio"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "apresentar o nó a cada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "padrão (3 h)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "repetir mensagens"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Todos sem decifrar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só da rede local"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só nós conhecidos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Nenhum (só cliente)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só o essencial"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "bipe do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/kernel/editor.cpp
+msgid "Tudo"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/services/tab5_mesh.cpp
+msgid "Desligada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só notificações"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só do sistema"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Só mensagem direta"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "LED piscando"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "fuso da telinha do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "compartilhar a localização"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "não compartilhar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "exata"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "aproximada (~90 m)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "aproximada (~360 m)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "aproximada (~1,5 km)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "só a cidade (~6 km)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "enviar a posição a cada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "padrão (15 min)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "enviar também ao se mover"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "manda a posição também quando o nó se move"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "distância mínima (inteligente)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "padrão"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "intervalo mínimo (inteligente)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "GPS do próprio nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "o nó usa o GPS dele"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp
+msgid "LoRa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "saltos (hop limit)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "potência de transmissão"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "máximo da região"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "minhas mensagens no MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "autoriza o MQTT a levar as mensagens deste nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "ignorar mensagens vindas do MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "descarta o que chega ao nó vindo de um servidor MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Bluetooth do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "pareamento do rádio do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp
+msgid "Tela do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "tela do nó apaga em"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "padrão (10 min)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "girar a tela 180°"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "relógio de 12 horas"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "unidades"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Métrico"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Imperial"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "MQTT do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "o nó fala com o servidor MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "mandar ao MQTT o que recebe"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "o que o nó recebe pelo rádio sobe ao MQTT"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "internet do Tab5 (proxy)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "o Tab5 empresta a internet ao nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp
+msgid "Telemetria"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "telemetria a cada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "padrão (30 min)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp
+msgid "Vizinhos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "informar vizinhos"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "informar a cada"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "enviar pelo rádio (não só MQTT)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "não definida"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "a placa não tem GPS"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "igual ao Tab5"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "valor %s"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "em"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_rede.cpp
+msgid "Wi-Fi do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/painel_web.cpp
+msgid "Desligar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/kernel/painel_web.cpp
+msgid "Ligar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_rede.cpp
+msgid "rede Wi-Fi do nó (até 32 letras)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "senha (8 a 63 letras)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "rede aberta"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "sem senha"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Trocar a rede liga o Wi-Fi do nó e ele reinicia. A senha do nó nunca é lida de volta: informe nome e senha juntos."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Gravar a rede"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Posição fixa do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "posição fixa do nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "fixa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "pode fixar no GPS do Tab5"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "GPS do Tab5 sem sinal"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Fixar com o GPS do Tab5"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Tirar posição fixa"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "Canal 0 (principal)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp main/app_radar/app_radar.cpp
+msgid "sem nome"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Canais"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "A edição de canais chega numa próxima etapa."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Sem o nó, ou a configuração ainda chegando."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Firmware"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Região / modem"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "outra"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "outro"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "personalizado"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Gravado. O nó está reiniciando…"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "não deu para gravar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "O nó vai gravar e reiniciar. Continuar?"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Wi-Fi: informe a rede E a senha (8 a 63 letras)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "posição do GPS enviada ao nó"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "não deu para remover"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "posição fixa removida"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_tab5.cpp
+msgid "o Tab5 ainda não sabe a hora"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Hora do nó acertada."
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "O nó vai reiniciar. Continuar?"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html main/app_mesh/app_mesh_cfg_tab5.cpp
+msgid "não deu para reiniciar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "canal %1 · TX %2"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "online"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "ruins"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "nó no ar"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "sem o nó (cabo, USB, Bluetooth ou internet)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "canal %s"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "Nós (mensagem direta)"
+msgstr ""
+
+#: main/services/tab5_mesh_web.html
+msgid "nada encontrado"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/app_terminal/app_terminal.cpp
+msgid "Terminal"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Nova aba"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Arranjo das abas"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Console %s"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Console"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "comando"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/services/tab5_webradio_web.html main/app_terminal/app_terminal.cpp main/kernel/shell_apps.cpp
+msgid "Parar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Limpar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Os 3 consoles estão em uso. Feche outro Terminal."
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Tentar de novo"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "lista os comandos"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "abre outra máquina na aba SSH"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "histórico"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "para"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "limpa"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "console anterior liberado; novo console %s"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "não foi"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Limpa a tela"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Encerrar SSH"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "sessão SSH compartilhada com as outras janelas"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Nenhuma sessão SSH aberta."
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Conectar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Servidor novo"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "É a primeira conexão com"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Confira se a impressão digital é a do servidor"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "nele:"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Recusar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Aceitar e guardar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/app_mesh/app_mesh_cfg_tab5.cpp
+msgid "Senha"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "senha"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Entrar"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/app_terminal/app_terminal.cpp main/console/console_sistema.cpp
+msgid "fim"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "sem conexão com o Tab5 - tentando de novo..."
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_conexao.cpp
+msgid "conectando a %s..."
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "%s: servidor novo, confira"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "%s: senha"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "sem sessão SSH · a mesma sessão da tela do aparelho"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Digite usuario@servidor, sem espaços."
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Encerrar a sessão SSH (no Tab5 também)?"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "já aberta"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html
+msgid "Abas"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/services/tab5_web_portal.html
+msgid "Lado a lado"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/services/tab5_web_portal.html
+msgid "Grade"
+msgstr ""
+
+#: main/services/tab5_terminal_web.html main/services/tab5_web_portal.html
+msgid "Janelas soltas"
+msgstr ""
+
+#: main/services/tab5_web_janelas.js main/services/tab5_web_portal.html
+msgid "Nova janela"
+msgstr ""
+
+#: main/services/tab5_web_janelas.js
+msgid "Minimizar"
+msgstr ""
+
+#: main/services/tab5_web_janelas.js
+msgid "Maximizar"
+msgstr ""
+
+#: main/services/tab5_web_janelas.js
+msgid "Arraste para mudar o tamanho mantendo a proporção (com Shift, livre)"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Arranjo das janelas"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Apps ativos"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Os comandos do Tab5 e o SSH, com o teclado do PC."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Os scripts Berry do cartão: editar, verificar e rodar no Tab5."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "A câmera do Tab5 ao vivo, e a foto em resolução cheia para baixar."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Conversas, nós e mapa da rede Meshtastic."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Análise da rede local: aparelhos, portas e topologia."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Rádios online tocando no Tab5, com os controles no navegador."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Um por vez"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Ativar de novo"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Este app foi fechado no Tab5"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "O Tab5 fecha o app depois de %s minutos sem uso."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Reabrindo…"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Pedindo ao Tab5 para abrir %s."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Não reabriu"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "o Tab5 não abriu"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/services/tab5_webradio_web.html
+msgid "Sem resposta do Tab5."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "sem resposta do Tab5."
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/kernel/shell_barra.cpp
+msgid "Início"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "fechado no Tab5"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "%s janelas"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Fechar todas"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Nenhum app desta variante tem página no PC."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Fechado no Tab5"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Ativo"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Abrir"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Abre mais uma janela deste app"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Fecha todas as janelas deste app aqui"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Desativar"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Aberto no Tab5"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Ativando…"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Ativar"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "%s livres"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_arquivos/app_arquivos.cpp main/app_tarefas/app_tarefas_resumo.cpp
+msgid "de %s"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/console/console_sistema.cpp
+msgid "carregando"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "gastando"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_config/app_config_paginas.cpp
+msgid "Memória interna"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_config/app_config_paginas.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Ligado há"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "CPU a %s MHz"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "lendo o Tab5..."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Na rede %s. Ative um app para abrir e trocar entre eles pela doca."
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_tarefas/app_tarefas_lista.cpp main/kernel/shell_apps.cpp
+msgid "Apps"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Visão geral"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Cada app fecha sozinho depois de %s minutos sem uso; um app que ficou atrás reabre quando você volta a ele."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Fecha todos os apps no PC e desliga o servidor do Tab5"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Desligar acesso pelo PC"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Desligar o acesso pelo PC? Todos os apps fecham aqui; para voltar, ligue de novo no Tab5."
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_config/app_config.cpp main/app_config/app_config_paginas.cpp
+msgid "Desligado"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "O Tab5 fechou o acesso pelo PC. Para voltar: Ajustes"
+msgstr ""
+
+#: main/services/tab5_web_portal.html main/app_config/app_config.cpp
+msgid "Acesso pelo PC"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "no aparelho, ou"
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "no Terminal."
+msgstr ""
+
+#: main/services/tab5_web_portal.html
+msgid "Sem resposta do Tab5 - o acesso pelo PC pode ter sido desligado no aparelho, ou ele saiu da rede."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "No Tab5"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Para no Tab5 e continua tocando neste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Ouvir aqui"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Parada"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Anterior"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Pausar ou voltar"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Próxima"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Favorita"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Volume deste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Favoritas"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Buscar"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Nome da rádio"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Buscas e cliques vão ao Radio Browser (radio-browser.info)."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_config/app_config.cpp main/app_webradio/app_webradio.cpp
+msgid "Conectando..."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Enchendo o buffer..."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_musica/app_musica.cpp main/app_webradio/app_webradio.cpp
+msgid "Tocando"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Pausada"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Reconectando..."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Erro"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Mais tocadas"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Sertanejo"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Notícias"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Clássica"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_desenho.cpp main/console/console_mesh.cpp main/console/console_rede.cpp
+msgid "(sem nome)"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_musica/app_musica.cpp main/app_video/app_video.cpp
+msgid "Tocar"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Ouvir neste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Tirar das favoritas"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Neste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Tocar no Tab5"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Para aqui e continua tocando no Tab5"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Este navegador não conseguiu tocar esta rádio."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Pausada neste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Tocando neste navegador"
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "A rádio não respondeu ou o formato não é aceito."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Nenhuma favorita ainda. Abra a aba Buscar, procure uma rádio e toque na estrela."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html main/app_webradio/app_webradio.cpp
+msgid "Buscando..."
+msgstr ""
+
+#: main/services/tab5_webradio_web.html
+msgid "Nenhuma rádio encontrada."
+msgstr ""
+
 #: main/console.cpp
 msgid "  (nenhum app instalado oferece comandos)\n"
 msgstr ""
@@ -721,7 +2993,7 @@ msgid "coprocessador C6: firmware, MAC e gravacao pelo enlace"
 msgstr ""
 
 #: main/console.cpp
-msgid "c6\tversao do firmware e MACs\nc6 gravar\tcomo gravar firmware novo no C6 pelo enlace (sem abrir)\nc6 gravar sim\tgrava apps/Sistema/tab5_c6.bin no C6\nc6 dormir\tdesmonta o enlace e deixa o C6 dormir associado (prova; Bluetooth desligado)\nc6 acordar\ttraz o enlace de volta pela linha CMD\nc6 teste falhar\tteste: dorme e religa com o C6 preso em reset (connect falha, nova tentativa, deinit sem INIT); depois solta\nc6 sono\to estado e os contadores dos dois lados\nc6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\nc6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\nc6 travas\tas travas de PM do C6 (quem impede o light sleep dele)\nc6 laco <N>\tteste: dorme e acorda N vezes com esperas sorteadas"
+msgid "c6\tversao do firmware e MACs\nc6 gravar\tcomo gravar firmware novo no C6 pelo enlace (sem abrir)\nc6 gravar sim\tgrava apps/Sistema/tab5_c6.bin no C6\nc6 dormir\tdesmonta o enlace e deixa o C6 dormir associado (prova; Bluetooth desligado)\nc6 acordar\ttraz o enlace de volta pela linha CMD\nc6 teste falhar\tteste: dorme e religa com o C6 preso em reset (connect falha, nova tentativa, deinit sem INIT); depois solta\nc6 sono\to estado e os contadores dos dois lados\nc6 sono auto ligar|desligar\to C6 dorme sozinho com a tela apagada (fica gravado)\nc6 janela <intervalo> <janela>\tquanto o ESP-NOW deixa o radio do C6 acordado (ms)\nc6 rastreio\tonde o bring-up do C6 parou (passo, trava do SDIO, eventos); com o enlace de pe\nc6 travas\tas travas de PM do C6 (quem impede o light sleep dele)\nc6 laco <N>\tteste: dorme e acorda N vezes com esperas sorteadas"
 msgstr ""
 
 #: main/console.cpp
@@ -973,6 +3245,18 @@ msgid "grove cru 9600\tum GPS esta falando no cabo?\ngrove trocar\tdepois de plu
 msgstr ""
 
 #: main/console.cpp
+msgid "mapa dos GPIOs: quem do sistema usa cada um e o que o app liga nos livres"
+msgstr ""
+
+#: main/console.cpp
+msgid "pinos\tos 55 pinos (G0-G54), o dono de cada um e o uso atual"
+msgstr ""
+
+#: main/console.cpp
+msgid "Os livres sao os do modulo Berry 'pinos'. O mapa mora em hal/tab5_pinos.cpp:\num driver novo que pegar um pino entra la e o pino sai da lista do usuario."
+msgstr ""
+
+#: main/console.cpp
 msgid "procura dispositivos I2C num par de pinos"
 msgstr ""
 
@@ -1180,7 +3464,7 @@ msgstr ""
 msgid "DEPOIS"
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp
+#: main/app_arquivos/app_arquivos.cpp main/app_cobra/app_cobra.cpp
 msgid "FIM"
 msgstr ""
 
@@ -1296,10 +3580,6 @@ msgstr ""
 msgid "Lixeira"
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp main/app_tarefas/app_tarefas_resumo.cpp
-msgid "de %s"
-msgstr ""
-
 #: main/app_arquivos/app_arquivos.cpp
 msgid "origem desconhecida"
 msgstr ""
@@ -1344,10 +3624,6 @@ msgstr ""
 msgid "Excluir de vez"
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp main/app_lan/app_lan.cpp main/app_notas/app_notas.cpp main/kernel/shell_home.cpp
-msgid "Cancelar"
-msgstr ""
-
 #: main/app_arquivos/app_arquivos.cpp
 msgid "Mandar %d item(s) para a lixeira?"
 msgstr ""
@@ -1372,20 +3648,12 @@ msgstr ""
 msgid "Total: %s. Apaga de vez, sem recuperação."
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp main/app_musica/app_musica.cpp main/app_notas/app_notas.cpp
-msgid "Apagar"
-msgstr ""
-
 #: main/app_arquivos/app_arquivos.cpp
 msgid "Excluir"
 msgstr ""
 
 #: main/app_arquivos/app_arquivos.cpp
 msgid "Esvaziar"
-msgstr ""
-
-#: main/app_arquivos/app_arquivos.cpp main/app_notas/app_notas.cpp
-msgid "Copiar"
 msgstr ""
 
 #: main/app_arquivos/app_arquivos.cpp
@@ -1428,11 +3696,11 @@ msgstr ""
 msgid "Movendo: limpando a origem"
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp
+#: main/app_arquivos/app_arquivos.cpp main/services/tab5_arquivos.cpp
 msgid "Movendo"
 msgstr ""
 
-#: main/app_arquivos/app_arquivos.cpp
+#: main/app_arquivos/app_arquivos.cpp main/services/tab5_arquivos.cpp
 msgid "Copiando"
 msgstr ""
 
@@ -1470,14 +3738,6 @@ msgstr ""
 
 #: main/app_arquivos/app_arquivos.cpp
 msgid "Tamanho"
-msgstr ""
-
-#: main/app_arquivos/app_arquivos.cpp main/app_tarefas/app_tarefas_lista.cpp
-msgid "Nome"
-msgstr ""
-
-#: main/app_arquivos/app_arquivos.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Todos"
 msgstr ""
 
 #: main/app_arquivos/app_arquivos.cpp
@@ -1596,6 +3856,186 @@ msgstr ""
 msgid "Caminho longo demais."
 msgstr ""
 
+#: main/app_azimutal/app_azimutal.cpp
+msgid "SEM FIX"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "FIX FRACO"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "L"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "O"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp main/app_trilha/app_trilha.cpp
+msgid "PARAR GRAVAÇÃO"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "GRAVAR"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "sem memória para o gráfico"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "GPS indisponivel"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "O Grove está sem energia.               "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "Ligue em Ajustes > Grove 5V para o      "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "sistema achar o GPS.                    "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "O Grove está com o serviço Meshtastic. "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "Cabe um dispositivo de cada vez.       "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "O histórico continua funcionando.      "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "Nenhum GPS reconhecido no Grove.        "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "Verifique o cabo, ou troque o modulo    "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "para usar o mapa ao vivo.               "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "HISTÓRICO"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "nenhum satélite ouvido ainda"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "GPS sem dados"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "céu aberto acelera muito"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "ouvindo %d satélite%s, %d com sinal"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "aguardando a posição no céu (início a frio)"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "+%d sem posição"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "sem posição (sem fix)"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "HDOP %.1f - %u sats"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "%lu linhas"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp main/app_editor/app_editor.cpp main/app_notas/app_notas.cpp
+msgid "sem cartão"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "toque GRAVAR"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "FIX"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "CÉU"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "no mapa/ouvidos"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "ALTITUDE"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "GRAVAÇÃO"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp main/console/console_rede.cpp
+msgid "SIM"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "NÃO"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "ESCOLHA O DIA"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "nenhum dia gravado ainda"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "%d dia(s) - toque para ver os rastros"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "MAPA"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "%s: nenhuma posição          "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "%s %s-%s | %lu linhas, %lu pixels        "
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "SNR médio %d dB   elevação máx %d°"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp
+msgid "DIAS"
+msgstr ""
+
+#: main/app_azimutal/app_azimutal.cpp main/app_radar/app_radar.cpp
+msgid "TODOS"
+msgstr ""
+
 #: main/app_azimutal/app_azimutal.cpp main/app_azimutal/azimutal_fundo.cpp
 msgid "Azimutal"
 msgstr ""
@@ -1626,6 +4066,86 @@ msgstr ""
 
 #: main/app_camera/app_camera.cpp
 msgid "Camera"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "PAUSA"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "a tela toda e o controle - nao ha botao"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "toque na faixa do lado para onde quer ir"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "RECORDE"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "SALVOS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "BARRADOS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "COMBO"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "GIROS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "ZONAS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "DESENHO"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "IGUAIS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "POLEGAR"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "MECANICAS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "VER ZONAS"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "GIRO"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "CORRER"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "REINICIAR"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "CONTINUAR"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "JOGAR"
+msgstr ""
+
+#: main/app_cobra/app_cobra.cpp
+msgid "a barra de baixo fecha o app"
 msgstr ""
 
 #: main/app_cobra/app_cobra.cpp
@@ -1670,10 +4190,6 @@ msgstr ""
 
 #: main/app_config/app_config.cpp
 msgid "USB (pendrive)"
-msgstr ""
-
-#: main/app_config/app_config.cpp
-msgid "Acesso pelo PC"
 msgstr ""
 
 #: main/app_config/app_config.cpp
@@ -1726,14 +4242,6 @@ msgstr ""
 
 #: main/app_config/app_config.cpp
 msgid "Solto do roteador"
-msgstr ""
-
-#: main/app_config/app_config.cpp main/app_config/app_config_paginas.cpp
-msgid "Desligado"
-msgstr ""
-
-#: main/app_config/app_config.cpp main/app_webradio/app_webradio.cpp
-msgid "Conectando..."
 msgstr ""
 
 #: main/app_config/app_config.cpp
@@ -1989,6 +4497,18 @@ msgid "Papel de parede do início"
 msgstr ""
 
 #: main/app_config/app_config_paginas.cpp
+msgid "Cartões"
+msgstr ""
+
+#: main/app_config/app_config_paginas.cpp
+msgid "Minimalista"
+msgstr ""
+
+#: main/app_config/app_config_paginas.cpp
+msgid "Estilo do bloqueio"
+msgstr ""
+
+#: main/app_config/app_config_paginas.cpp
 msgid "AVANÇADO"
 msgstr ""
 
@@ -1997,7 +4517,7 @@ msgid "Relógio do painel"
 msgstr ""
 
 #: main/app_config/app_config_paginas.cpp
-msgid "60 MHz é o padrão"
+msgid "80 MHz é o padrão"
 msgstr ""
 
 #: main/app_config/app_config_paginas.cpp
@@ -2052,16 +4572,8 @@ msgstr ""
 msgid "Compilado em"
 msgstr ""
 
-#: main/app_config/app_config_paginas.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Ligado há"
-msgstr ""
-
 #: main/app_config/app_config_paginas.cpp
 msgid "MEMÓRIA"
-msgstr ""
-
-#: main/app_config/app_config_paginas.cpp
-msgid "Memória interna"
 msgstr ""
 
 #: main/app_config/app_config_paginas.cpp
@@ -2312,11 +4824,11 @@ msgstr ""
 msgid "conhecida  ·  "
 msgstr ""
 
-#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp main/console/console_rede.cpp
+#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/console/console_rede.cpp
 msgid "aberta"
 msgstr ""
 
-#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp main/console/console_rede.cpp
+#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/console/console_rede.cpp
 msgid "com senha"
 msgstr ""
 
@@ -2388,10 +4900,6 @@ msgstr ""
 msgid "REDES POR PERTO"
 msgstr ""
 
-#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_cfg_conexao.cpp
-msgid "conectando a %s..."
-msgstr ""
-
 #: main/app_config/app_config_rede.cpp
 msgid "Tela apagada: Wi-Fi desliga; volta ao acender (sem Mesh pela internet)"
 msgstr ""
@@ -2417,15 +4925,7 @@ msgid "Conectada. Toque de novo para esquecer"
 msgstr ""
 
 #: main/app_config/app_config_rede.cpp
-msgid "Rastreador"
-msgstr ""
-
-#: main/app_config/app_config_rede.cpp
 msgid "Beacon"
-msgstr ""
-
-#: main/app_config/app_config_rede.cpp main/app_mesh/app_mesh_desenho.cpp main/console/console_mesh.cpp main/console/console_rede.cpp
-msgid "(sem nome)"
 msgstr ""
 
 #: main/app_config/app_config_rede.cpp
@@ -2480,8 +4980,12 @@ msgstr ""
 msgid "não salvou (cartão?)"
 msgstr ""
 
-#: main/app_editor/app_editor.cpp main/app_notas/app_notas.cpp
-msgid "sem cartão"
+#: main/app_editor/app_editor.cpp
+msgid "? Ajuda"
+msgstr ""
+
+#: main/app_editor/app_editor.cpp
+msgid "funções do sistema e exemplos"
 msgstr ""
 
 #: main/app_editor/app_editor.cpp
@@ -2500,7 +5004,7 @@ msgstr ""
 msgid "nenhum script ainda - toque em + Novo"
 msgstr ""
 
-#: main/app_editor/app_editor.cpp main/services/tab5_video.cpp main/services/tab5_webradio_catalogo.cpp
+#: main/app_editor/app_editor.cpp main/services/tab5_video.cpp main/services/tab5_webradio.cpp main/services/tab5_webradio_catalogo.cpp main/services/tab5_webradio_rede.cpp
 msgid "sem memória"
 msgstr ""
 
@@ -2509,15 +5013,7 @@ msgid "Editor no PC"
 msgstr ""
 
 #: main/app_editor/app_editor.cpp
-msgid "Salvar"
-msgstr ""
-
-#: main/app_editor/app_editor.cpp
 msgid "Rodar"
-msgstr ""
-
-#: main/app_editor/app_editor.cpp
-msgid "Verificar"
 msgstr ""
 
 #: main/app_editor/app_editor.cpp
@@ -2537,19 +5033,7 @@ msgid "Não abriu"
 msgstr ""
 
 #: main/app_editor/app_editor.cpp
-msgid "salvo"
-msgstr ""
-
-#: main/app_editor/app_editor.cpp
-msgid "verificado: sem erros de sintaxe"
-msgstr ""
-
-#: main/app_editor/app_editor.cpp
 msgid "salvo - o app novo aparece na tela inicial (toque nele para rodar)"
-msgstr ""
-
-#: main/app_editor/app_editor.cpp
-msgid "Editor"
 msgstr ""
 
 #: main/app_energia/app_energia.cpp
@@ -2570,10 +5054,6 @@ msgstr ""
 
 #: main/app_energia/app_energia.cpp
 msgid "Temperatura P4 (°C)"
-msgstr ""
-
-#: main/app_energia/app_energia.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Bateria"
 msgstr ""
 
 #: main/app_energia/app_energia.cpp
@@ -2640,15 +5120,11 @@ msgstr ""
 msgid "-15 min"
 msgstr ""
 
-#: main/app_energia/app_energia.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "agora"
-msgstr ""
-
 #: main/app_energia/app_energia.cpp
 msgid "30 MIN"
 msgstr ""
 
-#: main/app_energia/app_energia.cpp
+#: main/app_energia/app_energia.cpp main/app_trilha/app_trilha.cpp
 msgid "lendo o cartão..."
 msgstr ""
 
@@ -2880,7 +5356,7 @@ msgstr ""
 msgid "no ar"
 msgstr ""
 
-#: main/app_exemplo/app_exemplo.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp main/console/console_sistema.cpp
+#: main/app_exemplo/app_exemplo.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/console/console_sistema.cpp
 msgid "mudo"
 msgstr ""
 
@@ -2936,7 +5412,7 @@ msgstr ""
 msgid "Exemplo"
 msgstr ""
 
-#: main/app_imu/app_imu.cpp
+#: main/app_imu/app_imu.cpp main/app_radar/app_radar.cpp
 msgid "IMU não respondeu"
 msgstr ""
 
@@ -2949,31 +5425,11 @@ msgid "IMU"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
-msgid "Redes em volta"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Aparelhos"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
 msgid "Nomes"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp main/services/tab5_lan.cpp
-msgid "IP público"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
 msgid "Salvando"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp main/app_tarefas/app_tarefas_lista.cpp
-msgid "Serviços"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Portas"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -2992,20 +5448,8 @@ msgstr ""
 msgid "Velocidade"
 msgstr ""
 
-#: main/app_lan/app_lan.cpp main/app_tarefas/app_tarefas.cpp main/app_tarefas/app_tarefas_resumo.cpp
-msgid "Resumo"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Verificando portas"
-msgstr ""
-
 #: main/app_lan/app_lan.cpp
 msgid "Testando qualidade"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Analisando"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3044,28 +5488,8 @@ msgstr ""
 msgid "Esta rede"
 msgstr ""
 
-#: main/app_lan/app_lan.cpp main/app_mesh/app_mesh_cfg.cpp
-msgid "Rede"
-msgstr ""
-
 #: main/app_lan/app_lan.cpp
 msgid "BSSID"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Canal"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Sinal"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Segurança"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Padrão"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3128,7 +5552,7 @@ msgstr ""
 msgid "A rede e a internet respondem bem."
 msgstr ""
 
-#: main/app_lan/app_lan.cpp
+#: main/app_lan/app_lan.cpp main/app_mesh/app_mesh_conversa.cpp
 msgid "Resposta"
 msgstr ""
 
@@ -3141,15 +5565,7 @@ msgid "mín %.1f · méd %.1f · máx %.1f ms"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
-msgid "Tempo"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
 msgid "Jitter"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Perda"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3162,10 +5578,6 @@ msgstr ""
 
 #: main/app_lan/app_lan.cpp
 msgid "mediana %d ms · máx %d ms"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp main/console/console_mesh.cpp main/hal/tab5_wifi.cpp main/kernel/conversa.cpp
-msgid "falhou"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3193,15 +5605,7 @@ msgid "não é a velocidade do seu plano."
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
-msgid "Caminho até a internet"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
 msgid "Salto %d"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp main/console/console_mesh.cpp
-msgid "sem resposta"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3230,10 +5634,6 @@ msgstr ""
 
 #: main/app_lan/app_lan.cpp
 msgid "Novos (%d)"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Nenhum."
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3272,32 +5672,8 @@ msgstr ""
 msgid "NOVO"
 msgstr ""
 
-#: main/app_lan/app_lan.cpp main/console/console_lan.cpp main/services/tab5_lan_oui.cpp
-msgid "MAC privado"
-msgstr ""
-
 #: main/app_lan/app_lan.cpp
 msgid "mudou de IP (antes %s)"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "telnet aberto (inseguro)"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Analisar"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Topologia"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Qualidade"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Histórico"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3334,14 +5710,6 @@ msgstr ""
 
 #: main/app_lan/app_lan.cpp
 msgid "Confirmar"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Verificar portas"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Testar qualidade"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3404,24 +5772,12 @@ msgstr ""
 msgid "+%d mais"
 msgstr ""
 
-#: main/app_lan/app_lan.cpp main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Internet"
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Roteador"
-msgstr ""
-
 #: main/app_lan/app_lan.cpp
 msgid "Este Tab5"
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
 msgid "Nenhum outro aparelho achado."
-msgstr ""
-
-#: main/app_lan/app_lan.cpp
-msgid "Analise só redes suas ou com permissão."
 msgstr ""
 
 #: main/app_lan/app_lan.cpp
@@ -3461,14 +5817,10 @@ msgid "Rádio (gravado no nó)"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg.cpp
-msgid "Módulos"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp
 msgid "Tab5"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg.cpp
 msgid "Manutenção"
 msgstr ""
 
@@ -3480,36 +5832,8 @@ msgstr ""
 msgid "Usuário"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Canais"
-msgstr ""
-
 #: main/app_mesh/app_mesh_cfg.cpp
 msgid "Dispositivo"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_desenho.cpp
-msgid "Posição"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp
-msgid "LoRa"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "Bluetooth do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp
-msgid "Tela do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "MQTT do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg.cpp
-msgid "Telemetria"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg.cpp
@@ -3520,15 +5844,15 @@ msgstr ""
 msgid "Som de aviso"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg.cpp
 msgid "No navegador do PC"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg.cpp
 msgid "gravando - o nó está reiniciando..."
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg.cpp
 msgid "conectado ao nó"
 msgstr ""
 
@@ -3554,6 +5878,10 @@ msgstr ""
 
 #: main/app_mesh/app_mesh_cfg.cpp
 msgid "Gravar no nó"
+msgstr ""
+
+#: main/app_mesh/app_mesh_cfg_conexao.cpp
+msgid "Cabo USB-A"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_conexao.cpp
@@ -3624,6 +5952,14 @@ msgstr ""
 msgid "O Grove tem prioridade"
 msgstr ""
 
+#: main/app_mesh/app_mesh_cfg_conexao.cpp
+msgid "C6L na USB-A"
+msgstr ""
+
+#: main/app_mesh/app_mesh_cfg_conexao.cpp
+msgid "nada na USB-A"
+msgstr ""
+
 #: main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_desenho.cpp
 msgid "Enlace"
 msgstr ""
@@ -3632,7 +5968,7 @@ msgstr ""
 msgid "INTERNET"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "Internet quando faltar o nó"
 msgstr ""
 
@@ -3640,12 +5976,12 @@ msgstr ""
 msgid "ligada"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp main/console/console_bancada.cpp
+#: main/app_mesh/app_mesh_cfg_conexao.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/console/console_bancada.cpp
 msgid "desligada"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_conexao.cpp
-msgid "Com o nó no Bluetooth o cabo Grove fica livre para o GPS."
+msgid "Com o nó no Bluetooth ou na USB-A o cabo Grove fica livre para o GPS."
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_conexao.cpp
@@ -3668,292 +6004,132 @@ msgstr ""
 msgid "o nó não está mais pedindo o PIN"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "cliente"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "cliente mudo (não repete)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "cliente oculto"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "rastreador"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "sensor"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp main/services/tab5_lan_tipo.cpp
-msgid "roteador"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "roteador tardio"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "máximo da região"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "10 dBm"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "14 dBm"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "17 dBm"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "não compartilhar"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "exata"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "aproximada (~90 m)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "aproximada (~360 m)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "aproximada (~1,5 km)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "só a cidade (~6 km)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "não usar"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a cada 5 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a cada 15 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a cada 30 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a cada 1 h"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "padrão (15 min)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "5 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "15 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "30 min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "padrão (3 h)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "padrão (30 min)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "padrão (10 min)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "aproximada (~%lu km)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "aproximada (~%lu m)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "não definida"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "outra"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "outro"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "não deu para gravar - veja o log"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "nome longo"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "nome curto"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "papel na malha"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "papel %ld"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "saltos (hop limit)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "3 (padrão)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "%ld"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "potência de transmissão"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "%ld dBm"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "compartilhar a localização"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "GPS do Tab5 para o nó"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a cada %ld min"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "parado: o nó usa %s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a posição fixa"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "o GPS dele"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "enviar a posição a cada"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "enviar também ao se mover"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp main/console/console_bancada.cpp main/console/console_cartao.cpp main/console/console_rede.cpp main/console/console_sistema.cpp
-msgid "ligado"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp main/console/console_bancada.cpp main/console/console_cartao.cpp main/console/console_mesh.cpp main/console/console_rede.cpp main/console/console_sistema.cpp main/hal/tab5_ble.cpp main/kernel/shell_barra.cpp
-msgid "desligado"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "GPS do próprio nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "a placa não tem GPS"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "posição fixa do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "fixa - tocar para soltar"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "tocar para fixar no GPS do Tab5"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "GPS do Tab5 sem sinal"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "apresentar o nó a cada"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "tela do nó apaga em"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "mandar ao MQTT o que recebe"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "minhas mensagens no MQTT"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "autorizadas"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "não autorizadas"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "telemetria a cada"
+#: main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "UTC"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "internet do Tab5 (proxy)"
+#: main/app_mesh/app_mesh_cfg_radio.cpp
+msgid "4 h (padrão)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "ligado  ·  %s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid " (em uso pelo Tab5)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "região / modem"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "personalizado"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
@@ -3965,51 +6141,19 @@ msgid "aguardando o nó"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "manda a posição também quando o nó se move"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "o nó usa o GPS dele"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "em uso pelo Tab5"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "pareamento do rádio do nó"
+msgid "manda a lista de vizinhos também pelo rádio"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "o nó fala com o servidor MQTT"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "o que o nó recebe pelo rádio sobe ao MQTT"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "autoriza o MQTT a levar as mensagens deste nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "o Tab5 empresta a internet ao nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "Canal 0 (principal)"
+msgid "última leitura"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "Canal %d"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "sem nome"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp
-msgid "A edição de canais chega numa próxima etapa."
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_radio.cpp
@@ -4028,68 +6172,52 @@ msgstr ""
 msgid "O servidor MQTT que o Tab5 usa fica em Servidores MQTT."
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "o canal principal do nó ainda não chegou"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "a placa do nó não tem GPS"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "o Tab5 está falando com o nó pelo Bluetooth"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "nome longo do nó (até 39 letras)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_radio.cpp
 msgid "nome curto do nó (até 4 letras)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "posição fixa removida"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "não deu para remover"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_radio.cpp main/app_mesh/app_mesh_no.cpp
-msgid "posição do GPS enviada ao nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "ligar em %s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "ligar"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "desligar"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "ligado%s%s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "o nó ainda não enviou a configuração de rede"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "vai %s ao gravar - o nó reinicia"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
-msgid " em "
-msgstr ""
-
 #: main/app_mesh/app_mesh_cfg_rede.cpp
-msgid "Wi-Fi do nó"
+msgid " em "
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_rede.cpp
@@ -4132,23 +6260,19 @@ msgstr ""
 msgid "Esquecer \"%s\""
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
-msgid "rede Wi-Fi do nó (até 32 letras)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "o Tab5 não tem redes carregadas (ligue o Wi-Fi do Tab5 uma vez)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "nada novo: todas as redes do Tab5 já estão aqui"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "%d rede(s) trazida(s) do Tab5"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "\"%s\" esquecida"
 msgstr ""
 
@@ -4156,7 +6280,7 @@ msgstr ""
 msgid "\"%s\" escolhida - toque em Gravar no nó (o nó reinicia)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "a senha do Wi-Fi precisa de 8 letras ou mais"
 msgstr ""
 
@@ -4164,19 +6288,19 @@ msgstr ""
 msgid "rede nova pronta - toque em Gravar no nó (o nó reinicia)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "senha da rede \"%s\" (8 a 64 letras)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_rede.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_rede.cpp
 msgid "Wi-Fi: informe a rede E a senha"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "quando faltar o nó"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "ligado: %s"
 msgstr ""
 
@@ -4189,14 +6313,10 @@ msgid "Endereço (host ou host:porta)"
 msgstr ""
 
 #: main/app_mesh/app_mesh_cfg_tab5.cpp
-msgid "Senha"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "Raiz dos tópicos (ex.: msh/EU_868)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "servidor: %s - reconectando"
 msgstr ""
 
@@ -4292,31 +6412,31 @@ msgstr ""
 msgid "Nenhum reinício anotado ainda."
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "Tab5 ligado há %s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "primeira leitura"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "sozinho"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "pedido pelo Tab5"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "com o Tab5 desconectado"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "estava ligado ~%s"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "%sbateria %.2f V %ld mA"
 msgstr ""
 
@@ -4344,23 +6464,23 @@ msgstr ""
 msgid "O QUE O NÓ INFORMA"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "firmware / placa"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "rádio %ld  ·  Tab5 %d"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "Tab5 %d  (o firmware do rádio não informa)"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "nós guardados"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "último aviso do nó"
 msgstr ""
 
@@ -4368,24 +6488,24 @@ msgstr ""
 msgid "%lu  ·  ver o diário"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "reinícios do nó"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
+#: main/app_mesh/app_mesh_cfg_tab5.cpp
 msgid "hora do nó acertada"
 msgstr ""
 
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
-msgid "o Tab5 ainda não sabe a hora"
-msgstr ""
-
-#: main/app_mesh/app_mesh_cfg_tab5.cpp main/app_mesh/app_mesh_no.cpp
-msgid "não deu para reiniciar"
+#: main/app_mesh/app_mesh_conversa.cpp main/app_mesh/app_mesh_desenho.cpp
+msgid "Você"
 msgstr ""
 
 #: main/app_mesh/app_mesh_conversa.cpp
 msgid "%u salto%s"
+msgstr ""
+
+#: main/app_mesh/app_mesh_conversa.cpp
+msgid "Não foi possível enviar"
 msgstr ""
 
 #: main/app_mesh/app_mesh_conversa.cpp
@@ -4405,19 +6525,27 @@ msgid "sem nó Meshtastic - só consulta"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
-msgid "Conversas"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
-msgid "Nós"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
 msgid "Malha"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
-msgid "Você"
+msgid "Só pela internet (sem o rádio)"
+msgstr ""
+
+#: main/app_mesh/app_mesh_desenho.cpp
+msgid "Rádio fora da USB-A — o que aparece é da última vez"
+msgstr ""
+
+#: main/app_mesh/app_mesh_desenho.cpp
+msgid "Esperando o rádio..."
+msgstr ""
+
+#: main/app_mesh/app_mesh_desenho.cpp
+msgid "Rádio sem falar há %s — o que aparece é da última vez"
+msgstr ""
+
+#: main/app_mesh/app_mesh_desenho.cpp
+msgid "Mesh parado"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
@@ -4469,10 +6597,6 @@ msgid "sem conversas"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
-msgid "Favoritos"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
 msgid "Pelo ar"
 msgstr ""
 
@@ -4486,10 +6610,6 @@ msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
 msgid "direto · %+.1f dB"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
-msgid "direto"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
@@ -4521,10 +6641,6 @@ msgid "Modelo"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
-msgid "Visto"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
 msgid "%s · saiu da tabela ao vivo"
 msgstr ""
 
@@ -4545,10 +6661,6 @@ msgid "pela internet (MQTT)"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
-msgid "na tomada"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
 msgid "não ouvido nesta sessão"
 msgstr ""
 
@@ -4562,10 +6674,6 @@ msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
 msgid "este é o seu nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_desenho.cpp
-msgid "Favorito"
 msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
@@ -4612,7 +6720,11 @@ msgstr ""
 msgid "Parado"
 msgstr ""
 
-#: main/app_mesh/app_mesh_desenho.cpp
+#: main/app_mesh/app_mesh_desenho.cpp main/kernel/recursos.cpp
+msgid "USB-A"
+msgstr ""
+
+#: main/app_mesh/app_mesh_desenho.cpp main/hal/tab5_pinos.cpp
 msgid "Grove"
 msgstr ""
 
@@ -4642,258 +6754,6 @@ msgstr ""
 
 #: main/app_mesh/app_mesh_desenho.cpp
 msgid "%s · firmware %s"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Internet do Tab5 (MQTT)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Nome e papel"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Localização"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Rádio LoRa"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Conexões e internet"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Avisos e tela"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "som das notificações"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "relógio do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "tocar para acertar com o Tab5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "reiniciar o nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "toque de novo para confirmar"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "tocar para reiniciar"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "%lu  ·  tocar para ver o diário"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "conversar pelo PC"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "não compartilhada"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid " e ao se mover"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "%s / %s  ·  %s saltos"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Wi-Fi %s"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp main/services/tab5_webradio_catalogo.cpp
-msgid "sem Wi-Fi"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Bluetooth %s  ·  %s  ·  MQTT %s"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp main/console/console_rede.cpp main/console/console_sistema.cpp main/console/console_testes.cpp
-msgid "sim"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "não"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "pelo Tab5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "som %s  ·  telemetria %s"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "%s  ·  %lu reinícios"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp main/kernel/boas_vindas.cpp
-msgid "VOLTAR"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Reinícios do nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "nenhum reinício anotado ainda"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "TOQUE DE NOVO"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "LIMPAR DIÁRIO"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "+%d mais antigos (no cartão: Meshtastic/reinicios.txt)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "o motivo exato só aparece no log USB do nó; aqui é dedução"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "• escolhida"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "● no nó agora"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "REDES  (toque para escolher)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "nenhuma rede guardada - use NOVA REDE ou TRAZER DO TAB5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "ligue o Wi-Fi e grave: depois de reiniciar, as redes aparecem aqui"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "GRAVAR NO NÓ"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "DESCARTAR"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "NOVA REDE"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "TRAZER DO TAB5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "nome (como aparece na lista)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "endereço do servidor (host ou host:porta)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "usuário"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "senha"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "raiz dos tópicos (ex.: msh/EU_868)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Internet do Tab5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Editar servidor"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Novo servidor"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "(vazio - tocar para editar)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "USAR"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "MODELO: %s"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "CONFIRMAR"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "APAGAR"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "SERVIDOR MQTT  (toque para usar)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "+ adicionar servidor"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "editar"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "senha do Wi-Fi do nó (8 a 64 letras)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "sem o nó (cabo ou Bluetooth) - só o que é do Tab5"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "Configurar o nó"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "o nó grava e reinicia"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "rede nova pronta - toque GRAVAR NO NÓ (o nó reinicia)"
-msgstr ""
-
-#: main/app_mesh/app_mesh_no.cpp
-msgid "\"%s\" escolhida - toque GRAVAR NO NÓ (o nó reinicia)"
 msgstr ""
 
 #: main/app_musica/app_musica.cpp
@@ -4988,10 +6848,6 @@ msgstr ""
 msgid "Pasta"
 msgstr ""
 
-#: main/app_musica/app_musica.cpp main/app_webradio/app_webradio.cpp
-msgid "Tocando"
-msgstr ""
-
 #: main/app_musica/app_musica.cpp
 msgid "Biblioteca"
 msgstr ""
@@ -5014,10 +6870,6 @@ msgstr ""
 
 #: main/app_musica/app_musica.cpp
 msgid "Suas playlists"
-msgstr ""
-
-#: main/app_musica/app_musica.cpp main/app_video/app_video.cpp
-msgid "Tocar"
 msgstr ""
 
 #: main/app_musica/app_musica.cpp
@@ -5132,16 +6984,252 @@ msgstr ""
 msgid "< Notas"
 msgstr ""
 
-#: main/app_notas/app_notas.cpp main/kernel/conversa.cpp main/kernel/editor.cpp
-msgid "Copiado"
-msgstr ""
-
 #: main/app_notas/app_notas.cpp
 msgid "Não copiou"
 msgstr ""
 
 #: main/app_notas/app_notas.cpp
 msgid "Notas"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "calibração: gire ao menos 1 volta inteira"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "calibração recusada: %.0f° não fecha %d volta%s"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "eixo %c: escala %.4f (%+.1f%%), %d volta%s"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: WiFi pausado"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: sem roteador"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: apoie o Tab5"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: aprendendo..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: sem CSI"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp main/console/console_sistema.cpp main/services/tab5_mesh.cpp
+msgid "parado"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "leve"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "FORTE"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "movimento: %s  x%.1f"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "de frente"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "atrás"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "%d° à direita"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "%d° à esquerda"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "WiFi roteador"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "WiFi procurando rede"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "WiFi aparelho"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid " (MAC aleat.)"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Bluetooth falhou"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "o C6 não entregou o controlador"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Busca: ande e siga o bip"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "%u pac/s   esquentou = mais perto"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Calibrar giro: apoiado e parado..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "medindo o vies  %d%%   (toque aqui cancela)"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Gire voltas inteiras e volte à marca"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "girado %d°   ·   na marca, toque PRONTO"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Segure o Tab5 à frente, braço esticado"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "COMEÇAR e fique parado 2 s · aqui: calibrar giro"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Fique parado..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "medindo o giroscópio  %d%%"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Ligando o Bluetooth..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Mais devagar!"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "Gire devagar no lugar (1 volta ≈ 20 s)"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "cobertura %d%%  giro %d°/s  %u pac/s%s"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "  (IMU sem FIFO)"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "início"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "alvo"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "esperando o primeiro pacote..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "estável"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "sem sinal há %d s"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "esquentando ↑"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "esfriando ↓"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "%s   ·   máximo %d dBm"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "gire uma volta no radar para ter a seta"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "COMEÇAR"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "PARADO..."
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "PRONTO"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "REFAZER"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "SÓ TAGS"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "SÓ WiFi"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp main/kernel/boas_vindas.cpp
+msgid "VOLTAR"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp main/kernel/teclado_virtual.cpp
+msgid "BUSCAR"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "sem WiFi"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "%s ±%d° · %s · %d dBm"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "medindo · %u amostras · cobertura %d%%"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "nenhum aparelho ainda - gire devagar"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "os aparelhos aparecem aqui"
+msgstr ""
+
+#: main/app_radar/app_radar.cpp
+msgid "sem memória para o radar"
 msgstr ""
 
 #: main/app_radar/app_radar.cpp
@@ -5192,10 +7280,6 @@ msgstr ""
 msgid "Todas"
 msgstr ""
 
-#: main/app_tarefas/app_tarefas_lista.cpp
-msgid "Apps"
-msgstr ""
-
 #: main/app_tarefas/app_tarefas_lista.cpp main/console/console_tela.cpp
 msgid "CPU"
 msgstr ""
@@ -5228,7 +7312,7 @@ msgstr ""
 msgid "Serviço"
 msgstr ""
 
-#: main/app_tarefas/app_tarefas_lista.cpp main/kernel/fundo.cpp
+#: main/app_tarefas/app_tarefas_lista.cpp main/kernel/fundo.cpp main/kernel/shell_apps.cpp
 msgid "rodando"
 msgstr ""
 
@@ -5356,15 +7440,15 @@ msgstr ""
 msgid "na tela"
 msgstr ""
 
-#: main/app_tarefas/app_tarefas_resumo.cpp main/console/console_mesh.cpp main/kernel/fundo.cpp
+#: main/app_tarefas/app_tarefas_resumo.cpp main/console/console_mesh.cpp main/kernel/fundo.cpp main/kernel/shell_apps.cpp
 msgid "na fila"
 msgstr ""
 
-#: main/app_tarefas/app_tarefas_resumo.cpp main/kernel/fundo.cpp
+#: main/app_tarefas/app_tarefas_resumo.cpp main/kernel/fundo.cpp main/kernel/shell_apps.cpp
 msgid "não responde"
 msgstr ""
 
-#: main/app_tarefas/app_tarefas_resumo.cpp
+#: main/app_tarefas/app_tarefas_resumo.cpp main/kernel/shell_apps.cpp
 msgid "parando"
 msgstr ""
 
@@ -5413,19 +7497,39 @@ msgid "nenhum"
 msgstr ""
 
 #: main/app_terminal/app_terminal.cpp
-msgid "Parar"
+msgid "Voltar ao SSH: %s@%s"
 msgstr ""
 
-#: main/app_terminal/app_terminal.cpp main/console/console_sistema.cpp
-msgid "fim"
-msgstr ""
-
-#: main/app_terminal/app_terminal.cpp
-msgid "Terminal"
+#: main/app_terminal/terminal_ssh.cpp
+msgid "↓ fim"
 msgstr ""
 
 #: main/app_terminal/terminal_ssh.cpp
 msgid "%dx%d (do PC) - digite para ajustar"
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "A autenticidade do servidor '%s:%d' não pode ser confirmada."
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "A impressão digital da chave é %s."
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "Continuar conectando (sim/não)? "
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "Permissão negada, tente de novo."
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "senha de %s@%s: "
+msgstr ""
+
+#: main/app_terminal/terminal_ssh.cpp
+msgid "Local"
 msgstr ""
 
 #: main/app_terminal/terminal_ssh.cpp
@@ -5436,24 +7540,100 @@ msgstr ""
 msgid "Encerrar"
 msgstr ""
 
-#: main/app_terminal/terminal_ssh.cpp
-msgid "conectando..."
+#: main/app_trilha/app_trilha.cpp
+msgid "sem tracado ainda"
 msgstr ""
 
-#: main/app_terminal/terminal_ssh.cpp
-msgid "Servidor novo - confira a impressão digital"
+#: main/app_trilha/app_trilha.cpp
+msgid "GRAVANDO"
 msgstr ""
 
-#: main/app_terminal/terminal_ssh.cpp
-msgid "Recusar"
+#: main/app_trilha/app_trilha.cpp
+msgid "PARADO"
 msgstr ""
 
-#: main/app_terminal/terminal_ssh.cpp
-msgid "Aceitar"
+#: main/app_trilha/app_trilha.cpp
+msgid "trilha #%04lu  "
 msgstr ""
 
-#: main/app_terminal/terminal_ssh.cpp
-msgid "senha de %s@%s"
+#: main/app_trilha/app_trilha.cpp
+msgid "hoje: trilha #%04lu, desde %02d:%02d  "
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "nenhuma trilha hoje ainda      "
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "pontos: %lu      "
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "sem modulo GPS no Grove"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "GPS sem fix - aguardando"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "GPS com fix"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "gps: %s"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "VER HISTORICO"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "AVISO: LIGADO"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "AVISO: MUDO"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "continuar segue no mesmo arquivo; nova manda esta para o histórico"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "fechar este app NÃO afeta a gravação - só o botão liga/desliga"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "CONTINUAR HOJE"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "NOVA TRILHA"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "INICIAR GRAVAÇÃO"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "TRILHA #%04lu"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "Escolha uma sessão"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "nenhuma sessão gravada ainda"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "%lu pontos no arquivo (mostrando %lu)"
+msgstr ""
+
+#: main/app_trilha/app_trilha.cpp
+msgid "%lu pontos"
 msgstr ""
 
 #: main/app_trilha/app_trilha.cpp
@@ -5513,15 +7693,7 @@ msgid "De novo"
 msgstr ""
 
 #: main/app_video/app_video.cpp
-msgid "Pausar"
-msgstr ""
-
-#: main/app_video/app_video.cpp
 msgid "Vídeo"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Mais tocadas"
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
@@ -5541,47 +7713,11 @@ msgid "MPB"
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
-msgid "Sertanejo"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Notícias"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
 msgid "Gospel"
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
-msgid "Clássica"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
 msgid "%u,%u kHz"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Pausada"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Reconectando..."
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Parada"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Rádio"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Favoritas"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Buscar"
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
@@ -5593,23 +7729,7 @@ msgid "Busque uma rádio e toque na estrela."
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
-msgid "Nome da rádio"
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Buscando..."
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Nada encontrado."
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
 msgid "Escolha um estilo ou digite o nome da rádio."
-msgstr ""
-
-#: main/app_webradio/app_webradio.cpp
-msgid "Buscas e cliques vão ao Radio Browser (radio-browser.info)."
 msgstr ""
 
 #: main/app_webradio/app_webradio.cpp
@@ -5722,6 +7842,18 @@ msgstr ""
 
 #: main/console/console_bancada.cpp
 msgid "nao da para varrer o I2C com '%s' aberto - ele pode estar usando\no mesmo barramento externo. Volte para a tela inicial e tente de novo.\n"
+msgstr ""
+
+#: main/console/console_bancada.cpp
+msgid "G%d e do sistema (%s) - veja 'pinos'\n"
+msgstr ""
+
+#: main/console/console_bancada.cpp
+msgid "G%d esta em uso por um app Berry (%s) - veja 'pinos'\n"
+msgstr ""
+
+#: main/console/console_bancada.cpp
+msgid "o Grove esta em uso pelo %s\n"
 msgstr ""
 
 #: main/console/console_bancada.cpp
@@ -5872,6 +8004,18 @@ msgstr ""
 msgid "nao veio quadro para medir\n"
 msgstr ""
 
+#: main/console/console_bancada.cpp main/console/console_shell.cpp main/console/console_sistema.cpp
+msgid "livre"
+msgstr ""
+
+#: main/console/console_bancada.cpp main/console/console_tela.cpp
+msgid "app"
+msgstr ""
+
+#: main/console/console_bancada.cpp
+msgid "dono do Grove agora: "
+msgstr ""
+
 #: main/console/console_bancada.cpp
 msgid "pedido feito - a interface sonda no proximo ciclo (uns 4s).\nrode 'grove' depois para ver o que achou.\n"
 msgstr ""
@@ -5890,10 +8034,6 @@ msgstr ""
 
 #: main/console/console_bancada.cpp
 msgid "  porta   : %s\n"
-msgstr ""
-
-#: main/console/console_bancada.cpp main/console/console_shell.cpp main/console/console_sistema.cpp
-msgid "livre"
 msgstr ""
 
 #: main/console/console_bancada.cpp
@@ -6212,16 +8352,8 @@ msgstr ""
 msgid "cancelada"
 msgstr ""
 
-#: main/console/console_lan.cpp main/console/console_sistema.cpp
-msgid "erro"
-msgstr ""
-
 #: main/console/console_lan.cpp
 msgid "parada"
-msgstr ""
-
-#: main/console/console_lan.cpp main/services/tab5_lan.cpp
-msgid "portas"
 msgstr ""
 
 #: main/console/console_lan.cpp
@@ -6386,10 +8518,6 @@ msgstr ""
 
 #: main/console/console_lan.cpp
 msgid "gateway"
-msgstr ""
-
-#: main/console/console_lan.cpp
-msgid "internet"
 msgstr ""
 
 #: main/console/console_lan.cpp
@@ -6586,14 +8714,6 @@ msgstr ""
 
 #: main/console/console_mesh.cpp
 msgid "  de %08lX (snr %.1f, %s): %s%s\n"
-msgstr ""
-
-#: main/console/console_mesh.cpp
-msgid "enviando"
-msgstr ""
-
-#: main/console/console_mesh.cpp
-msgid "entregue"
 msgstr ""
 
 #: main/console/console_mesh.cpp
@@ -7093,6 +9213,10 @@ msgid "laco: %d ok, %d recusado(s), %d falha(s)\n"
 msgstr ""
 
 #: main/console/console_rede.cpp
+msgid "enlace nao esta de pe: 'c6 acordar' antes\n"
+msgstr ""
+
+#: main/console/console_rede.cpp
 msgid "o C6 nao respondeu (firmware antigo?)\n"
 msgstr ""
 
@@ -7282,10 +9406,6 @@ msgstr ""
 
 #: main/console/console_rede.cpp
 msgid "FTM contra %02X:%02X:%02X:%02X:%02X:%02X (canal %u, FTM %s no anuncio)...\n"
-msgstr ""
-
-#: main/console/console_rede.cpp
-msgid "SIM"
 msgstr ""
 
 #: main/console/console_rede.cpp
@@ -7797,10 +9917,6 @@ msgid "  agora    : %.2f V   %.0f mA   %.0f mW   %d%%   CPU %d MHz\n"
 msgstr ""
 
 #: main/console/console_sistema.cpp
-msgid "carregando"
-msgstr ""
-
-#: main/console/console_sistema.cpp
 msgid "na bateria"
 msgstr ""
 
@@ -8208,10 +10324,6 @@ msgstr ""
 msgid "pausado"
 msgstr ""
 
-#: main/console/console_sistema.cpp main/services/tab5_mesh.cpp
-msgid "parado"
-msgstr ""
-
 #: main/console/console_sistema.cpp
 msgid "blocos %lu de %lu ms | fila secou %lu vez(es) | decodificar: media %lu us, pior %lu us\n"
 msgstr ""
@@ -8534,10 +10646,6 @@ msgstr ""
 
 #: main/console/console_tela.cpp
 msgid "  passada completa por app (desde o boot, ms medios):\n"
-msgstr ""
-
-#: main/console/console_tela.cpp
-msgid "app"
 msgstr ""
 
 #: main/console/console_tela.cpp
@@ -9009,6 +11117,10 @@ msgid "servico Meshtastic"
 msgstr ""
 
 #: main/hal/tab5_grove.cpp
+msgid "app Berry (pinos)"
+msgstr ""
+
+#: main/hal/tab5_grove.cpp
 msgid "ninguem"
 msgstr ""
 
@@ -9020,12 +11132,88 @@ msgstr ""
 msgid "Meshtastic (C6L)"
 msgstr ""
 
-#: main/hal/tab5_grove.cpp main/services/tab5_lan_tipo.cpp
-msgid "desconhecido"
-msgstr ""
-
 #: main/hal/tab5_grove.cpp
 msgid "nada"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "teclado (I2C externo)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "C6 (SDIO)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "RS485"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "luz da tela"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "toque (interrupcao)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "USB (console)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "som (I2S)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "I2C interno"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "sem ligacao"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp main/kernel/recursos.cpp
+msgid "camera"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "console (UART0)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "cartao SD"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "conector do teclado"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "teclado (interrupcao)"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "saida"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "entrada"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "analogico"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "PWM"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "I2C"
+msgstr ""
+
+#: main/hal/tab5_pinos.cpp
+msgid "serial"
 msgstr ""
 
 #: main/hal/tab5_sd.cpp
@@ -9157,6 +11345,14 @@ msgid "reenviar"
 msgstr ""
 
 #: main/kernel/conversa.cpp
+msgid "%d mensagens novas"
+msgstr ""
+
+#: main/kernel/conversa.cpp
+msgid "Respondendo a"
+msgstr ""
+
+#: main/kernel/conversa.cpp
 msgid "nenhuma mensagem ainda"
 msgstr ""
 
@@ -9198,10 +11394,6 @@ msgstr ""
 
 #: main/kernel/editor.cpp
 msgid "Linha"
-msgstr ""
-
-#: main/kernel/editor.cpp
-msgid "Tudo"
 msgstr ""
 
 #: main/kernel/editor.cpp
@@ -9261,10 +11453,6 @@ msgid "Roda de fundo; desliga sozinho após 10 min sem uso."
 msgstr ""
 
 #: main/kernel/painel_web.cpp
-msgid "Desligar"
-msgstr ""
-
-#: main/kernel/painel_web.cpp
 msgid "Usar pelo navegador do PC"
 msgstr ""
 
@@ -9278,14 +11466,6 @@ msgstr ""
 
 #: main/kernel/painel_web.cpp
 msgid "Já abertos no PC: %s (a mesma senha)"
-msgstr ""
-
-#: main/kernel/painel_web.cpp
-msgid "Ligar"
-msgstr ""
-
-#: main/kernel/recursos.cpp
-msgid "camera"
 msgstr ""
 
 #: main/kernel/recursos.cpp
@@ -9309,27 +11489,27 @@ msgid "serial do Grove"
 msgstr ""
 
 #: main/kernel/recursos.cpp
-msgid "USB-A"
-msgstr ""
-
-#: main/kernel/recursos.cpp
 msgid "cartao"
 msgstr ""
 
 #: main/kernel/recursos.cpp
-msgid "tomada"
+msgid "pinos"
 msgstr ""
 
-#: main/kernel/shell_avisos.cpp
+#: main/kernel/shell_apps.cpp main/kernel/shell_avisos.cpp
+msgid "Em segundo plano"
+msgstr ""
+
+#: main/kernel/shell_apps.cpp main/kernel/shell_avisos.cpp
 msgid "Parar?"
+msgstr ""
+
+#: main/kernel/shell_apps.cpp
+msgid "Nenhum app aberto ainda"
 msgstr ""
 
 #: main/kernel/shell_avisos.cpp
 msgid "Música"
-msgstr ""
-
-#: main/kernel/shell_avisos.cpp
-msgid "Em segundo plano"
 msgstr ""
 
 #: main/kernel/shell_avisos.cpp
@@ -9350,10 +11530,6 @@ msgstr ""
 
 #: main/kernel/shell_avisos.cpp
 msgid "%d abaixo - arraste"
-msgstr ""
-
-#: main/kernel/shell_barra.cpp
-msgid "Início"
 msgstr ""
 
 #: main/kernel/shell_barra.cpp
@@ -9424,8 +11600,8 @@ msgstr ""
 msgid "espaço"
 msgstr ""
 
-#: main/kernel/teclado_virtual.cpp
-msgid "BUSCAR"
+#: main/services/berry_apps.cpp
+msgid "O script parou com um erro:"
 msgstr ""
 
 #: main/services/idioma.cpp
@@ -9513,6 +11689,14 @@ msgid "Esvaziando a lixeira"
 msgstr ""
 
 #: main/services/tab5_arquivos.cpp
+msgid "%s: %d arquivo(s)"
+msgstr ""
+
+#: main/services/tab5_arquivos.cpp
+msgid "Movido"
+msgstr ""
+
+#: main/services/tab5_arquivos.cpp
 msgid "Mover falhou"
 msgstr ""
 
@@ -9556,28 +11740,12 @@ msgstr ""
 msgid "Lixeira: %s, %s"
 msgstr ""
 
-#: main/services/tab5_lan.cpp
-msgid "resumo"
+#: main/services/tab5_bateria.cpp
+msgid "Bateria vazia"
 msgstr ""
 
-#: main/services/tab5_lan.cpp
-msgid "redes em volta"
-msgstr ""
-
-#: main/services/tab5_lan.cpp
-msgid "aparelhos"
-msgstr ""
-
-#: main/services/tab5_lan.cpp
-msgid "nomes"
-msgstr ""
-
-#: main/services/tab5_lan.cpp
-msgid "salvando"
-msgstr ""
-
-#: main/services/tab5_lan.cpp
-msgid "serviços"
+#: main/services/tab5_bateria.cpp
+msgid "desligando - ligue na tomada"
 msgstr ""
 
 #: main/services/tab5_lan.cpp
@@ -9586,10 +11754,6 @@ msgstr ""
 
 #: main/services/tab5_lan.cpp
 msgid "traceroute"
-msgstr ""
-
-#: main/services/tab5_lan.cpp
-msgid "velocidade"
 msgstr ""
 
 #: main/services/tab5_lan.cpp
@@ -9637,43 +11801,19 @@ msgid "este aparelho"
 msgstr ""
 
 #: main/services/tab5_lan_tipo.cpp
-msgid "equip. de rede"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
-msgid "celular"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
-msgid "computador"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
 msgid "TV"
 msgstr ""
 
-#: main/services/tab5_lan_tipo.cpp
-msgid "impressora"
+#: main/services/tab5_mesh.cpp
+msgid "USB-A, sem o nó espetado"
 msgstr ""
 
-#: main/services/tab5_lan_tipo.cpp
-msgid "câmera"
+#: main/services/tab5_mesh.cpp
+msgid "cabo USB-A, conversando"
 msgstr ""
 
-#: main/services/tab5_lan_tipo.cpp
-msgid "casa inteligente"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
-msgid "videogame"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
-msgid "caixa de som"
-msgstr ""
-
-#: main/services/tab5_lan_tipo.cpp
-msgid "armazenamento"
+#: main/services/tab5_mesh.cpp
+msgid "cabo USB-A, esperando o nó"
 msgstr ""
 
 #: main/services/tab5_mesh.cpp
@@ -9690,10 +11830,6 @@ msgstr ""
 
 #: main/services/tab5_mesh.cpp
 msgid "Internet escolhida: vai conectar em instantes"
-msgstr ""
-
-#: main/services/tab5_mesh.cpp
-msgid "Desligada"
 msgstr ""
 
 #: main/services/tab5_mesh.cpp
@@ -9832,6 +11968,26 @@ msgstr ""
 msgid "sem vaga para o rádio"
 msgstr ""
 
+#: main/services/tab5_webradio.cpp main/services/tab5_webradio_rede.cpp
+msgid "pouca memória"
+msgstr ""
+
+#: main/services/tab5_webradio.cpp
+msgid "sem memória para a rede"
+msgstr ""
+
+#: main/services/tab5_webradio.cpp
+msgid "a rede parou"
+msgstr ""
+
+#: main/services/tab5_webradio.cpp
+msgid "alto-falante ocupado"
+msgstr ""
+
+#: main/services/tab5_webradio_catalogo.cpp main/services/tab5_webradio_rede.cpp
+msgid "sem Wi-Fi"
+msgstr ""
+
 #: main/services/tab5_webradio_catalogo.cpp
 msgid "resposta grande demais"
 msgstr ""
@@ -9842,4 +11998,40 @@ msgstr ""
 
 #: main/services/tab5_webradio_catalogo.cpp
 msgid "resposta inválida do catálogo"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "certificado inválido"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "sem conexão"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "redirecionamentos demais"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "redirecionamento inválido"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "servidor indisponível"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "HLS não suportado"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "playlist inválida"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "formato não suportado"
+msgstr ""
+
+#: main/services/tab5_webradio_rede.cpp
+msgid "estação fora do ar"
 msgstr ""

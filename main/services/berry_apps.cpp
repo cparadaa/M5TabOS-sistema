@@ -17,11 +17,13 @@
 //   berry_mod_ajustes.cpp  ajustes
 //   berry_mod_rede.cpp     rede
 //   berry_mod_tema.cpp     tema (as cores e medidas do tema central)
+//   berry_mod_pinos.cpp    pinos (GPIO, analogico, PWM, I2C e serial nos pinos livres)
 
 #include "tab5_arquivos.hpp"
 #include "berry_apps.hpp"
 #include "berry_vm.hpp"
 #include "berry_mem.h"
+#include "idioma.h"
 extern "C" {
 #include "be_gc.h"   // be_gc_collect / be_gc_memcount (fora da API publica)
 }
@@ -40,6 +42,8 @@ extern "C" {
 #include "tab5_ui.hpp"
 #include "tab5_tela.hpp"
 #include "tab5_sd.hpp"
+#include "tab5_imagem.hpp"   // o icone de imagem do app
+#include "tab5_tema.hpp"
 #include "tab5_imu.hpp"
 #include "teclado_virtual.hpp"
 #include "tab5_teclado.hpp"
@@ -78,38 +82,52 @@ contexto_t* s_ctx = &s_ctx_vazio;
 // ---------------------------------------------------------------------------
 // REGISTRO DOS MODULOS
 // ---------------------------------------------------------------------------
-static void modulo(bvm* vm, const char* nome, const membro_t* m)
+// O nome em ingles de um membro (nullptr = o mesmo de sempre).
+static const char* nome_en(const nome_en_t* en, const char* pt)
+{
+  for (; en->pt; ++en) { if (!strcmp(en->pt, pt)) { return en->en; } }
+  return nullptr;
+}
+
+// Um modulo com os dois nomes: 'tela' e 'screen' sao o MESMO objeto, e cada
+// membro que tem par em ingles (berry_nomes_en.cpp) entra nos dois nomes.
+static void modulo(bvm* vm, const char* nome, const char* nome_ingles, const membro_t* m, const nome_en_t* en)
 {
   be_newmodule(vm);
   for (; m->nome; ++m) {
-    if (m->fn) { be_pushntvfunction(vm, m->fn); }
-    else       { be_pushint(vm, m->valor); }
-    be_setmember(vm, -2, m->nome);
-    be_pop(vm, 1);
+    const char* outro = nome_en(en, m->nome);
+    for (int vez = 0; vez < (outro ? 2 : 1); ++vez) {
+      if (m->fn) { be_pushntvfunction(vm, m->fn); }
+      else       { be_pushint(vm, m->valor); }
+      be_setmember(vm, -2, vez == 0 ? m->nome : outro);
+      be_pop(vm, 1);
+    }
   }
   be_setglobal(vm, nome);
+  if (strcmp(nome, nome_ingles) != 0) { be_setglobal(vm, nome_ingles); }
   be_pop(vm, 1);
 }
 
 void berry_modulos_registrar(bvm* vm)
 {
-  modulo(vm, "tela", BERRY_MOD_TELA);
-  modulo(vm, "sistema", BERRY_MOD_SISTEMA);
-  modulo(vm, "teclado", BERRY_MOD_TECLADO);
-  modulo(vm, "cartao", BERRY_MOD_CARTAO);
-  modulo(vm, "arquivos", BERRY_MOD_ARQUIVOS);
-  modulo(vm, "espnow", BERRY_MOD_ESPNOW);
-  modulo(vm, "mesh", BERRY_MOD_MESH);
-  modulo(vm, "camera", BERRY_MOD_CAMERA);
-  modulo(vm, "gnss", BERRY_MOD_GNSS);
-  modulo(vm, "musica", BERRY_MOD_MUSICA);
-  modulo(vm, "webradio", BERRY_MOD_WEBRADIO);
-  modulo(vm, "lan", BERRY_MOD_LAN);
-  modulo(vm, "idioma", BERRY_MOD_IDIOMA);
-  modulo(vm, "transferencia", BERRY_MOD_TRANSFERENCIA);
-  modulo(vm, "rede", BERRY_MOD_REDE);
-  modulo(vm, "ajustes", BERRY_MOD_AJUSTES);
-  modulo(vm, "tema", BERRY_MOD_TEMA);
+  modulo(vm, "tela", "screen", BERRY_MOD_TELA, EN_TELA);
+  modulo(vm, "sistema", "system", BERRY_MOD_SISTEMA, EN_SISTEMA);
+  modulo(vm, "teclado", "keyboard", BERRY_MOD_TECLADO, EN_TECLADO);
+  modulo(vm, "cartao", "card", BERRY_MOD_CARTAO, EN_CARTAO);
+  modulo(vm, "arquivos", "files", BERRY_MOD_ARQUIVOS, EN_ARQUIVOS);
+  modulo(vm, "espnow", "espnow", BERRY_MOD_ESPNOW, EN_ESPNOW);
+  modulo(vm, "mesh", "mesh", BERRY_MOD_MESH, EN_MESH);
+  modulo(vm, "camera", "camera", BERRY_MOD_CAMERA, EN_CAMERA);
+  modulo(vm, "gnss", "gnss", BERRY_MOD_GNSS, EN_GNSS);
+  modulo(vm, "musica", "music", BERRY_MOD_MUSICA, EN_MUSICA);
+  modulo(vm, "webradio", "webradio", BERRY_MOD_WEBRADIO, EN_WEBRADIO);
+  modulo(vm, "lan", "lan", BERRY_MOD_LAN, EN_LAN);
+  modulo(vm, "idioma", "language", BERRY_MOD_IDIOMA, EN_IDIOMA);
+  modulo(vm, "transferencia", "clipboard", BERRY_MOD_TRANSFERENCIA, EN_TRANSFERENCIA);
+  modulo(vm, "rede", "net", BERRY_MOD_REDE, EN_REDE);
+  modulo(vm, "ajustes", "settings", BERRY_MOD_AJUSTES, EN_AJUSTES);
+  modulo(vm, "tema", "theme", BERRY_MOD_TEMA, EN_TEMA);
+  modulo(vm, "pinos", "pins", BERRY_MOD_PINOS, EN_PINOS);
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +158,7 @@ static void apagar_vm(berry_app_t* a)
   if (a->vm) { be_vm_delete(a->vm); a->vm = nullptr; }
   gnss_soltar(a);   // a assinatura do GPS era desta maquina
   rede_soltar(a);   // e o pedido de rede (e a resposta que ninguem leu) tambem
+  pinos_soltar_app(a);   // e os pinos que ele ligou (PWM, serial, I2C) voltam a ficar livres
 }
 
 static void trabalho(void* arg)
@@ -329,7 +348,7 @@ static void desenhar_erro(lgfx::LovyanGFX& d, const area_t& a, const berry_app_t
   tab5_texto(d, 3.0f);
   d.setTextDatum(top_left);
   d.setTextColor(TFT_RED);
-  d.drawString("O script parou com um erro:", a.x + 24, a.y + 40);
+  d.drawString(tr("O script parou com um erro:"), a.x + 24, a.y + 40);
   tab5_fonte_corpo(d);
   tab5_texto(d, 2.4f);
   d.setTextColor(TFT_WHITE);
@@ -575,6 +594,21 @@ template <int I> static void fundo_parar_i(void)
   ESP_LOGI(TAG, "%s: fundo parado%s", a->nome, a->janela ? "" : " - maquina apagada");
 }
 
+// O ICONE DE IMAGEM de cada vaga: 'icone.png' (ou .jpg/.bmp) na pasta de
+// dados do app, lido junto com a pasta (ler_pasta, fora da interface) e
+// guardado ja no tamanho do icone. nullptr = o quadrado com a letra. Trocado
+// so na tarefa de interface (registrar), a mesma que desenha a home.
+static lgfx::LGFX_Sprite* s_icone[BERRY_APPS_MAX];
+
+static void icone_desenhar(lgfx::LGFX_Sprite* s, lgfx::LovyanGFX& d, int x, int y, int lado)
+{
+  if (!s) { return; }
+  if (lado == s->width()) { s->pushSprite(&d, x, y); return; }
+  const float z = (float)lado / (float)s->width();   // o painel de apps usa um icone menor
+  s->pushRotateZoom(&d, x + lado / 2.0f, y + lado / 2.0f, 0.0f, z, z);
+}
+template <int I> static void icone_i(lgfx::LovyanGFX& d, int x, int y, int lado) { icone_desenhar(s_icone[I], d, x, y, lado); }
+
 typedef struct {
   bool (*abrir)(void);
   void (*fechar)(void);
@@ -587,20 +621,38 @@ typedef struct {
   fundo_corpo_t fundo_laco;
   bool (*fundo_iniciar)(void);
   void (*fundo_parar)(void);
+  void (*icone)(lgfx::LovyanGFX&, int, int, int);
 } vaga_t;
 
-template <int... I> struct vagas_s { static constexpr vaga_t v[] = { { abrir_i<I>, fechar_i<I>, desenhar_i<I>, tocar_i<I>, teclar_i<I>, nivel_i<I>, periodo_i<I>, aviso_i<I>, fundo_laco_i<I>, fundo_iniciar_i<I>, fundo_parar_i<I> }... }; };
+template <int... I> struct vagas_s { static constexpr vaga_t v[] = { { abrir_i<I>, fechar_i<I>, desenhar_i<I>, tocar_i<I>, teclar_i<I>, nivel_i<I>, periodo_i<I>, aviso_i<I>, fundo_laco_i<I>, fundo_iniciar_i<I>, fundo_parar_i<I>, icone_i<I> }... }; };
 static const vaga_t* const VAGAS = vagas_s<0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15>::v;
 static_assert(BERRY_APPS_MAX == 16, "a lista de vagas acima tem 16 entradas");
 
 // ---------------------------------------------------------------------------
 // LEITURA DA PASTA NO BOOT
 // ---------------------------------------------------------------------------
+// Abre um script para LER pela porta certa do cartao (hal/tab5_sd.hpp): dentro
+// de apps/ pela pasta do app ("apps/Berry/Relogio.be" -> app "Berry"), fora
+// dela pela raiz. As duas veem o que ainda estava para gravar. Cartao montado.
+static FILE* abrir_para_ler(const char* caminho)
+{
+  const size_t na = strlen(TAB5_SD_APPS "/");
+  if (strncmp(caminho, TAB5_SD_APPS "/", na) != 0) { return tab5_sd_abrir_caminho(caminho, "r"); }
+  const char* rel = caminho + na;
+  const char* barra = strrchr(rel, '/');
+  if (!barra) { return nullptr; }
+  // shortcut: a porta troca espaco/acento da pasta por '_' (tab5_sd_pasta); um .be numa pasta de app
+  // com espaco no nome fica sem cabecalho (vale o nome do arquivo). Corrigir se aparecer.
+  char app[96];
+  snprintf(app, sizeof(app), "%.*s", (int)(barra - rel), rel);
+  return tab5_sd_abrir(app, barra + 1, "r");
+}
+
 // Le o cabecalho (# nome: / # cor: / # periodo:) das primeiras linhas.
 static void ler_cabecalho(const char* caminho, char* nome, size_t nome_tam,
                           uint16_t* cor, uint32_t* periodo, uint32_t* avisos, uint8_t* orientacao)
 {
-  FILE* f = fopen(caminho, "r");
+  FILE* f = abrir_para_ler(caminho);
   if (!f) { return; }
   char l[96];
   for (int i = 0; i < 12 && fgets(l, sizeof(l), f); ++i) {
@@ -614,16 +666,17 @@ static void ler_cabecalho(const char* caminho, char* nome, size_t nome_tam,
     *v++ = 0;
     while (*v == ' ') { ++v; }
     v[strcspn(v, "\r\n")] = 0;
-    if (!strcasecmp(p, "nome") && *v)  { snprintf(nome, nome_tam, "%s", v); }
-    else if (!strcasecmp(p, "cor"))     { *cor = (uint16_t)strtoul(v, nullptr, 0); }
-    else if (!strcasecmp(p, "periodo")) { *periodo = (uint32_t)strtoul(v, nullptr, 0); }
-    else if (!strcasecmp(p, "orientacao")) {
-      if (!strncasecmp(v, "deitado", 7))                                   { *orientacao = ORI_DEITADO; }
-      else if (!strncasecmp(v, "girar", 5) || !strncasecmp(v, "imu", 3))  { *orientacao = ORI_SEGUE_IMU; }
-      else if (!strncasecmp(v, "fixo", 4))                                 { *orientacao = ORI_FIXO_EM_PE; }
-      else                                                                 { *orientacao = ORI_EM_PE; }
+    // Cada chave vale em portugues ou em ingles (# nome: = # name:).
+    if ((!strcasecmp(p, "nome") || !strcasecmp(p, "name")) && *v)        { snprintf(nome, nome_tam, "%s", v); }
+    else if (!strcasecmp(p, "cor") || !strcasecmp(p, "color"))           { *cor = (uint16_t)strtoul(v, nullptr, 0); }
+    else if (!strcasecmp(p, "periodo") || !strcasecmp(p, "period"))      { *periodo = (uint32_t)strtoul(v, nullptr, 0); }
+    else if (!strcasecmp(p, "orientacao") || !strcasecmp(p, "orientation")) {
+      if (!strncasecmp(v, "deitado", 7) || !strncasecmp(v, "landscape", 9))  { *orientacao = ORI_DEITADO; }
+      else if (!strncasecmp(v, "girar", 5) || !strncasecmp(v, "rotate", 6) || !strncasecmp(v, "imu", 3)) { *orientacao = ORI_SEGUE_IMU; }
+      else if (!strncasecmp(v, "fixo", 4) || !strncasecmp(v, "fixed", 5))   { *orientacao = ORI_FIXO_EM_PE; }
+      else                                                                   { *orientacao = ORI_EM_PE; }
     }
-    else if (!strcasecmp(p, "avisos")) {
+    else if (!strcasecmp(p, "avisos") || !strcasecmp(p, "notices")) {
       // "espnow, mesh" - nomes separados por virgula ou espaco.
       char* resto = nullptr;
       for (char* t = strtok_r(v, ", ", &resto); t; t = strtok_r(nullptr, ", ", &resto)) {
@@ -667,12 +720,47 @@ typedef struct {
   uint32_t periodo;
   uint32_t avisos;   // AVISO_* pedidos no cabecalho
   uint8_t  orientacao;   // orientacao_t: '# orientacao: em_pe | deitado | girar | fixo'
+  lgfx::LGFX_Sprite* icone;   // o icone de imagem ja lido (nullptr = sem): de quem tem a lista
 } lido_t;
 
 typedef struct {
   int    n;
   lido_t v[BERRY_APPS_MAX];
 } lista_t;
+
+// Solta a lista e os icones que ninguem pegou (registrar pega os que usa).
+static void lista_liberar(lista_t* L)
+{
+  if (!L) { return; }
+  for (int i = 0; i < L->n; ++i) {
+    if (L->v[i].icone) { L->v[i].icone->deleteSprite(); delete L->v[i].icone; }
+  }
+  heap_caps_free(L);
+}
+
+// Le 'icone.png/.jpg/.bmp' da pasta de dados do app (se houver) num quadrado
+// do tamanho do icone da home. Cartao ja montado. nullptr = sem icone.
+static lgfx::LGFX_Sprite* ler_icone(const char* nome)
+{
+  char rel[48], pasta[96], cam[160];
+  pasta_rel(nome, rel, sizeof(rel));
+  if (!tab5_sd_pasta_caminho(rel, pasta, sizeof(pasta))) { return nullptr; }
+  static const char* const NOMES[] = { "icone.png", "icone.jpg", "icone.bmp" };
+  struct stat st;
+  for (const char* n : NOMES) {
+    snprintf(cam, sizeof(cam), "%s/%s", pasta, n);
+    if (stat(cam, &st) != 0) { continue; }
+    auto* s = new lgfx::LGFX_Sprite();
+    s->setColorDepth(lgfx::color_depth_t::rgb565_nonswapped);
+    s->setPsram(true);
+    if (s->createSprite(TEMA_ICONE_APP, TEMA_ICONE_APP) && tab5_imagem_desenhar(cam, s, nullptr)) { return s; }
+    s->deleteSprite();
+    delete s;
+    ESP_LOGW(TAG, "%s: icone nao abriu", cam);
+    return nullptr;
+  }
+  return nullptr;
+}
 
 // O APP DE EXEMPLO (berry_exemplos/Ola.be, embutido pelo main/CMakeLists.txt).
 // Vai para o cartao SO quando a pasta apps/Berry ainda nao existe - o primeiro
@@ -709,6 +797,7 @@ static lista_t* ler_pasta(void)
     snprintf(l->nome, sizeof(l->nome), "%.*s", (int)(n - 3), e->d_name);
     l->cor = TFT_CYAN;
     ler_cabecalho(l->arquivo, l->nome, sizeof(l->nome), &l->cor, &l->periodo, &l->avisos, &l->orientacao);
+    l->icone = ler_icone(l->nome);
   }
   if (d) { closedir(d); }
   tab5_sd_desmontar();
@@ -717,11 +806,11 @@ static lista_t* ler_pasta(void)
 
 static int s_base = -1;   // onde os apps Berry comecam em SISTEMA_APPS
 
-static void registrar(const lista_t* L)
+static void registrar(lista_t* L)
 {
   s_n = 0;
   for (int i = 0; L && i < L->n; ++i) {
-    const lido_t* l = &L->v[i];
+    lido_t* l = &L->v[i];
     berry_app_t* a = &s_apps[s_n];
     *a = berry_app_t{};
     snprintf(a->arquivo, sizeof(a->arquivo), "%s", l->arquivo);
@@ -755,11 +844,19 @@ static void registrar(const lista_t* L)
     ap.avisos = l->avisos;
     ap.ao_aviso = l->avisos ? VAGAS[s_n].aviso : nullptr;
     ap.orientacao = (orientacao_t)l->orientacao;
+    // O icone passa da lista para a vaga (o velho desta vaga sai).
+    if (s_icone[s_n]) { s_icone[s_n]->deleteSprite(); delete s_icone[s_n]; }
+    s_icone[s_n] = l->icone;
+    l->icone = nullptr;
+    ap.icone = s_icone[s_n] ? VAGAS[s_n].icone : nullptr;
     if (!sistema_apps_registrar(&ap)) { break; }
     ESP_LOGI(TAG, "app Berry: %s (%s)", a->nome, l->arquivo);
     ++s_n;
   }
-  for (int i = s_n; i < BERRY_APPS_MAX; ++i) { s_apps[i].arquivo[0] = 0; }
+  for (int i = s_n; i < BERRY_APPS_MAX; ++i) {
+    s_apps[i].arquivo[0] = 0;
+    if (s_icone[i]) { s_icone[i]->deleteSprite(); delete s_icone[i]; s_icone[i] = nullptr; }
+  }
   ESP_LOGI(TAG, "%d app(s) Berry em /sdcard/apps/%s", s_n, BERRY_PASTA);
 }
 
@@ -769,7 +866,7 @@ void berry_apps_iniciar(void)
   lista_t* L = ler_pasta();
   if (!L) { ESP_LOGI(TAG, "sem cartao: nenhum app Berry"); return; }
   registrar(L);
-  heap_caps_free(L);
+  lista_liberar(L);
 }
 
 // A lista lida, esperando a interface (nullptr = nada novo).
@@ -780,7 +877,7 @@ void berry_apps_reler(void)
   lista_t* L = ler_pasta();
   if (!L) { return; }   // sem cartao agora: fica a lista de antes
   lista_t* velha = __atomic_exchange_n(&s_pendente, L, __ATOMIC_ACQ_REL);
-  if (velha) { heap_caps_free(velha); }
+  lista_liberar(velha);
   sistema_pedir_redesenho();   // acorda a interface
 }
 
@@ -791,6 +888,9 @@ static bool mesma_lista(const lista_t* L)
     if (strcmp(L->v[i].arquivo, s_apps[i].arquivo) || strcmp(L->v[i].nome, s_apps[i].nome) ||
         L->v[i].cor != s_desc[i].cor || L->v[i].periodo != s_desc[i].periodo_ms ||
         L->v[i].avisos != s_desc[i].avisos) { return false; }
+    // shortcut: so ganhar/perder o icone conta; trocar a imagem de um icone que ja existia
+    // so aparece no proximo boot. Comparar o conteudo se isso incomodar.
+    if ((L->v[i].icone != nullptr) != (s_icone[i] != nullptr)) { return false; }
   }
   return true;
 }
@@ -808,7 +908,7 @@ bool berry_apps_atender(void)
     sistema_apps_truncar(s_base);
     registrar(L);
   }
-  heap_caps_free(L);
+  lista_liberar(L);
   return mudou;
 }
 

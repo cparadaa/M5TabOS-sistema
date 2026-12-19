@@ -190,21 +190,7 @@ bool cfg_rede_edicao_fim(int modo, bool confirmar, const char* texto)
 // false = faltou algo (ja avisou): nada vai ao no.
 bool cfg_rede_preparar_gravacao(char* nova_rede, char* nova_senha)
 {
-  // Interruptor mexido sem rede nova: reenvia a rede atual COM a senha que
-  // guardamos, para a senha do no nao se perder na regravacao da secao.
-  if (s_mud.wifi_muda && !s_mud.wifi_ssid[0] && s_cfg.wifi_ssid[0]) {
-    for (int k = 0; k < mesh_wifi_no_n(); ++k) {
-      mesh_wifi_rede_t r;
-      if (mesh_wifi_no_rede(k, &r) && strcmp(r.ssid, s_cfg.wifi_ssid) == 0) {
-        snprintf(s_mud.wifi_ssid, sizeof(s_mud.wifi_ssid), "%s", r.ssid);
-        snprintf(s_mud.wifi_psk, sizeof(s_mud.wifi_psk), "%s", r.senha);
-        s_mud.wifi_aberta = r.aberta;
-        memset(&r, 0, sizeof(r));
-        break;
-      }
-      memset(&r, 0, sizeof(r));
-    }
-  }
+  mesh_cfg_wifi_reenviar_atual(&s_mud, &s_cfg);
   if ((s_mud.wifi_psk[0] && !s_mud.wifi_ssid[0]) || (s_mud.wifi_ssid[0] && !s_mud.wifi_psk[0] && !s_mud.wifi_aberta)) {
     cfg_aviso(tr("Wi-Fi: informe a rede E a senha"));
     return false;

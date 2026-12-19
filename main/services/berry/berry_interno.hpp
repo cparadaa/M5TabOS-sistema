@@ -107,6 +107,35 @@ extern const membro_t BERRY_MOD_TRANSFERENCIA[];
 extern const membro_t BERRY_MOD_REDE[];
 extern const membro_t BERRY_MOD_AJUSTES[];
 extern const membro_t BERRY_MOD_TEMA[];
+extern const membro_t BERRY_MOD_PINOS[];
+
+// O caminho de um arquivo da pasta do app (berry_mod_cartao.cpp): o nome e o
+// argumento 'idx', so o nome (sem pasta). Nome invalido: excecao cartao_error.
+bool berry_arquivo_do_app(bvm* vm, int idx, char* out, size_t tam);
+
+// OS NOMES EM INGLES (berry_nomes_en.cpp): para cada modulo, o par
+// portugues -> ingles das funcoes e constantes que mudam de nome. O modulo
+// ganha os dois nomes (tela.retangulo e screen.rect sao a MESMA funcao); o
+// que nao esta na tabela fica so com o nome de sempre. Termina com { nullptr }.
+typedef struct { const char* pt; const char* en; } nome_en_t;
+extern const nome_en_t EN_TELA[];
+extern const nome_en_t EN_SISTEMA[];
+extern const nome_en_t EN_TECLADO[];
+extern const nome_en_t EN_CARTAO[];
+extern const nome_en_t EN_ARQUIVOS[];
+extern const nome_en_t EN_ESPNOW[];
+extern const nome_en_t EN_MESH[];
+extern const nome_en_t EN_CAMERA[];
+extern const nome_en_t EN_GNSS[];
+extern const nome_en_t EN_MUSICA[];
+extern const nome_en_t EN_WEBRADIO[];
+extern const nome_en_t EN_LAN[];
+extern const nome_en_t EN_IDIOMA[];
+extern const nome_en_t EN_TRANSFERENCIA[];
+extern const nome_en_t EN_REDE[];
+extern const nome_en_t EN_AJUSTES[];
+extern const nome_en_t EN_TEMA[];
+extern const nome_en_t EN_PINOS[];
 
 // ---------------------------------------------------------------------------
 // AJUDANTES DOS MODULOS
@@ -132,9 +161,11 @@ static inline uint32_t arg_u32(bvm* vm, int i, uint32_t padrao)
   return padrao;
 }
 
+// Texto do argumento: numero vira texto (tela.texto(42) vale); nil ou ausente
+// vira "" - nunca a palavra "nil" (mesh.enviar(n, nil) mandava "nil" pela malha).
 static inline const char* arg_txt(bvm* vm, int i)
 {
-  return (be_top(vm) >= i) ? be_tostring(vm, i) : "";
+  return (be_top(vm) >= i && !be_isnil(vm, i)) ? be_tostring(vm, i) : "";
 }
 
 // Montar mapa/lista para devolver ao script. mapa_novo/lista_nova deixam DOIS
@@ -246,6 +277,9 @@ void gnss_soltar(const berry_app_t* a);
 
 // rede (berry_mod_rede.cpp): o app fechou - cancela o pedido dele e libera a resposta
 void rede_soltar(const berry_app_t* a);
+
+// pinos (berry_mod_pinos.cpp): o app fechou - os pinos dele voltam a ficar livres
+void pinos_soltar_app(const berry_app_t* a);
 
 // camera (berry_mod_camera.cpp)
 bool cam_no_ar(void);                     // o preview esta ligado

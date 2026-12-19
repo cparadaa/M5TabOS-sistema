@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{pt-BR}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tab5 · Rádio</title>
+<title>Tab5 · {{Rádio}}</title>
 <!-- icone da aba: o simbolo do M5tabOS (moldura arredondada + "M5"), embutido para nao custar outro pedido -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='7' fill='%230f1115' stroke='%235ea2ff' stroke-width='3'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='%235ea2ff'%3EM5%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/tema.css">
@@ -40,59 +40,59 @@ footer { color:var(--texto-3); font-size:13px; text-align:center; padding:var(--
 </head>
 <body>
 <div class="barra">
-  <span class="titulo"><span class="marca"></span>Rádio</span>
-  <span id="onde" class="etiqueta">📟 No Tab5</span>
+  <span class="titulo"><span class="marca"></span>{{Rádio}}</span>
+  <span id="onde" class="etiqueta">📟 {{No Tab5}}</span>
   <div class="acoes">
-    <button id="passar" class="botao" title="Para no Tab5 e continua tocando neste navegador">🎧 Ouvir aqui</button>
+    <button id="passar" class="botao" title="{{Para no Tab5 e continua tocando neste navegador}}">🎧 {{Ouvir aqui}}</button>
   </div>
 </div>
 <main>
   <audio id="som" preload="none"></audio>
 
   <div id="cartao" class="painel">
-    <div id="nome">Parada</div>
+    <div id="nome">{{Parada}}</div>
     <div id="titulo"></div>
     <div id="info"></div>
     <div class="botoes">
-      <button id="ant" class="botao" title="Anterior">⏮</button>
-      <button id="pausa" class="botao" title="Pausar ou voltar">⏯</button>
-      <button id="prox" class="botao" title="Próxima">⏭</button>
-      <button id="parar" class="botao" title="Parar">⏹</button>
-      <button id="fav" class="botao estrela" title="Favorita">☆</button>
-      <input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" title="Volume deste navegador" hidden>
+      <button id="ant" class="botao" title="{{Anterior}}">⏮</button>
+      <button id="pausa" class="botao" title="{{Pausar ou voltar}}">⏯</button>
+      <button id="prox" class="botao" title="{{Próxima}}">⏭</button>
+      <button id="parar" class="botao" title="{{Parar}}">⏹</button>
+      <button id="fav" class="botao estrela" title="{{Favorita}}">☆</button>
+      <input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" title="{{Volume deste navegador}}" hidden>
     </div>
   </div>
 
   <div id="abas">
-    <button id="aba_fav" class="atual">Favoritas</button>
-    <button id="aba_busca">Buscar</button>
+    <button id="aba_fav" class="atual">{{Favoritas}}</button>
+    <button id="aba_busca">{{Buscar}}</button>
   </div>
 
   <section id="sec_fav"><ul id="lista_fav" class="lista"></ul></section>
 
   <section id="sec_busca" hidden>
     <form id="busca">
-      <input id="termo" class="campo" maxlength="40" placeholder="Nome da rádio" autocomplete="off">
-      <button type="submit" class="botao primario">Buscar</button>
+      <input id="termo" class="campo" maxlength="40" placeholder="{{Nome da rádio}}" autocomplete="off">
+      <button type="submit" class="botao primario">{{Buscar}}</button>
     </form>
     <div id="generos"></div>
     <div id="aviso" class="vazio"></div>
     <ul id="lista_res" class="lista"></ul>
   </section>
 
-  <footer>Buscas e cliques vão ao Radio Browser (radio-browser.info).</footer>
+  <footer>{{Buscas e cliques vão ao Radio Browser (radio-browser.info).}}</footer>
 </main>
 
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 // Fase -> texto na tela
-const FASES = { parada:"Parada", conectando:"Conectando...", bufferizando:"Enchendo o buffer...", tocando:"Tocando",
-                pausada:"Pausada", reconectando:"Reconectando...", erro:"Erro" };
+const FASES = { parada:"{{Parada}}", conectando:"{{Conectando...}}", bufferizando:"{{Enchendo o buffer...}}", tocando:"{{Tocando}}",
+                pausada:"{{Pausada}}", reconectando:"{{Reconectando...}}", erro:"{{Erro}}" };
 // Os botoes de genero: [texto, tipo, termo]
-const GENEROS = [["Mais tocadas","top",""], ["Pop","tag","pop"], ["Rock","tag","rock"], ["Jazz","tag","jazz"],
-                 ["MPB","tag","mpb"], ["Sertanejo","tag","sertanejo"], ["Notícias","tag","news"],
-                 ["Gospel","tag","gospel"], ["Clássica","tag","classical"]];
+const GENEROS = [["{{Mais tocadas}}","top",""], ["Pop","tag","pop"], ["Rock","tag","rock"], ["Jazz","tag","jazz"],
+                 ["MPB","tag","mpb"], ["{{Sertanejo}}","tag","sertanejo"], ["{{Notícias}}","tag","news"],
+                 ["Gospel","tag","gospel"], ["{{Clássica}}","tag","classical"]];
 
 // Chama a API do Tab5. POST leva o cabecalho X-Tab5 (o servidor exige).
 async function api(caminho, post) {
@@ -119,25 +119,29 @@ function linha(e, de) {
   const meio = document.createElement("div");
   meio.className = "meio";
   const b = document.createElement("b");
-  b.textContent = e.nome || "(sem nome)";
+  b.textContent = e.nome || "{{(sem nome)}}";
   const s = document.createElement("small");
   s.textContent = [e.codec, e.kbps ? e.kbps + " kbps" : "", e.pais, e.tags].filter(Boolean).join(" · ");
   meio.append(b, s);
   const tag = document.createElement("span");   // estado: so na que esta tocando
   tag.className = "etiqueta sucesso";
-  tag.textContent = "Tocando";
+  tag.textContent = "{{Tocando}}";
   const base = "de=" + de + "&i=" + e.i + "&u=" + q(e.uuid);
   const tocar = document.createElement("button");
   tocar.className = "botao primario";
   tocar.textContent = "▶";
-  tocar.title = "Tocar";
-  tocar.onclick = () => acao("tocar?" + base);
-  // Ouvir aqui: toca neste navegador, direto da radio; o Tab5 nao muda.
+  tocar.title = "{{Tocar}}";
+  // O som sai num lugar so: tocar no Tab5 para o deste navegador, e vice-versa.
+  tocar.onclick = () => { if (aqui) { pararAqui(); } acao("tocar?" + base); };
+  // Ouvir aqui: toca neste navegador, direto da radio (e cala o Tab5).
   const ouvir = document.createElement("button");
   ouvir.className = "botao";
   ouvir.textContent = "🎧";
-  ouvir.title = "Ouvir neste navegador";
-  ouvir.onclick = () => ouvirAqui(e.url, e.nome, de === "fav" ? listaFav : listaRes, e.i, de);
+  ouvir.title = "{{Ouvir neste navegador}}";
+  ouvir.onclick = () => {
+    ouvirAqui(e.url, e.nome, de === "fav" ? listaFav : listaRes, e.i, de);
+    if (tab5Tocando()) { acao("parar"); }
+  };
   li.append(meio);
   if (e.tocando) { li.append(tag); }
   li.append(ouvir, tocar);
@@ -151,7 +155,7 @@ function linha(e, de) {
     const tira = document.createElement("button");
     tira.className = "botao estrela sim";
     tira.textContent = "★";
-    tira.title = "Tirar das favoritas";
+    tira.title = "{{Tirar das favoritas}}";
     tira.onclick = () => acao("favoritar?" + base + "&sim=0");
     li.append(tira);
   }
@@ -168,9 +172,9 @@ let ultimoEstado = null;
 function mostrarEstado(s) {
   ultimoEstado = s;
   if (aqui) { mostrarAqui(); return; }
-  $("onde").textContent = "📟 No Tab5";
+  $("onde").textContent = "📟 {{No Tab5}}";
   $("onde").className = "etiqueta";
-  $("nome").textContent = s.nome || s.atual_nome || "Parada";
+  $("nome").textContent = s.nome || s.atual_nome || "{{Parada}}";
   $("titulo").textContent = s.titulo || "";
   const partes = [FASES[s.fase] || s.fase];
   if (s.formato) { partes.push(s.formato + (s.kbps ? " " + s.kbps + " kbps" : "")); }
@@ -183,9 +187,15 @@ function mostrarEstado(s) {
   $("fav").className = "botao estrela" + (s.fav ? " sim" : "");
   $("fav").disabled = !s.tem_atual;
   $("vol").hidden = true;
-  $("passar").textContent = "🎧 Ouvir aqui";
-  $("passar").title = "Para no Tab5 e continua tocando neste navegador";
+  $("passar").textContent = "🎧 {{Ouvir aqui}}";
+  $("passar").title = "{{Para no Tab5 e continua tocando neste navegador}}";
   $("passar").disabled = !s.tem_atual || !s.atual_url;
+}
+
+// O Tab5 esta com som agora (tocando, conectando ou pausado)?
+function tab5Tocando() {
+  const s = ultimoEstado;
+  return !!(s && s.tem_atual && s.fase !== "parada" && s.fase !== "erro");
 }
 
 // ---- Ouvir neste navegador ----
@@ -197,16 +207,16 @@ let infoAqui = "", erroAqui = false;
 let listaFav = [], listaRes = [];
 
 function mostrarAqui() {
-  $("onde").textContent = "🎧 Neste navegador";
+  $("onde").textContent = "🎧 {{Neste navegador}}";
   $("onde").className = "etiqueta sucesso";
-  $("nome").textContent = aqui.nome || "(sem nome)";
+  $("nome").textContent = aqui.nome || "{{(sem nome)}}";
   $("titulo").textContent = "";
   $("info").textContent = infoAqui;
   $("info").className = erroAqui ? "erro" : "";
   $("fav").hidden = true;     // a estrela e da radio do Tab5
   $("vol").hidden = false;
-  $("passar").textContent = "📟 Tocar no Tab5";
-  $("passar").title = "Para aqui e continua tocando no Tab5";
+  $("passar").textContent = "📟 {{Tocar no Tab5}}";
+  $("passar").title = "{{Para aqui e continua tocando no Tab5}}";
   $("passar").disabled = false;
 }
 
@@ -221,11 +231,11 @@ function avisoAqui(texto, erro) {
 function ouvirAqui(url, nome, lista, i, de) {
   if (!url) { return; }
   aqui = { url, nome, lista: lista || [], i: Number.isInteger(i) ? i : -1, de: de || "" };
-  avisoAqui("Conectando...", false);
+  avisoAqui("{{Conectando...}}", false);
   som.src = url;
   som.volume = Number($("vol").value);
   // play() devolve uma promessa: falha se o navegador nao aceitar o formato
-  som.play().catch(() => avisoAqui("Este navegador não conseguiu tocar esta rádio.", true));
+  som.play().catch(() => avisoAqui("{{Este navegador não conseguiu tocar esta rádio.}}", true));
 }
 
 function pararAqui() {
@@ -240,12 +250,12 @@ function pararAqui() {
 function pausarAqui() {
   if (!aqui) { return; }
   if (som.paused) {
-    avisoAqui("Conectando...", false);
+    avisoAqui("{{Conectando...}}", false);
     som.src = aqui.url;
-    som.play().catch(() => avisoAqui("Este navegador não conseguiu tocar esta rádio.", true));
+    som.play().catch(() => avisoAqui("{{Este navegador não conseguiu tocar esta rádio.}}", true));
   } else {
     som.pause();
-    avisoAqui("Pausada neste navegador", false);
+    avisoAqui("{{Pausada neste navegador}}", false);
   }
 }
 
@@ -261,9 +271,9 @@ function pularAqui(passo) {
   ouvirAqui(lista[j].url, lista[j].nome, lista, j, aqui.de);
 }
 
-som.addEventListener("playing", () => avisoAqui("Tocando neste navegador", false));
-som.addEventListener("waiting", () => avisoAqui("Enchendo o buffer...", false));
-som.addEventListener("error", () => { if (aqui && som.getAttribute("src")) { avisoAqui("A rádio não respondeu ou o formato não é aceito.", true); } });
+som.addEventListener("playing", () => avisoAqui("{{Tocando neste navegador}}", false));
+som.addEventListener("waiting", () => avisoAqui("{{Enchendo o buffer...}}", false));
+som.addEventListener("error", () => { if (aqui && som.getAttribute("src")) { avisoAqui("{{A rádio não respondeu ou o formato não é aceito.}}", true); } });
 $("vol").oninput = () => { som.volume = Number($("vol").value); };
 
 // Troca o lugar do som: do Tab5 para ca, ou daqui para o Tab5.
@@ -297,7 +307,7 @@ let precisaLista = true;   // true = pede a lista da aba atual na proxima volta 
 
 async function atualizar() {
   const s = await api("estado");
-  if (!s) { $("info").textContent = "Sem resposta do Tab5."; $("info").className = "erro"; return; }
+  if (!s) { $("info").textContent = "{{Sem resposta do Tab5.}}"; $("info").className = "erro"; return; }
   mostrarEstado(s);
   const tocaChave = s.tem_atual && s.fase !== "parada" && s.fase !== "erro" ? s.atual_url : "";
   const tocaMudou = tocaChave !== vistoToca;
@@ -310,7 +320,7 @@ async function atualizar() {
       vistoToca = tocaChave;
       precisaLista = false;
       preencher($("lista_fav"), f, "fav");
-      if (!f.length) { $("lista_fav").replaceChildren(Object.assign(document.createElement("div"), { className:"vazio", textContent:"Nenhuma favorita ainda. Abra a aba Buscar, procure uma rádio e toque na estrela." })); }
+      if (!f.length) { $("lista_fav").replaceChildren(Object.assign(document.createElement("div"), { className:"vazio", textContent:"{{Nenhuma favorita ainda. Abra a aba Buscar, procure uma rádio e toque na estrela.}}" })); }
     }
   } else {
     if (!precisaLista && !buscando && s.cat_versao === vistoCat && s.fav_versao === vistoFav && !tocaMudou) { return; }
@@ -321,8 +331,8 @@ async function atualizar() {
       vistoFav = s.fav_versao;
       vistoToca = tocaChave;
       precisaLista = false;
-      $("aviso").textContent = buscando ? "Buscando..." : r.fase === "erro" ? r.erro
-                              : r.fase === "pronto" && !r.lista.length ? "Nenhuma rádio encontrada." : "";
+      $("aviso").textContent = buscando ? "{{Buscando...}}" : r.fase === "erro" ? r.erro
+                              : r.fase === "pronto" && !r.lista.length ? "{{Nenhuma rádio encontrada.}}" : "";
       listaRes = r.lista;
       preencher($("lista_res"), r.lista, "res");
     }
@@ -340,7 +350,7 @@ function trocarAba(nova) {
 }
 
 async function buscar(tipo, termo) {
-  $("aviso").textContent = "Buscando...";
+  $("aviso").textContent = "{{Buscando...}}";
   buscando = true;   // enquanto busca, a lista de resultados e pedida a cada volta
   const r = await api("busca?tipo=" + q(tipo) + "&termo=" + q(termo));
   if (r && r.ok === false) { $("aviso").textContent = r.erro; buscando = false; }

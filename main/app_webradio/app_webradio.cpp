@@ -293,7 +293,7 @@ static void texto_status(const tab5_webradio_estado_t& e, char* out, size_t n)
     case WEBRADIO_TOCANDO:      snprintf(out, n, "%s", tr("Tocando")); break;
     case WEBRADIO_PAUSADA:      snprintf(out, n, "%s", tr("Pausada")); break;
     case WEBRADIO_RECONECTANDO: snprintf(out, n, "%s", tr("Reconectando...")); break;
-    case WEBRADIO_ERRO:         snprintf(out, n, tr("Erro: %s"), e.erro); break;
+    case WEBRADIO_ERRO:         snprintf(out, n, tr("Erro: %s"), tr(e.erro)); break;
     default:                    snprintf(out, n, "%s", tr("Parada")); break;
   }
 }
@@ -515,7 +515,7 @@ static void desenhar_buscar(lgfx::LovyanGFX& d, const area_t& a, bool refazer, b
       const int cx = a.x + a.largura / 2, cy = janela.y + janela.altura / 3;
       switch (s_cat_fase) {
         case WEBRADIO_CAT_BUSCANDO: tab5_escrever(d, tr("Buscando..."), cx, cy, 28, false, TEMA_TEXTO_2, TEMA_FUNDO, middle_center); break;
-        case WEBRADIO_CAT_ERRO:     tab5_escrever(d, s_cat_erro, cx, cy, 28, false, TEMA_PERIGO, TEMA_FUNDO, middle_center, a.largura - 2 * M); break;
+        case WEBRADIO_CAT_ERRO:     tab5_escrever(d, tr(s_cat_erro), cx, cy, 28, false, TEMA_PERIGO, TEMA_FUNDO, middle_center, a.largura - 2 * M); break;
         case WEBRADIO_CAT_PRONTO:   tab5_escrever(d, tr("Nada encontrado."), cx, cy, 28, false, TEMA_TEXTO_2, TEMA_FUNDO, middle_center); break;
         default:                    tab5_escrever(d, tr("Escolha um estilo ou digite o nome da rádio."), cx, cy, 24, false, TEMA_TEXTO_3, TEMA_FUNDO, middle_center, a.largura - 2 * M); break;
       }

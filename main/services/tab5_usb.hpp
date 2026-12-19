@@ -88,6 +88,36 @@ void tab5_usb_repouso(bool repouso);
 // Os 5V estao cortados por tab5_usb_repouso (o perfil nao os religa).
 bool tab5_usb_cortado(void);
 
+// A SERIAL NA USB-A (classe CDC-ACM): o rádio Meshtastic C6L, cujo USB-C é o
+// USB Serial/JTAG da Espressif (VID 0x303A), espetado direto na USB-A - um
+// cabo só, com energia e dados. Quem usa é o enlace do Mesh
+// (mesh/tab5_mesh_enlace_usb.cpp). Só um aparelho na porta por vez (sem hub): um
+// pendrive espetado no lugar continua funcionando como sempre, e a serial fica
+// "ausente" até o C6L voltar. Aparelho serial é aberto sozinho ao ser espetado.
+// Não mexe nas linhas DTR/RTS (no USB Serial/JTAG elas resetam o chip ou o põem
+// em modo de gravação) e não ajusta velocidade (o CDC dele a ignora).
+
+// Há uma serial aberta (o C6L está espetado e respondeu à abertura).
+bool tab5_usb_serial_presente(void);
+
+// Lê até 'max' bytes do que o aparelho mandou (guardados em um buffer de 4 KB:
+// quem demora a ler perde o excesso). Espera até 'espera_ms' pelo primeiro
+// byte; 0 não bloqueia. Devolve quantos bytes leu (0 = nada).
+size_t tab5_usb_serial_ler(uint8_t* buf, size_t max, uint32_t espera_ms);
+
+// Escreve n bytes de uma vez. false se nada foi escrito (sem aparelho, saindo
+// ou sem resposta no prazo): nunca "true" sem ter escrito. Bloqueia até ~300 ms.
+bool tab5_usb_serial_escrever(const uint8_t* d, size_t n);
+
+// Quem usa a serial (o Mesh) avisa aqui. Enquanto true, os 5V da USB-A NÃO são
+// cortados com a tela apagada (tab5_usb_repouso): o C6L tem que ficar vivo para
+// as mensagens chegarem. O CUSTO: com um aparelho na porta o host USB segura o
+// sono leve do P4 (o controlador precisa mandar o SOF a cada milissegundo, ou
+// o aparelho se desliga - ver sistema_recurso RECURSO_USB_HOST em tab5_usb.cpp),
+// então o repouso fica no consumo do "sono leve proibido", como já é com o Mesh
+// pelo Grove; e os 5V do conector seguem ligados alimentando o rádio.
+void tab5_usb_serial_usar(bool usar);
+
 // Para o console e a tela de diagnostico.
 typedef struct {
   bool     ligado;          // pilha USB de pe e 5V pedidos

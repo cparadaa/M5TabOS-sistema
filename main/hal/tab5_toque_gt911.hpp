@@ -20,8 +20,6 @@
 // do M5.begin().
 bool tab5_toque_gt911_instalar(void);
 
-// Quantas leituras de I2C falharam desde o boot (para diagnostico).
-uint32_t tab5_toque_gt911_falhas(void);
 
 // Pino INT do GT911 (e o que escolhe o endereco I2C no reset). Unico lugar
 // do sistema que diz qual GPIO e.

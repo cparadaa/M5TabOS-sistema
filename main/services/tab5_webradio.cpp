@@ -153,7 +153,7 @@ bool tab5_webradio_tocar(const tab5_webradio_estacao_t* e, const char* app)
   // Pedir (e nao iniciar): este pedido pode vir de qualquer tarefa.
   if (!sistema_fundo_pedir(&g_fundo_webradio)) {
     s_ped_nova.store(false);
-    definir_erro(tr("sem vaga para o rádio"));
+    definir_erro(N_("sem vaga para o rádio"));
     definir_fase(WEBRADIO_ERRO);
     return false;
   }
@@ -263,11 +263,11 @@ static bool cabe_anel(void)
 static bool abrir_rede(fundo_t* f)
 {
   for (int ms = 0; wr_rede_vivas() > 0 && !cabe_anel(); ms += 100) {
-    if (ms >= ESPERA_MEMORIA_MS) { definir_erro("pouca memória"); definir_fase(WEBRADIO_ERRO); return false; }
+    if (ms >= ESPERA_MEMORIA_MS) { definir_erro(N_("pouca memória")); definir_fase(WEBRADIO_ERRO); return false; }
     if (!fundo_esperar(f, 100)) { return false; }
   }
   s_rede = wr_rede_iniciar(s_atual.url);
-  if (!s_rede) { definir_erro("sem memória para a rede"); definir_fase(WEBRADIO_ERRO); return false; }
+  if (!s_rede) { definir_erro(N_("sem memória para a rede")); definir_fase(WEBRADIO_ERRO); return false; }
   wr_decod_definir_anel(wr_rede_anel(s_rede));
   return true;
 }
@@ -447,7 +447,7 @@ static void laco_webradio(fundo_t* f)
     const wr_rede_fase_t rede = wr_rede_fase(s_rede);
     const bool midia_nova = absorver_rede();
     if (rede == WR_REDE_ERRO) { definir_fase(WEBRADIO_ERRO); break; }
-    if (rede == WR_REDE_PARADA) { definir_erro("a rede parou"); definir_fase(WEBRADIO_ERRO); break; }
+    if (rede == WR_REDE_PARADA) { definir_erro(N_("a rede parou")); definir_fase(WEBRADIO_ERRO); break; }
 
     // ---- o titulo mudou (ou o nome chegou): barra e pastilha ----
     if (midia_nova) { publicar_midia(f, true); }
@@ -506,7 +506,7 @@ static void laco_webradio(fundo_t* f)
     // ---- tocando ----
     if (!som) {
       if (!sistema_som_fluxo_abrir(2000)) {
-        definir_erro("alto-falante ocupado");
+        definir_erro(N_("alto-falante ocupado"));
         definir_fase(WEBRADIO_ERRO);
         break;
       }
@@ -589,7 +589,7 @@ static bool ao_iniciar(void)
   if (!ok) {
     ESP_LOGE(TAG, "sem PSRAM para o radio");
     liberar();
-    definir_erro("sem memória");
+    definir_erro(N_("sem memória"));
     definir_fase(WEBRADIO_ERRO);
     return false;
   }
